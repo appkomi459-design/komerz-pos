@@ -567,36 +567,36 @@ export const BranchesPage: React.FC = () => {
                 </div>
 
                 {/* Métricas rápidas de la sucursal */}
-                <div className="grid grid-cols-3 gap-2 my-3 p-2.5 rounded-2xl bg-slate-50 dark:bg-zinc-850/80 border border-slate-200/80 dark:border-zinc-750 text-center">
+                <div className="grid grid-cols-3 gap-2 my-3 p-2.5 rounded-2xl bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 text-center">
                   <div>
-                    <span className="text-[9px] font-black uppercase text-slate-400 block">Personal</span>
-                    <span className="text-xs font-black text-slate-800 dark:text-zinc-200 font-mono">
+                    <span className="text-[9px] font-black uppercase text-slate-500 dark:text-zinc-300 block">Personal</span>
+                    <span className="text-xs font-black text-slate-900 dark:text-white font-mono">
                       {b.sellersCount}
                     </span>
                   </div>
-                  <div className="border-x border-slate-200 dark:border-zinc-700">
-                    <span className="text-[9px] font-black uppercase text-slate-400 block">Ventas</span>
-                    <span className="text-xs font-black text-slate-800 dark:text-zinc-200 font-mono">
+                  <div className="border-x border-slate-200 dark:border-zinc-600">
+                    <span className="text-[9px] font-black uppercase text-slate-500 dark:text-zinc-300 block">Ventas</span>
+                    <span className="text-xs font-black text-slate-900 dark:text-white font-mono">
                       {b.salesCount}
                     </span>
                   </div>
                   <div>
-                    <span className="text-[9px] font-black uppercase text-slate-400 block">Facturado</span>
-                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                    <span className="text-[9px] font-black uppercase text-slate-500 dark:text-zinc-300 block">Facturado</span>
+                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-300 font-mono">
                       {formatCurrency(b.totalSales, currency)}
                     </span>
                   </div>
                 </div>
 
                 {/* Dirección y Teléfono */}
-                <div className="space-y-1.5 text-xs text-slate-500 dark:text-zinc-400 mt-2.5">
+                <div className="space-y-1.5 text-xs text-slate-700 dark:text-zinc-200 mt-2.5">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                    <span className="truncate">{b.address || 'Sin dirección registrada'}</span>
+                    <span className="truncate font-medium">{b.address || 'Sin dirección registrada'}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Phone className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                    <span>{b.phone || 'Sin teléfono'}</span>
+                    <span className="font-medium">{b.phone || 'Sin teléfono'}</span>
                   </div>
                 </div>
               </div>
