@@ -1186,98 +1186,82 @@ export const PosPage: React.FC = () => {
             </div>
           )}
 
-          {/* 3. Cuerpo de Productos Seleccionados — fila ultra-compacta, sin scroll */}
-          <div className="flex-1 overflow-y-auto p-2 space-y-1.5 min-h-0 bg-slate-50/60 dark:bg-zinc-900/40">
+          {/* 3. Lista de productos — chips ultra-delgados, sin scroll, se encogen para caber */}
+          <div className="flex-shrink overflow-hidden px-1.5 pt-1 pb-0 bg-slate-50/60 dark:bg-zinc-900/40">
             {cart.length === 0 ? (
-              <div className="h-full min-h-[160px] flex flex-col items-center justify-center text-center text-slate-400 dark:text-zinc-500 py-8 px-4">
-                <div className="w-14 h-14 rounded-2xl bg-slate-200/60 dark:bg-zinc-800 flex items-center justify-center mb-2.5">
-                  <ShoppingCart className="w-7 h-7 text-slate-400 dark:text-zinc-500" />
+              <div className="flex flex-col items-center justify-center text-center text-slate-400 dark:text-zinc-500 py-6 px-4">
+                <div className="w-12 h-12 rounded-2xl bg-slate-200/60 dark:bg-zinc-800 flex items-center justify-center mb-2">
+                  <ShoppingCart className="w-6 h-6 text-slate-400 dark:text-zinc-500" />
                 </div>
                 <p className="text-xs font-black text-slate-700 dark:text-zinc-300">
                   {t('pos.cart_empty', 'El carrito está vacío')}
                 </p>
-                <p className="text-[11px] font-bold text-slate-400 mt-1 max-w-[200px]">
-                  {t('pos.cart_empty_hint', 'Toca los productos para agregarlos a la venta')}
+                <p className="text-[10px] font-bold text-slate-400 mt-0.5 max-w-[180px]">
+                  {t('pos.cart_empty_hint', 'Toca los productos para agregarlos')}
                 </p>
               </div>
             ) : (
-              <div className="space-y-1.5">
+              <div className="space-y-[3px]">
                 {cart.map((item) => (
                   <div
                     key={item.product.id}
-                    className="px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-850 border border-slate-200/90 dark:border-zinc-700/80 shadow-xs hover:border-emerald-400/60 dark:hover:border-emerald-600/60 transition-all flex items-center gap-2"
+                    className="h-8 px-1.5 rounded-lg bg-white dark:bg-zinc-850 border border-slate-200/80 dark:border-zinc-700/70 flex items-center gap-1.5 overflow-hidden"
                   >
-                    {/* Miniatura pequeña */}
-                    <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0">
+                    {/* Miniatura 24×24 */}
+                    <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden flex-shrink-0">
                       {item.product.image_url ? (
-                        <img
-                          src={item.product.image_url}
-                          alt={item.product.name}
-                          className="w-full h-full object-cover"
-                        />
+                        <img src={item.product.image_url} alt={item.product.name} className="w-full h-full object-cover" />
                       ) : (
-                        <Package className="w-4 h-4 text-slate-400" />
+                        <Package className="w-3 h-3 text-slate-400" />
                       )}
                     </div>
 
-                    {/* Nombre + precio unitario */}
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-[11px] font-black text-slate-900 dark:text-zinc-100 leading-tight truncate" title={item.product.name}>
-                        {item.product.name}
-                      </h4>
-                      <p className="text-[9px] font-bold text-slate-400 dark:text-zinc-500 leading-tight">
-                        {formatCurrency(item.product.sale_price, currency)}{item.weightKg ? '/kg' : 'c/u'}
-                        {item.weightKg && <span className="ml-1 text-rose-500">⚖️{item.weightKg}kg</span>}
-                        {item.variant && <span className="ml-1 text-purple-500">👗{item.variant.size ?? ''}{item.variant.color ? `·${item.variant.color}` : ''}</span>}
-                        {item.tableNumber && businessType === 'restaurant' && <span className="ml-1 text-amber-500">🍽️{item.tableNumber}</span>}
-                      </p>
-                    </div>
+                    {/* Nombre */}
+                    <span className="flex-1 min-w-0 text-[11px] font-black text-slate-800 dark:text-zinc-100 truncate leading-none">
+                      {item.product.name}
+                      {item.weightKg && <span className="text-rose-400 font-bold"> ⚖️{item.weightKg}kg</span>}
+                      {item.variant?.size && <span className="text-purple-400 font-bold"> {item.variant.size}</span>}
+                    </span>
 
-                    {/* Stepper + precio total + eliminar — todo en una sola fila */}
-                    <div className="flex items-center gap-1.5 flex-shrink-0">
-                      {/* Stepper compacto */}
-                      <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200/80 dark:border-zinc-700">
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.product.id, -1)}
-                          className="w-5 h-5 rounded-md bg-white dark:bg-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-600 text-slate-800 dark:text-zinc-200 flex items-center justify-center font-black text-xs transition-colors cursor-pointer shadow-2xs"
-                          title="Restar 1"
-                        >
-                          <Minus className="w-2.5 h-2.5 stroke-[3]" />
-                        </button>
-                        <span className="w-5 text-center text-xs font-black text-slate-900 dark:text-zinc-100">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.product.id, 1)}
-                          className="w-5 h-5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center font-black text-xs transition-colors cursor-pointer shadow-2xs"
-                          title="Sumar 1"
-                        >
-                          <Plus className="w-2.5 h-2.5 stroke-[3]" />
-                        </button>
-                      </div>
-
-                      {/* Precio total */}
-                      <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap min-w-[48px] text-right">
-                        {formatCurrency(
-                          item.weightKg
-                            ? item.product.sale_price * item.weightKg
-                            : item.product.sale_price * item.quantity,
-                          currency
-                        )}
-                      </span>
-
-                      {/* Eliminar */}
+                    {/* Stepper mini */}
+                    <div className="inline-flex items-center flex-shrink-0 gap-px bg-slate-100 dark:bg-zinc-800 rounded-md border border-slate-200/80 dark:border-zinc-700 p-px">
                       <button
                         type="button"
-                        onClick={() => removeFromCart(item.product.id)}
-                        className="p-1 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                        title="Quitar producto"
+                        onClick={() => updateQuantity(item.product.id, -1)}
+                        className="w-4 h-4 rounded-sm bg-white dark:bg-zinc-700 flex items-center justify-center cursor-pointer hover:bg-slate-200 dark:hover:bg-zinc-600"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Minus className="w-2 h-2 stroke-[3] text-slate-700 dark:text-zinc-200" />
+                      </button>
+                      <span className="w-4 text-center text-[10px] font-black text-slate-900 dark:text-zinc-100 leading-none">
+                        {item.quantity}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => updateQuantity(item.product.id, 1)}
+                        className="w-4 h-4 rounded-sm bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center cursor-pointer"
+                      >
+                        <Plus className="w-2 h-2 stroke-[3] text-white" />
                       </button>
                     </div>
+
+                    {/* Precio total */}
+                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap flex-shrink-0 min-w-[42px] text-right">
+                      {formatCurrency(
+                        item.weightKg
+                          ? item.product.sale_price * item.weightKg
+                          : item.product.sale_price * item.quantity,
+                        currency
+                      )}
+                    </span>
+
+                    {/* Eliminar */}
+                    <button
+                      type="button"
+                      onClick={() => removeFromCart(item.product.id)}
+                      className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
                   </div>
                 ))}
               </div>
@@ -1285,8 +1269,8 @@ export const PosPage: React.FC = () => {
           </div>
 
 
-          {/* 4. Footer Fijo de Cobro: Ultra Compacto, Inteligente y SIEMPRE 100% VISIBLE */}
-          <div className="p-3 border-t-2 border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0 space-y-2 shadow-lg">
+          {/* 4. Footer Fijo de Cobro — comprimido al máximo */}
+          <div className="px-2.5 py-2 border-t-2 border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0 space-y-1.5 shadow-lg">
             {/* Fila Subtotal */}
             <div className="flex items-center justify-between text-xs font-bold text-slate-500 dark:text-zinc-400">
               <span>{t('pos.subtotal', 'Subtotal')} ({totalItemsCount} {t('common.units', 'unid.')}):</span>
@@ -1600,12 +1584,12 @@ export const PosPage: React.FC = () => {
             )}
 
             {/* Fila Total a Cobrar */}
-            <div className="pt-1 border-t border-slate-200 dark:border-zinc-800">
+            <div className="border-t border-slate-200 dark:border-zinc-800 pt-1">
               <div className="flex items-baseline justify-between">
-                <span className="text-[11px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400">
                   {t('pos.total', 'TOTAL A COBRAR:')}
                 </span>
-                <span className="text-xl sm:text-2xl font-black text-slate-950 dark:text-white font-mono">
+                <span className="text-lg sm:text-xl font-black text-slate-950 dark:text-white font-mono">
                   {formatCurrency(total, currency)}
                 </span>
               </div>
