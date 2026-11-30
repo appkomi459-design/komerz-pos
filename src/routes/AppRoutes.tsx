@@ -51,6 +51,7 @@ import { SuperAdminDashboardPage }     from '@/pages/superadmin/SuperAdminDashbo
 import { SuperAdminPlansPage }         from '@/pages/superadmin/SuperAdminPlansPage';
 import { SuperAdminNotificationsPage } from '@/pages/superadmin/SuperAdminNotificationsPage';
 import { SuperAdminSuggestionsPage }   from '@/pages/superadmin/SuperAdminSuggestionsPage';
+import { SuperAdminPaymentProofsPage } from '@/pages/superadmin/SuperAdminPaymentProofsPage';
 
 // ─────────────────────────────────────────────
 // Pantalla de carga global
@@ -226,6 +227,7 @@ export const AppRoutes: React.FC = () => (
       <Route index              element={<SuperAdminOverviewPage />} />
       <Route path="users"       element={<SuperAdminDashboardPage />} />
       <Route path="plans"       element={<SuperAdminPlansPage />} />
+      <Route path="proofs"      element={<SuperAdminPaymentProofsPage />} />
       <Route path="notifications" element={<SuperAdminNotificationsPage />} />
       <Route path="suggestions" element={<SuperAdminSuggestionsPage />} />
     </Route>

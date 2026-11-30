@@ -12,6 +12,7 @@ import {
   LayoutDashboard,
   CreditCard,
   Bell,
+  Receipt,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -24,8 +25,9 @@ export const SuperAdminLayout: React.FC = () => {
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
+  const [pendingProofsCount, setPendingProofsCount] = useState(0);
 
-  // Obtener conteo de sugerencias pendientes en tiempo real
+  // Obtener conteo de sugerencias y comprobantes pendientes en tiempo real
   useEffect(() => {
     if (!isSuperAdmin) return;
     const fetchPending = async () => {
@@ -34,13 +36,21 @@ export const SuperAdminLayout: React.FC = () => {
         .select('*', { count: 'exact', head: true })
         .eq('status', 'pendiente');
       setPendingCount(count || 0);
+
+      const { count: proofsCount } = await supabase
+        .from('payment_proofs')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'auto_activated');
+      setPendingProofsCount(proofsCount || 0);
     };
     fetchPending();
 
-    // Suscribirse a cambios en suggestions
     const channel = supabase
       .channel('admin_suggestions_count')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'suggestions' }, () => {
+        fetchPending();
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'payment_proofs' }, () => {
         fetchPending();
       })
       .subscribe();
@@ -98,6 +108,14 @@ export const SuperAdminLayout: React.FC = () => {
       icon: CreditCard,
       activeGradient: 'bg-gradient-to-r from-[#f2994a] to-[#f2c94c] shadow-amber-600/30 text-white',
       desc: 'Distribución y precios de planes de suscripción',
+    },
+    {
+      name: 'Comprobantes',
+      path: '/superadmin/proofs',
+      icon: Receipt,
+      badge: pendingProofsCount > 0 ? `${pendingProofsCount}` : undefined,
+      activeGradient: 'bg-gradient-to-r from-[#10b981] to-[#059669] shadow-emerald-600/30 text-white',
+      desc: 'Verificar capturas de pago y aprobar o cancelar planes',
     },
     {
       name: 'Notificaciones',

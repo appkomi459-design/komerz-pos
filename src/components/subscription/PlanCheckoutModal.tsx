@@ -12,8 +12,13 @@ import {
   Smartphone,
   CheckCircle2,
   FileText,
+  Loader2,
 } from 'lucide-react';
 import { usePlatform } from '@/hooks/usePlatform';
+import { useAuth } from '@/contexts/AuthContext';
+import { useBusiness } from '@/contexts/BusinessContext';
+import { supabase } from '@/integrations/supabase/client';
+import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 
 const APP_WEB_URL = 'https://komerz-pos.vercel.app';
 const WHATSAPP_NUMBER = '59178652447';
@@ -40,6 +45,53 @@ interface PlanCheckoutModalProps {
   businessName?: string;
 }
 
+const fileToCompressedDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) {
+      if (file.size > 2 * 1024 * 1024) {
+        reject(new Error('El archivo PDF no debe superar los 2 MB.'));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('No se pudo leer el archivo.'));
+      reader.readAsDataURL(file);
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 1200;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width > height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result || ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => reject(new Error('No se pudo procesar la imagen.'));
+      img.src = String(reader.result || '');
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.readAsDataURL(file);
+  });
+
 export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
   isOpen,
   onClose,
@@ -51,6 +103,8 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
   businessName,
 }) => {
   const { isTWA } = usePlatform();
+  const { user } = useAuth();
+  const { activeBusiness, refreshBusinesses } = useBusiness();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [cycle, setCycle] = useState<'monthly' | 'yearly'>(billingCycle);
@@ -59,15 +113,18 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
   const [copiedWeb, setCopiedWeb] = useState(false);
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofPreview, setProofPreview] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  // Sincronizar ciclo y resetear estado al abrir el modal
   useEffect(() => {
     if (isOpen) {
       setCycle(billingCycle);
       setMethod(null);
       setProofFile(null);
       setProofPreview(null);
+      setSubmitting(false);
+      setSubmitError(null);
       setSubmitted(false);
       setCopiedId(false);
       setCopiedWeb(false);
@@ -99,6 +156,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
     if (!file) return;
     if (proofPreview) URL.revokeObjectURL(proofPreview);
     setProofFile(file);
+    setSubmitError(null);
     setSubmitted(false);
     if (file.type.startsWith('image/')) {
       setProofPreview(URL.createObjectURL(file));
@@ -107,43 +165,65 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
     }
   };
 
-  const handleSendProof = () => {
-    if (!proofFile || !method) return;
-
+  const buildWhatsAppUrl = () => {
     const methodLabels: Record<Exclude<PaymentMethod, null>, string> = {
       hotmart: 'Hotmart',
       binance: `Binance Pay (ID: ${BINANCE_PAY_ID})`,
-      qr: `QR Bolivia (Bs ${totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
+      qr: `QR Bolivia (Bs ${totalBs.toFixed(2)})`,
     };
-
-    const bizText = businessName ? ` para el negocio *${businessName}*` : '';
+    const bizText = (businessName || activeBusiness?.name) ? ` para *${businessName || activeBusiness?.name}*` : '';
     const cycleText = isAnnual ? 'Anual (12 meses)' : 'Mensual (1 mes)';
-    const amountText =
-      method === 'qr'
-        ? `Bs ${totalBs.toFixed(2)} (~$${totalUsd} USD)`
-        : method === 'binance'
-        ? `$${totalUsd} USDT`
-        : `$${totalUsd} USD`;
-
     const msg =
-      `¡Hola! Adjunto mi comprobante de pago del *Plan ${planName}*${bizText}.\n` +
-      `• Modalidad: *${cycleText}*\n` +
-      `• Método: *${methodLabels[method]}*\n` +
-      `• Monto: *${amountText}*\n` +
-      `• Archivo adjunto: ${proofFile.name}\n\n` +
-      `Envío la captura del comprobante por aquí para que habiliten mi plan.`;
+      `¡Hola! Envié mi comprobante del *Plan ${planName}*${bizText} (${cycleText}) por *${method ? methodLabels[method] : ''}* ($${totalUsd} USD).`;
+    return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+  };
 
-    window.open(
-      `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
-    setSubmitted(true);
+  const handleSendProof = async () => {
+    if (!proofFile || !method || submitting) return;
+
+    if (!activeBusiness?.id) {
+      setSubmitError('No se encontró un negocio activo. Recarga la página e intenta de nuevo.');
+      return;
+    }
+
+    try {
+      setSubmitting(true);
+      setSubmitError(null);
+
+      const dataUrl = await fileToCompressedDataUrl(proofFile);
+
+      const { error } = await supabase.rpc('submit_payment_proof_and_activate', {
+        p_business_id: activeBusiness.id,
+        p_business_name: businessName || activeBusiness.name || 'Mi Negocio',
+        p_user_email: user?.email || null,
+        p_plan_code: planCode,
+        p_plan_name: planName,
+        p_billing_cycle: cycle,
+        p_payment_method: method,
+        p_amount_usd: totalUsd,
+        p_amount_bob: method === 'qr' ? totalBs : null,
+        p_proof_data_url: dataUrl,
+        p_proof_filename: proofFile.name,
+      });
+
+      if (error) throw error;
+
+      await refreshBusinesses();
+      setSubmitted(true);
+    } catch (err: any) {
+      console.error('Error al enviar comprobante:', err);
+      setSubmitError(
+        err?.message || 'No se pudo registrar el comprobante. Intenta nuevamente.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const handleBack = () => {
     setMethod(null);
     setSubmitted(false);
+    setSubmitError(null);
   };
 
   return (
@@ -163,11 +243,13 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
             <h2 className="text-lg font-black text-slate-900 dark:text-white leading-tight">
               {isTWA
                 ? `Plan ${planName}`
+                : submitted
+                ? '¡Suscripción activada!'
                 : method === null
                 ? 'Elige tu método de pago'
                 : 'Completa tu pago'}
             </h2>
-            {!isTWA && (
+            {!isTWA && !submitted && (
               <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
                 Plan <strong className="text-slate-900 dark:text-white font-bold">{planName}</strong> —{' '}
                 <strong className="text-slate-900 dark:text-white font-bold">${totalUsd} USD</strong>{' '}
@@ -187,7 +269,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
         {/* Contenido */}
         <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-4">
           {isTWA ? (
-            /* ── Vista Android / TWA: sin links externos por política de Play Store ── */
+            /* ── Vista Android / TWA ── */
             <div className="flex flex-col items-center gap-5 py-4">
               <div className="w-16 h-16 rounded-2xl bg-emerald-100 dark:bg-emerald-950/40 flex items-center justify-center">
                 <Smartphone className="w-8 h-8 text-emerald-600" />
@@ -221,10 +303,42 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                 <span>{copiedWeb ? 'Enlace copiado' : 'Copiar enlace de la web'}</span>
               </button>
             </div>
+          ) : submitted ? (
+            /* ── Confirmación de comprobante enviado y plan activado ── */
+            <div className="py-4 flex flex-col items-center text-center space-y-4">
+              <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                <CheckCircle2 className="w-9 h-9" />
+              </div>
+              <div className="space-y-1.5">
+                <h3 className="text-base font-black text-slate-900 dark:text-white">
+                  Tu Plan {planName} ya está activo
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+                  Recibimos tu comprobante correctamente. El administrador lo revisará en breve; mientras tanto ya puedes usar todas las funciones de tu plan.
+                </p>
+              </div>
+              <div className="w-full space-y-2 pt-2">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs shadow-md cursor-pointer transition-all active:scale-95"
+                >
+                  Continuar usando Komerz POS
+                </button>
+                <a
+                  href={buildWhatsAppUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full py-2.5 px-4 rounded-xl border border-slate-200 dark:border-zinc-800 hover:bg-slate-50 dark:hover:bg-zinc-900 text-slate-700 dark:text-zinc-300 font-bold text-xs flex items-center justify-center gap-2 transition-colors"
+                >
+                  <WhatsAppIcon className="w-4 h-4 text-[#25D366]" />
+                  <span>Avisar también por WhatsApp</span>
+                </a>
+              </div>
+            </div>
           ) : method === null ? (
             /* ── PASO 1: Elegir ciclo + método de pago ── */
             <div className="space-y-3">
-              {/* Toggle Mensual / Anual */}
               <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
                 <button
                   type="button"
@@ -250,7 +364,6 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                 </button>
               </div>
 
-              {/* Tarjeta 1: Hotmart */}
               <button
                 type="button"
                 onClick={() => setMethod('hotmart')}
@@ -270,7 +383,6 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                 <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-orange-500 transition-colors flex-shrink-0" />
               </button>
 
-              {/* Tarjeta 2: Binance Pay */}
               <button
                 type="button"
                 onClick={() => setMethod('binance')}
@@ -290,7 +402,6 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                 <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-400 transition-colors flex-shrink-0" />
               </button>
 
-              {/* Tarjeta 3: QR Bolivia */}
               <button
                 type="button"
                 onClick={() => setMethod('qr')}
@@ -332,7 +443,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                     <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
                     <p>
                       <strong>Importante:</strong> después de pagar en Hotmart, debes enviar{' '}
-                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. Una vez recibida por el admin, se habilitará tu plan.
+                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. Tu plan se activará al instante y será verificado por el administrador.
                     </p>
                   </div>
                 </>
@@ -380,7 +491,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                     <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
                     <p>
                       <strong>Importante:</strong> envía el pago en Binance al Pay ID de arriba y luego adjunta{' '}
-                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. El admin verificará y habilitará tu plan.
+                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. Tu plan se activará al instante y el admin lo verificará.
                     </p>
                   </div>
                 </>
@@ -421,13 +532,13 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                     <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
                     <p>
                       <strong>Importante:</strong> escanea el QR y paga desde tu app bancaria. Luego envía{' '}
-                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo para que el admin habilite tu plan.
+                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. Tu plan se activará al instante y el admin lo verificará.
                     </p>
                   </div>
                 </>
               )}
 
-              {/* Zona para adjuntar captura de pago (común a los 3 métodos) */}
+              {/* Zona para adjuntar captura de pago */}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -479,10 +590,9 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                 )}
               </button>
 
-              {submitted && (
-                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
-                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
-                  <span>Se abrió WhatsApp — envía tu captura adjunta en el chat para activar tu plan.</span>
+              {submitError && (
+                <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/35 text-xs text-rose-500 font-semibold">
+                  {submitError}
                 </div>
               )}
 
@@ -490,22 +600,30 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
               <div className="grid grid-cols-2 gap-3 pt-1">
                 <button
                   type="button"
+                  disabled={submitting}
                   onClick={handleBack}
-                  className="py-2.5 px-4 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs cursor-pointer transition-colors"
+                  className="py-2.5 px-4 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs cursor-pointer transition-colors disabled:opacity-50"
                 >
                   Volver
                 </button>
                 <button
                   type="button"
-                  disabled={!proofFile}
+                  disabled={!proofFile || submitting}
                   onClick={handleSendProof}
-                  className={`py-2.5 px-4 rounded-xl font-black text-xs transition-all ${
-                    proofFile
+                  className={`py-2.5 px-4 rounded-xl font-black text-xs transition-all flex items-center justify-center gap-2 ${
+                    proofFile && !submitting
                       ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md cursor-pointer active:scale-95'
                       : 'bg-emerald-900/40 text-emerald-300/50 cursor-not-allowed'
                   }`}
                 >
-                  Enviar comprobante
+                  {submitting ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span>Activando...</span>
+                    </>
+                  ) : (
+                    <span>Enviar comprobante</span>
+                  )}
                 </button>
               </div>
             </div>
