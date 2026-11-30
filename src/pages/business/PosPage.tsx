@@ -1186,8 +1186,8 @@ export const PosPage: React.FC = () => {
             </div>
           )}
 
-          {/* 3. Cuerpo de Productos Seleccionados (Prioridad de Espacio y Gran Claridad) */}
-          <div className="flex-1 overflow-y-auto p-3 space-y-2 min-h-0 bg-slate-50/60 dark:bg-zinc-900/40">
+          {/* 3. Cuerpo de Productos Seleccionados — fila ultra-compacta, sin scroll */}
+          <div className="flex-1 overflow-y-auto p-2 space-y-1.5 min-h-0 bg-slate-50/60 dark:bg-zinc-900/40">
             {cart.length === 0 ? (
               <div className="h-full min-h-[160px] flex flex-col items-center justify-center text-center text-slate-400 dark:text-zinc-500 py-8 px-4">
                 <div className="w-14 h-14 rounded-2xl bg-slate-200/60 dark:bg-zinc-800 flex items-center justify-center mb-2.5">
@@ -1201,14 +1201,14 @@ export const PosPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {cart.map((item) => (
                   <div
                     key={item.product.id}
-                    className="p-2.5 rounded-2xl bg-white dark:bg-zinc-850 border border-slate-200/90 dark:border-zinc-700/80 shadow-xs hover:border-slate-300 dark:hover:border-zinc-600 transition-all flex items-center gap-3"
+                    className="px-2 py-1.5 rounded-xl bg-white dark:bg-zinc-850 border border-slate-200/90 dark:border-zinc-700/80 shadow-xs hover:border-emerald-400/60 dark:hover:border-emerald-600/60 transition-all flex items-center gap-2"
                   >
-                    {/* Miniatura del Producto */}
-                    <div className="w-12 h-12 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0 shadow-2xs">
+                    {/* Miniatura pequeña */}
+                    <div className="w-9 h-9 rounded-lg bg-slate-100 dark:bg-zinc-800 border border-slate-200/80 dark:border-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0">
                       {item.product.image_url ? (
                         <img
                           src={item.product.image_url}
@@ -1216,90 +1216,74 @@ export const PosPage: React.FC = () => {
                           className="w-full h-full object-cover"
                         />
                       ) : (
-                        <Package className="w-5 h-5 text-slate-400" />
+                        <Package className="w-4 h-4 text-slate-400" />
                       )}
                     </div>
 
-                    {/* Título, Precios y Controles de Cantidad */}
+                    {/* Nombre + precio unitario */}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-1.5">
-                        <div className="min-w-0 pr-1">
-                          <h4 className="text-xs font-black text-slate-900 dark:text-zinc-100 leading-tight truncate" title={item.product.name}>
-                            {item.product.name}
-                          </h4>
-                          <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-400 mt-0.5">
-                            {formatCurrency(item.product.sale_price, currency)} {item.weightKg ? '/ kg' : 'c/u'}
-                          </p>
+                      <h4 className="text-[11px] font-black text-slate-900 dark:text-zinc-100 leading-tight truncate" title={item.product.name}>
+                        {item.product.name}
+                      </h4>
+                      <p className="text-[9px] font-bold text-slate-400 dark:text-zinc-500 leading-tight">
+                        {formatCurrency(item.product.sale_price, currency)}{item.weightKg ? '/kg' : 'c/u'}
+                        {item.weightKg && <span className="ml-1 text-rose-500">⚖️{item.weightKg}kg</span>}
+                        {item.variant && <span className="ml-1 text-purple-500">👗{item.variant.size ?? ''}{item.variant.color ? `·${item.variant.color}` : ''}</span>}
+                        {item.tableNumber && businessType === 'restaurant' && <span className="ml-1 text-amber-500">🍽️{item.tableNumber}</span>}
+                      </p>
+                    </div>
 
-                          {/* Badges de Rubro Específico */}
-                          <div className="flex flex-wrap items-center gap-1 mt-1">
-                            {item.weightKg && (
-                              <span className="text-[9px] font-black bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-900/60 px-1.5 py-0.2 rounded-md">
-                                ⚖️ {item.weightKg} kg
-                              </span>
-                            )}
-                            {item.variant && (
-                              <span className="text-[9px] font-black bg-purple-50 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-900/60 px-1.5 py-0.2 rounded-md">
-                                👗 {item.variant.size ? `Talla: ${item.variant.size}` : ''} {item.variant.color ? `· ${item.variant.color}` : ''}
-                              </span>
-                            )}
-                            {item.tableNumber && businessType === 'restaurant' && (
-                              <span className="text-[9px] font-black bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/60 px-1.5 py-0.2 rounded-md">
-                                🍽️ {item.tableNumber}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap">
-                          {formatCurrency(
-                            item.weightKg
-                              ? item.product.sale_price * item.weightKg
-                              : item.product.sale_price * item.quantity,
-                            currency
-                          )}
-                        </span>
-                      </div>
-
-                      {/* Barra de Stepper y Botón Eliminar */}
-                      <div className="flex items-center justify-between mt-1.5 pt-1.5 border-t border-slate-100 dark:border-zinc-800">
-                        <div className="inline-flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200/80 dark:border-zinc-700">
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.product.id, -1)}
-                            className="w-5 h-5 rounded-md bg-white dark:bg-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-600 text-slate-800 dark:text-zinc-200 flex items-center justify-center font-black text-xs transition-colors cursor-pointer shadow-2xs"
-                            title="Restar 1"
-                          >
-                            <Minus className="w-2.5 h-2.5 stroke-[3]" />
-                          </button>
-                          <span className="w-5 text-center text-xs font-black text-slate-900 dark:text-zinc-100">
-                            {item.quantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => updateQuantity(item.product.id, 1)}
-                            className="w-5 h-5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center font-black text-xs transition-colors cursor-pointer shadow-2xs"
-                            title="Sumar 1"
-                          >
-                            <Plus className="w-2.5 h-2.5 stroke-[3]" />
-                          </button>
-                        </div>
-
+                    {/* Stepper + precio total + eliminar — todo en una sola fila */}
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {/* Stepper compacto */}
+                      <div className="inline-flex items-center gap-0.5 bg-slate-100 dark:bg-zinc-800 p-0.5 rounded-lg border border-slate-200/80 dark:border-zinc-700">
                         <button
                           type="button"
-                          onClick={() => removeFromCart(item.product.id)}
-                          className="p-1 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
-                          title="Quitar producto"
+                          onClick={() => updateQuantity(item.product.id, -1)}
+                          className="w-5 h-5 rounded-md bg-white dark:bg-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-600 text-slate-800 dark:text-zinc-200 flex items-center justify-center font-black text-xs transition-colors cursor-pointer shadow-2xs"
+                          title="Restar 1"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Minus className="w-2.5 h-2.5 stroke-[3]" />
+                        </button>
+                        <span className="w-5 text-center text-xs font-black text-slate-900 dark:text-zinc-100">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => updateQuantity(item.product.id, 1)}
+                          className="w-5 h-5 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white flex items-center justify-center font-black text-xs transition-colors cursor-pointer shadow-2xs"
+                          title="Sumar 1"
+                        >
+                          <Plus className="w-2.5 h-2.5 stroke-[3]" />
                         </button>
                       </div>
+
+                      {/* Precio total */}
+                      <span className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap min-w-[48px] text-right">
+                        {formatCurrency(
+                          item.weightKg
+                            ? item.product.sale_price * item.weightKg
+                            : item.product.sale_price * item.quantity,
+                          currency
+                        )}
+                      </span>
+
+                      {/* Eliminar */}
+                      <button
+                        type="button"
+                        onClick={() => removeFromCart(item.product.id)}
+                        className="p-1 rounded-lg text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                        title="Quitar producto"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
+
 
           {/* 4. Footer Fijo de Cobro: Ultra Compacto, Inteligente y SIEMPRE 100% VISIBLE */}
           <div className="p-3 border-t-2 border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex-shrink-0 space-y-2 shadow-lg">
