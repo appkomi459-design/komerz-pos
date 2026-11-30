@@ -1267,36 +1267,15 @@ export const ProductsPage: React.FC = () => {
                     <span className="text-xs font-black text-slate-800 dark:text-zinc-200">
                       Moneda del Producto
                     </span>
-                    <div className="flex items-center gap-1 bg-slate-200/80 dark:bg-zinc-800 p-1 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => setProductCurrency('BOB')}
-                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                          productCurrency === 'BOB'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                        }`}
-                      >
-                        🇧🇴 Bs (Bolivianos)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setProductCurrency('USD')}
-                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                          productCurrency === 'USD'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                        }`}
-                      >
-                        💵 $ (Dólares)
-                      </button>
-                    </div>
+                    <span className="px-3 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white">
+                      {currency === 'BOB' ? '🇧🇴 Bs (Bolivianos)' : currency === 'USD' ? '💵 $ (Dólares)' : currency === 'ARS' ? '🇦🇷 $ (Pesos Arg.)' : currency === 'COP' ? '🇨🇴 $ (Pesos Col.)' : currency === 'PEN' ? '🇵🇪 S/ (Soles)' : currency === 'MXN' ? '🇲🇽 $ (Pesos Mex.)' : currency === 'CLP' ? '🇨🇱 $ (Pesos Chi.)' : `${currency}`}
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-black text-slate-700 dark:text-zinc-300 mb-1">
-                        Precio Compra ({productCurrency === 'BOB' ? 'Bs' : '$'}) <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
+                        Precio Compra ({currency === 'BOB' ? 'Bs' : currency === 'USD' ? '$' : currency}) <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
                       </label>
                       <input
                         type="number"
@@ -1310,7 +1289,7 @@ export const ProductsPage: React.FC = () => {
 
                     <div>
                       <label className="block text-xs font-black text-slate-700 dark:text-zinc-300 mb-1">
-                        Precio Venta ({productCurrency === 'BOB' ? 'Bs' : '$'}) *
+                        Precio Venta ({currency === 'BOB' ? 'Bs' : currency === 'USD' ? '$' : currency}) *
                       </label>
                       <input
                         type="number"
@@ -1549,36 +1528,15 @@ export const ProductsPage: React.FC = () => {
                     <span className="text-xs font-black text-slate-800 dark:text-zinc-200">
                       Moneda del Producto
                     </span>
-                    <div className="flex items-center gap-1 bg-slate-200/80 dark:bg-zinc-800 p-1 rounded-xl">
-                      <button
-                        type="button"
-                        onClick={() => setEditProductCurrency('BOB')}
-                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                          editProductCurrency === 'BOB'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                        }`}
-                      >
-                        🇧🇴 Bs (Bolivianos)
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditProductCurrency('USD')}
-                        className={`px-3 py-1 rounded-lg text-xs font-black transition-all cursor-pointer ${
-                          editProductCurrency === 'USD'
-                            ? 'bg-emerald-600 text-white shadow-sm'
-                            : 'text-slate-600 dark:text-zinc-400 hover:text-slate-900'
-                        }`}
-                      >
-                        💵 $ (Dólares)
-                      </button>
-                    </div>
+                    <span className="px-3 py-1 rounded-lg text-xs font-black bg-emerald-600 text-white">
+                      {currency === 'BOB' ? '🇧🇴 Bs (Bolivianos)' : currency === 'USD' ? '💵 $ (Dólares)' : currency === 'ARS' ? '🇦🇷 $ (Pesos Arg.)' : currency === 'COP' ? '🇨🇴 $ (Pesos Col.)' : currency === 'PEN' ? '🇵🇪 S/ (Soles)' : currency === 'MXN' ? '🇲🇽 $ (Pesos Mex.)' : currency === 'CLP' ? '🇨🇱 $ (Pesos Chi.)' : `${currency}`}
+                    </span>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-black text-slate-700 dark:text-zinc-300 mb-1">
-                        Precio Compra ({editProductCurrency === 'BOB' ? 'Bs' : '$'}) <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
+                        Precio Compra ({currency === 'BOB' ? 'Bs' : currency === 'USD' ? '$' : currency}) <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
                       </label>
                       <input
                         type="number"
@@ -1592,7 +1550,7 @@ export const ProductsPage: React.FC = () => {
 
                     <div>
                       <label className="block text-xs font-black text-slate-700 dark:text-zinc-300 mb-1">
-                        Precio Venta ({editProductCurrency === 'BOB' ? 'Bs' : '$'}) *
+                        Precio Venta ({currency === 'BOB' ? 'Bs' : currency === 'USD' ? '$' : currency}) *
                       </label>
                       <input
                         type="number"
