@@ -53,6 +53,14 @@ export const SuperAdminPaymentProofsPage: React.FC = () => {
   const [proofs, setProofs] = useState<PaymentProof[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'all' | 'auto_activated' | 'approved' | 'rejected'>('all');
+  const [dateFilter, setDateFilter] = useState<'today' | 'week' | 'date' | 'all'>('today');
+  const [selectedDate, setSelectedDate] = useState<string>(() => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  });
   const [previewProof, setPreviewProof] = useState<PaymentProof | null>(null);
   const [rejectTarget, setRejectTarget] = useState<PaymentProof | null>(null);
   const [rejectReason, setRejectReason] = useState('');
@@ -93,17 +101,50 @@ export const SuperAdminPaymentProofsPage: React.FC = () => {
     };
   }, []);
 
+  const proofsByDate = useMemo(() => {
+    if (dateFilter === 'all') return proofs;
+
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+
+    if (dateFilter === 'today') {
+      const endOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999);
+      return proofs.filter((p) => {
+        const d = new Date(p.created_at);
+        return d >= startOfToday && d <= endOfToday;
+      });
+    }
+
+    if (dateFilter === 'week') {
+      const weekAgo = new Date(startOfToday);
+      weekAgo.setDate(weekAgo.getDate() - 6); // últimos 7 días incluyendo hoy
+      return proofs.filter((p) => new Date(p.created_at) >= weekAgo);
+    }
+
+    if (dateFilter === 'date' && selectedDate) {
+      const [yy, mm, dd] = selectedDate.split('-').map(Number);
+      const dayStart = new Date(yy, mm - 1, dd, 0, 0, 0, 0);
+      const dayEnd = new Date(yy, mm - 1, dd, 23, 59, 59, 999);
+      return proofs.filter((p) => {
+        const d = new Date(p.created_at);
+        return d >= dayStart && d <= dayEnd;
+      });
+    }
+
+    return proofs;
+  }, [proofs, dateFilter, selectedDate]);
+
   const stats = useMemo(() => {
-    const pending = proofs.filter((p) => p.status === 'auto_activated').length;
-    const approved = proofs.filter((p) => p.status === 'approved').length;
-    const rejected = proofs.filter((p) => p.status === 'rejected').length;
-    return { total: proofs.length, pending, approved, rejected };
-  }, [proofs]);
+    const pending = proofsByDate.filter((p) => p.status === 'auto_activated').length;
+    const approved = proofsByDate.filter((p) => p.status === 'approved').length;
+    const rejected = proofsByDate.filter((p) => p.status === 'rejected').length;
+    return { total: proofsByDate.length, pending, approved, rejected };
+  }, [proofsByDate]);
 
   const filtered = useMemo(() => {
-    if (filter === 'all') return proofs;
-    return proofs.filter((p) => p.status === filter);
-  }, [proofs, filter]);
+    if (filter === 'all') return proofsByDate;
+    return proofsByDate.filter((p) => p.status === filter);
+  }, [proofsByDate, filter]);
 
   const handleApprove = async (proof: PaymentProof) => {
     try {
@@ -195,27 +236,64 @@ export const SuperAdminPaymentProofsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Filtros */}
-      <div className="flex flex-wrap gap-2">
-        {[
-          { key: 'all', label: `Todos (${stats.total})` },
-          { key: 'auto_activated', label: `Por revisar (${stats.pending})` },
-          { key: 'approved', label: `Verificados (${stats.approved})` },
-          { key: 'rejected', label: `Cancelados (${stats.rejected})` },
-        ].map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setFilter(tab.key as any)}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-              filter === tab.key
-                ? 'bg-emerald-600 text-white shadow-sm'
-                : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+      {/* Filtros de Período (Día / Semana / Fecha / Todos) y Estado */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-white dark:bg-[#181514] border border-slate-200 dark:border-zinc-800 rounded-2xl p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 px-1.5 flex items-center gap-1">
+            <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+            Período:
+          </span>
+          {[
+            { key: 'today', label: 'Hoy (Día)' },
+            { key: 'week', label: 'Semana' },
+            { key: 'date', label: 'Por Fecha' },
+            { key: 'all', label: 'Todos' },
+          ].map((dTab) => (
+            <button
+              key={dTab.key}
+              type="button"
+              onClick={() => setDateFilter(dTab.key as any)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                dateFilter === dTab.key
+                  ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-950 shadow-sm'
+                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {dTab.label}
+            </button>
+          ))}
+
+          {dateFilter === 'date' && (
+            <input
+              type="date"
+              value={selectedDate}
+              onChange={(e) => setSelectedDate(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-900 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500"
+            />
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { key: 'all', label: `Todos (${stats.total})` },
+            { key: 'auto_activated', label: `Por revisar (${stats.pending})` },
+            { key: 'approved', label: `Verificados (${stats.approved})` },
+            { key: 'rejected', label: `Cancelados (${stats.rejected})` },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setFilter(tab.key as any)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                filter === tab.key
+                  ? 'bg-emerald-600 text-white shadow-sm'
+                  : 'bg-slate-100 dark:bg-zinc-900 text-slate-600 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {errorMsg && (
