@@ -33,6 +33,7 @@ import {
   QrCode,
   Trash2,
   MessageSquare,
+  MessageCircle,
   Crown,
   Clock,
   AlertTriangle,
@@ -42,6 +43,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useTheme } from '@/contexts/ThemeContext';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/Badge';
 import { NotificationsBell } from '@/components/common/NotificationsBell';
 import { TrialExpiredModal } from '@/components/subscription/TrialExpiredModal';
@@ -129,6 +131,51 @@ export const BusinessLayout: React.FC = () => {
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
+  const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+
+  useEffect(() => {
+    if (!activeBusiness?.id) return;
+    let active = true;
+
+    const loadPendingOrders = async () => {
+      try {
+        const { count } = await supabase
+          .from('catalog_orders')
+          .select('*', { count: 'exact', head: true })
+          .eq('business_id', activeBusiness.id)
+          .eq('status', 'pending');
+        if (active && typeof count === 'number') {
+          setPendingOrdersCount(count);
+        }
+      } catch {
+        // Silencioso si la tabla aún no existe
+      }
+    };
+
+    loadPendingOrders();
+
+    const ch = supabase
+      .channel(`layout_orders_${activeBusiness.id}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'catalog_orders',
+          filter: `business_id=eq.${activeBusiness.id}`,
+        },
+        () => {
+          loadPendingOrders();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      supabase.removeChannel(ch);
+    };
+  }, [activeBusiness?.id]);
+
   const navSections = useMemo(() => {
     // Si el usuario es Vendedor / Cajero, mostrar únicamente sus herramientas permitidas
     if (currentRole === 'cashier') {
@@ -140,6 +187,7 @@ export const BusinessLayout: React.FC = () => {
             { name: t('nav.seller_panel', 'Mi Panel de Vendedor'), path: '/app', icon: LayoutDashboard, exact: true, activeGradient: 'bg-gradient-to-r from-blue-600 to-indigo-600 shadow-blue-600/30 text-white' },
             { name: t('nav.stock_check', 'Consultar Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
+            { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
             { name: t('nav.customers', 'Clientes'), path: '/app/customers', icon: Users, activeGradient: 'bg-gradient-to-r from-[#f2994a] to-[#f2c94c] shadow-amber-600/30 text-white' },
           ],
         },
@@ -158,6 +206,7 @@ export const BusinessLayout: React.FC = () => {
           { name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
           { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
           { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
+          { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
         ],
       },
       {
@@ -212,7 +261,7 @@ export const BusinessLayout: React.FC = () => {
         ],
       },
     ];
-  }, [currentRole, language, t]);
+  }, [currentRole, language, t, pendingOrdersCount]);
 
   // Abrir automáticamente la sección si el usuario navega a una de sus rutas
   useEffect(() => {
@@ -454,7 +503,12 @@ export const BusinessLayout: React.FC = () => {
                           >
                             <Icon className="w-4 h-4" />
                           </div>
-                          {!collapsed && <span className="truncate">{item.name}</span>}
+                          {!collapsed && <span className="truncate flex-1">{item.name}</span>}
+                          {!collapsed && item.badge > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none shadow-xs">
+                              {item.badge}
+                            </span>
+                          )}
                         </NavLink>
                       );
                     })}

@@ -68,7 +68,10 @@ export const PublicCatalogPage: React.FC = () => {
   const [cart, setCart] = useState<CartItem[]>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
+  const [customerPhone, setCustomerPhone] = useState('');
   const [customerNote, setCustomerNote] = useState('');
+  const [nameError, setNameError] = useState(false);
+  const [sendingOrder, setSendingOrder] = useState(false);
 
   useEffect(() => {
     const fetchPublicData = async () => {
@@ -177,13 +180,47 @@ export const PublicCatalogPage: React.FC = () => {
     0
   );
 
-  const handleSendWhatsAppOrder = () => {
-    if (!business?.phone || cart.length === 0) return;
+  const handleSendWhatsAppOrder = async () => {
+    if (!business?.phone || cart.length === 0 || sendingOrder) return;
+    if (!customerName.trim()) {
+      setNameError(true);
+      return;
+    }
+    setNameError(false);
+
     const cleanPhone = business.phone.replace(/[^0-9]/g, '');
     if (!cleanPhone) return;
 
+    const orderNumber = `PED-${Date.now().toString().slice(-6)}`;
+
+    try {
+      setSendingOrder(true);
+      await supabase.from('catalog_orders').insert({
+        business_id: business.id,
+        order_number: orderNumber,
+        customer_name: customerName.trim(),
+        customer_phone: customerPhone.trim() || null,
+        customer_note: customerNote.trim() || null,
+        items: cart.map((item) => ({
+          product_id: item.product.id,
+          name: item.product.name,
+          price: Number(item.product.sale_price),
+          quantity: item.quantity,
+          image_url: item.product.image_url || null,
+        })),
+        total: cartTotal,
+        currency: business.currency || 'BOB',
+        status: 'pending',
+      });
+    } catch (err) {
+      console.error('Error al guardar pedido de catálogo:', err);
+    } finally {
+      setSendingOrder(false);
+    }
+
     const lines = [
       `Hola *${business.name}*, quiero realizar el siguiente pedido:`,
+      `*Pedido:* #${orderNumber}`,
       '',
       ...cart.map(
         (item, idx) =>
@@ -193,10 +230,12 @@ export const PublicCatalogPage: React.FC = () => {
       ),
       '',
       `*TOTAL: ${formatMoney(cartTotal)}*`,
+      '',
+      `Cliente: ${customerName.trim()}`,
     ];
 
-    if (customerName.trim()) {
-      lines.push('', `Cliente: ${customerName.trim()}`);
+    if (customerPhone.trim()) {
+      lines.push(`Teléfono: ${customerPhone.trim()}`);
     }
     if (customerNote.trim()) {
       lines.push(`Nota / Dirección: ${customerNote.trim()}`);
@@ -204,6 +243,8 @@ export const PublicCatalogPage: React.FC = () => {
 
     const message = encodeURIComponent(lines.join('\n'));
     window.open(`https://wa.me/${cleanPhone}?text=${message}`, '_blank', 'noopener,noreferrer');
+    setCart([]);
+    setIsCartOpen(false);
   };
 
   if (loading) {
@@ -621,13 +662,34 @@ export const PublicCatalogPage: React.FC = () => {
                     </div>
                   ))}
 
-                  {/* Datos opcionales del cliente */}
+                  {/* Datos del cliente */}
                   <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                    <div>
+                      <input
+                        type="text"
+                        placeholder="Tu nombre completo *"
+                        value={customerName}
+                        onChange={(e) => {
+                          setCustomerName(e.target.value);
+                          if (nameError && e.target.value.trim()) setNameError(false);
+                        }}
+                        className={`w-full px-3.5 py-2.5 bg-slate-950 border rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none ${
+                          nameError
+                            ? 'border-rose-500 focus:border-rose-500'
+                            : 'border-slate-800 focus:border-emerald-500'
+                        }`}
+                      />
+                      {nameError && (
+                        <p className="text-[11px] font-bold text-rose-400 mt-1">
+                          Escribe tu nombre para registrar el pedido
+                        </p>
+                      )}
+                    </div>
                     <input
-                      type="text"
-                      placeholder="Tu nombre (opcional)"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
+                      type="tel"
+                      placeholder="Tu número de WhatsApp / Celular (opcional)"
+                      value={customerPhone}
+                      onChange={(e) => setCustomerPhone(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                     />
                     <input
@@ -657,11 +719,12 @@ export const PublicCatalogPage: React.FC = () => {
                 {business.phone ? (
                   <button
                     type="button"
+                    disabled={sendingOrder}
                     onClick={handleSendWhatsAppOrder}
-                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 transition-all active:scale-95 cursor-pointer"
+                    className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 disabled:opacity-60 text-white font-black text-sm uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/30 transition-all active:scale-95 cursor-pointer"
                   >
                     <MessageCircle className="w-5 h-5" />
-                    <span>Enviar Pedido por WhatsApp</span>
+                    <span>{sendingOrder ? 'Registrando pedido...' : 'Enviar Pedido por WhatsApp'}</span>
                   </button>
                 ) : (
                   <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold text-center">
