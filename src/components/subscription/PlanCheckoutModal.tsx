@@ -1,32 +1,33 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   X,
-  CreditCard,
-  Globe,
-  ShieldCheck,
+  QrCode,
   ExternalLink,
-  CheckCircle2,
-  Send,
-  Calendar,
-  Crown,
-  Star,
+  Upload,
+  Copy,
+  Check,
+  AlertCircle,
+  Download,
+  ShoppingBag,
   Smartphone,
+  CheckCircle2,
+  FileText,
 } from 'lucide-react';
-import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 import { usePlatform } from '@/hooks/usePlatform';
 
 const APP_WEB_URL = 'https://komerz-pos.vercel.app';
-
 const WHATSAPP_NUMBER = '59178652447';
-const WHATSAPP_DISPLAY = '78652447';
+const BINANCE_PAY_ID = '749138402';
+const BOB_RATE = 10; // Bs 10 por cada $1 USD
 
-// URLs de checkout de Hotmart (completar cuando estén publicados los productos en Hotmart)
 const HOTMART_CHECKOUT_URLS: Record<string, string> = {
-  pro_monthly: '',
-  pro_yearly: '',
-  enterprise_monthly: '',
-  enterprise_yearly: '',
+  pro_monthly: 'https://pay.hotmart.com/X108691610E?checkoutMode=10',
+  pro_yearly: 'https://pay.hotmart.com/M108692891C?checkoutMode=10',
+  enterprise_monthly: 'https://pay.hotmart.com/A108693100E?checkoutMode=10',
+  enterprise_yearly: 'https://pay.hotmart.com/D108693269L?checkoutMode=10',
 };
+
+type PaymentMethod = 'hotmart' | 'binance' | 'qr' | null;
 
 interface PlanCheckoutModalProps {
   isOpen: boolean;
@@ -49,38 +50,100 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
   yearlyPrice,
   businessName,
 }) => {
-  const [months, setMonths] = useState<number>(billingCycle === 'yearly' ? 12 : 1);
-  const [hotmartNotice, setHotmartNotice] = useState(false);
   const { isTWA } = usePlatform();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [cycle, setCycle] = useState<'monthly' | 'yearly'>(billingCycle);
+  const [method, setMethod] = useState<PaymentMethod>(null);
+  const [copiedId, setCopiedId] = useState(false);
+  const [copiedWeb, setCopiedWeb] = useState(false);
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofPreview, setProofPreview] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  // Sincronizar ciclo y resetear estado al abrir el modal
+  useEffect(() => {
+    if (isOpen) {
+      setCycle(billingCycle);
+      setMethod(null);
+      setProofFile(null);
+      setProofPreview(null);
+      setSubmitted(false);
+      setCopiedId(false);
+      setCopiedWeb(false);
+    }
+  }, [isOpen, billingCycle, planCode]);
+
+  useEffect(() => {
+    return () => {
+      if (proofPreview) URL.revokeObjectURL(proofPreview);
+    };
+  }, [proofPreview]);
 
   if (!isOpen) return null;
 
-  const isAnnual = months === 12;
-  const totalUsd = isAnnual ? yearlyPrice : monthlyPrice * months;
+  const isAnnual = cycle === 'yearly';
+  const totalUsd = isAnnual ? yearlyPrice : monthlyPrice;
+  const totalBs = totalUsd * BOB_RATE;
   const checkoutKey = `${planCode}_${isAnnual ? 'yearly' : 'monthly'}`;
   const hotmartUrl = HOTMART_CHECKOUT_URLS[checkoutKey];
 
-  const buildWhatsAppUrl = (type: 'receipt' | 'other_methods') => {
-    const bizText = businessName ? ` para el negocio *${businessName}*` : '';
-    const durationText = isAnnual
-      ? '12 meses (Plan Anual con 2 meses gratis)'
-      : `${months} ${months === 1 ? 'mes' : 'meses'}`;
-
-    const message =
-      type === 'receipt'
-        ? `¡Hola! Acabo de realizar el pago por Hotmart del *Plan ${planName}*${bizText} por *${durationText}* ($${totalUsd} USD). Adjunto mi comprobante para activar mi cuenta.`
-        : `¡Hola! Quiero adquirir el *Plan ${planName}*${bizText} por *${durationText}* ($${totalUsd} USD). ¿Me podrían indicar los métodos de pago disponibles aparte de Hotmart?`;
-
-    return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+  const handleCopyBinanceId = () => {
+    navigator.clipboard?.writeText(BINANCE_PAY_ID).catch(() => {});
+    setCopiedId(true);
+    setTimeout(() => setCopiedId(false), 1800);
   };
 
-  const handleOpenHotmart = () => {
-    if (hotmartUrl) {
-      window.open(hotmartUrl, '_blank', 'noopener,noreferrer');
-      setHotmartNotice(true);
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (proofPreview) URL.revokeObjectURL(proofPreview);
+    setProofFile(file);
+    setSubmitted(false);
+    if (file.type.startsWith('image/')) {
+      setProofPreview(URL.createObjectURL(file));
     } else {
-      setHotmartNotice(true);
+      setProofPreview(null);
     }
+  };
+
+  const handleSendProof = () => {
+    if (!proofFile || !method) return;
+
+    const methodLabels: Record<Exclude<PaymentMethod, null>, string> = {
+      hotmart: 'Hotmart',
+      binance: `Binance Pay (ID: ${BINANCE_PAY_ID})`,
+      qr: `QR Bolivia (Bs ${totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`,
+    };
+
+    const bizText = businessName ? ` para el negocio *${businessName}*` : '';
+    const cycleText = isAnnual ? 'Anual (12 meses)' : 'Mensual (1 mes)';
+    const amountText =
+      method === 'qr'
+        ? `Bs ${totalBs.toFixed(2)} (~$${totalUsd} USD)`
+        : method === 'binance'
+        ? `$${totalUsd} USDT`
+        : `$${totalUsd} USD`;
+
+    const msg =
+      `¡Hola! Adjunto mi comprobante de pago del *Plan ${planName}*${bizText}.\n` +
+      `• Modalidad: *${cycleText}*\n` +
+      `• Método: *${methodLabels[method]}*\n` +
+      `• Monto: *${amountText}*\n` +
+      `• Archivo adjunto: ${proofFile.name}\n\n` +
+      `Envío la captura del comprobante por aquí para que habiliten mi plan.`;
+
+    window.open(
+      `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`,
+      '_blank',
+      'noopener,noreferrer'
+    );
+    setSubmitted(true);
+  };
+
+  const handleBack = () => {
+    setMethod(null);
+    setSubmitted(false);
   };
 
   return (
@@ -89,51 +152,38 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-[#181615] rounded-3xl border-2 border-slate-900 dark:border-zinc-700 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden animate-scale-in"
+        className="bg-white dark:bg-[#0f131a] rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}
-        <div className="bg-slate-950 text-white p-5 border-b border-slate-800 relative overflow-hidden">
-          <div className="absolute -top-10 -right-10 w-44 h-44 bg-emerald-500/20 rounded-full blur-3xl pointer-events-none" />
-          <div className="flex items-start justify-between gap-3 relative z-10">
-            <div className="flex items-center gap-3">
-              <div
-                className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-lg ${
-                  planCode === 'enterprise'
-                    ? 'bg-gradient-to-tr from-amber-500 to-orange-400 text-slate-950'
-                    : 'bg-gradient-to-tr from-emerald-500 to-teal-400 text-slate-950'
-                }`}
-              >
-                {planCode === 'enterprise' ? (
-                  <Crown className="w-6 h-6" />
-                ) : (
-                  <Star className="w-6 h-6" />
-                )}
-              </div>
-              <div>
-                <span className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                  Adquirir Suscripción
-                </span>
-                <h2 className="text-lg font-black text-white leading-tight">
-                  Plan {planName} — ${totalUsd} USD
-                </h2>
-                <p className="text-xs text-slate-300 font-medium mt-0.5">
-                  Elige tu duración y método de pago preferido
-                </p>
-              </div>
-            </div>
-            <button
-              onClick={onClose}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              <X className="w-5 h-5" />
-            </button>
+        <div className="px-6 pt-5 pb-3 flex items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black text-slate-900 dark:text-white leading-tight">
+              {isTWA
+                ? `Plan ${planName}`
+                : method === null
+                ? 'Elige tu método de pago'
+                : 'Completa tu pago'}
+            </h2>
+            {!isTWA && (
+              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                Plan <strong className="text-slate-900 dark:text-white font-bold">{planName}</strong> —{' '}
+                <strong className="text-slate-900 dark:text-white font-bold">${totalUsd} USD</strong>{' '}
+                {isAnnual ? 'por año' : 'por mes'}
+              </p>
+            )}
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-xl text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
 
         {/* Contenido */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-
+        <div className="flex-1 overflow-y-auto px-6 pb-6 space-y-4">
           {isTWA ? (
             /* ── Vista Android / TWA: sin links externos por política de Play Store ── */
             <div className="flex flex-col items-center gap-5 py-4">
@@ -147,164 +197,314 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                 <p className="text-[13px] text-slate-600 dark:text-zinc-400 leading-relaxed">
                   Para adquirir o renovar tu <strong>Plan {planName}</strong>, visita nuestra plataforma web desde tu navegador:
                 </p>
-                <div className="mt-2 p-3 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700">
+                <div className="mt-2 p-3 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
                   <p className="text-[13px] font-black text-emerald-600 dark:text-emerald-400 select-all">
                     {APP_WEB_URL}
                   </p>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-zinc-500 leading-relaxed">
-                  Una vez en la web puedes pagar con Hotmart (tarjeta internacional) o escribirnos por WhatsApp para otros métodos de pago.
+                  Una vez en la web puedes pagar con Hotmart, Binance Pay o QR Bolivia.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   navigator.clipboard?.writeText(APP_WEB_URL).catch(() => {});
+                  setCopiedWeb(true);
+                  setTimeout(() => setCopiedWeb(false), 1800);
                 }}
                 className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md flex items-center gap-2 cursor-pointer transition-all active:scale-95"
               >
-                <span>Copiar enlace de la web</span>
+                {copiedWeb ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                <span>{copiedWeb ? 'Enlace copiado' : 'Copiar enlace de la web'}</span>
               </button>
             </div>
-          ) : (
-            <>
-              {/* Selector de meses */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-2.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-black text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-emerald-600" />
-                    ¿Cuántos meses deseas adquirir?
-                  </span>
-                  <span className="font-black text-emerald-600 dark:text-emerald-400">
-                    Total: ${totalUsd} USD
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-4 gap-2">
-                  {[
-                    { m: 1, label: '1 Mes' },
-                    { m: 3, label: '3 Meses' },
-                    { m: 6, label: '6 Meses' },
-                    { m: 12, label: '1 Año (2 gratis)' },
-                  ].map((opt) => (
-                    <button
-                      key={opt.m}
-                      type="button"
-                      onClick={() => setMonths(opt.m)}
-                      className={`py-2 px-2 rounded-xl text-[11px] font-black border transition-all cursor-pointer ${
-                        months === opt.m
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-emerald-400'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
+          ) : method === null ? (
+            /* ── PASO 1: Elegir ciclo + método de pago ── */
+            <div className="space-y-3">
+              {/* Toggle Mensual / Anual */}
+              <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800">
+                <button
+                  type="button"
+                  onClick={() => setCycle('monthly')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    !isAnnual
+                      ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
+                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Mensual (${monthlyPrice} USD)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCycle('yearly')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    isAnnual
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Anual (${yearlyPrice} USD · 2 gratis)
+                </button>
               </div>
 
-              {/* Opción 1: Hotmart - Pasarela Internacional */}
-              <div className="rounded-2xl border-2 border-orange-500/70 bg-orange-50/40 dark:bg-orange-950/15 p-4 space-y-3">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-9 h-9 rounded-xl bg-orange-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                      <Globe className="w-5 h-5" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-black text-slate-950 dark:text-white">
-                          Pagar con Hotmart
-                        </h3>
-                        <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded-full bg-orange-500 text-white">
-                          Pasarela Internacional
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 dark:text-zinc-400 font-medium">
-                        Tarjeta de crédito/débito internacional y pagos locales seguros
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-orange-200 dark:border-orange-900/50 text-xs text-slate-700 dark:text-zinc-300 space-y-1">
-                  <p className="font-bold flex items-center gap-1.5 text-orange-700 dark:text-orange-400">
-                    <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
-                    Importante después de pagar en Hotmart:
-                  </p>
-                  <p className="text-[11px] leading-relaxed">
-                    Una vez completes el pago en Hotmart, <strong>envía tu comprobante al WhatsApp ({WHATSAPP_DISPLAY})</strong> para activar tu Plan {planName} al instante.
-                  </p>
-                </div>
-
-                {hotmartNotice && !hotmartUrl && (
-                  <div className="p-2.5 rounded-xl bg-amber-100 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-800 text-[11px] font-bold text-amber-900 dark:text-amber-300">
-                    Solicita tu enlace de pago Hotmart o realiza tu pago directo escribiendo a nuestro WhatsApp ({WHATSAPP_DISPLAY}).
-                  </div>
-                )}
-
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <button
-                    type="button"
-                    onClick={handleOpenHotmart}
-                    className="flex-1 py-2.5 px-4 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black text-xs shadow-md shadow-orange-500/20 flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-95"
-                  >
-                    <CreditCard className="w-4 h-4" />
-                    <span>Ir a Pagar por Hotmart</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </button>
-
-                  <a
-                    href={buildWhatsAppUrl('receipt')}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="py-2.5 px-3.5 rounded-xl bg-slate-900 hover:bg-black dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-all"
-                  >
-                    <Send className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Enviar Comprobante</span>
-                  </a>
-                </div>
-              </div>
-
-              {/* Opción 2: Pagar por WhatsApp (Otros métodos) */}
-              <div className="rounded-2xl border-2 border-emerald-500/70 bg-emerald-50/40 dark:bg-emerald-950/15 p-4 space-y-3">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-9 h-9 rounded-xl bg-[#25D366] text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-                    <WhatsAppIcon className="w-5 h-5" />
+              {/* Tarjeta 1: Hotmart */}
+              <button
+                type="button"
+                onClick={() => setMethod('hotmart')}
+                className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-orange-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-orange-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-orange-500/15 text-orange-500 flex items-center justify-center flex-shrink-0">
+                    <ShoppingBag className="w-5 h-5" />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black text-slate-950 dark:text-white">
-                      Pagar por WhatsApp (Otros Métodos)
-                    </h3>
-                    <p className="text-[11px] text-slate-600 dark:text-zinc-400 font-medium">
-                      Transferencia bancaria, QR, depósito u otras opciones locales
+                    <p className="text-sm font-black text-slate-900 dark:text-white">Hotmart</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      Tarjeta de crédito, débito, PayPal, PIX
                     </p>
                   </div>
                 </div>
+                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-orange-500 transition-colors flex-shrink-0" />
+              </button>
 
-                <p className="text-[11px] text-slate-700 dark:text-zinc-300 leading-relaxed">
-                  Si prefieres otro método de pago aparte de Hotmart, escríbenos por WhatsApp al{' '}
-                  <strong>{WHATSAPP_DISPLAY}</strong> indicando que quieres el{' '}
-                  <strong>Plan {planName}</strong> por{' '}
-                  <strong>{isAnnual ? '12 meses' : `${months} ${months === 1 ? 'mes' : 'meses'}`}</strong>{' '}
-                  y te enviaremos los datos para pagar y activar tu cuenta.
-                </p>
+              {/* Tarjeta 2: Binance Pay */}
+              <button
+                type="button"
+                onClick={() => setMethod('binance')}
+                className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-amber-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-amber-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center flex-shrink-0 font-black text-lg">
+                    ₿
+                  </div>
+                  <div>
+                    <p className="text-sm font-black text-slate-900 dark:text-white">Binance Pay</p>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      USDT, BTC u otras criptomonedas
+                    </p>
+                  </div>
+                </div>
+                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-400 transition-colors flex-shrink-0" />
+              </button>
 
-                <a
-                  href={buildWhatsAppUrl('other_methods')}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="w-full py-2.5 px-4 rounded-xl bg-[#25D366] hover:bg-[#1ebe5d] text-white font-black text-xs shadow-md shadow-emerald-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
+              {/* Tarjeta 3: QR Bolivia */}
+              <button
+                type="button"
+                onClick={() => setMethod('qr')}
+                className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-emerald-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-emerald-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center flex-shrink-0">
+                    <QrCode className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="flex items-center gap-1.5">
+                      <p className="text-sm font-black text-slate-900 dark:text-white">QR Bolivia</p>
+                      <span className="text-[10px] font-black text-emerald-500 uppercase">BO</span>
+                    </div>
+                    <p className="text-xs text-slate-500 dark:text-zinc-400">
+                      Pago QR bancario en bolivianos (BOB)
+                    </p>
+                  </div>
+                </div>
+              </button>
+            </div>
+          ) : (
+            /* ── PASO 2: Detalle del método elegido + adjuntar captura ── */
+            <div className="space-y-4">
+              {method === 'hotmart' && (
+                <>
+                  <a
+                    href={hotmartUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black text-sm shadow-lg shadow-orange-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
+                  >
+                    <ShoppingBag className="w-4 h-4" />
+                    <span>Adquiere el plan aquí (${totalUsd} USD)</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
+
+                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
+                    <p>
+                      <strong>Importante:</strong> después de pagar en Hotmart, debes enviar{' '}
+                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. Una vez recibida por el admin, se habilitará tu plan.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {method === 'binance' && (
+                <>
+                  <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/35 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                          BINANCE PAY ID
+                        </p>
+                        <p className="text-xl font-black text-amber-500 tracking-wide mt-0.5">
+                          {BINANCE_PAY_ID}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyBinanceId}
+                        className="px-3 py-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:border-amber-500 text-xs font-bold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5 cursor-pointer transition-colors"
+                      >
+                        {copiedId ? (
+                          <>
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                            <span>Copiado</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Copiar</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <div className="pt-1 border-t border-amber-500/15">
+                      <p className="text-xs text-slate-500 dark:text-zinc-400">Monto a enviar:</p>
+                      <p className="text-base font-black text-slate-900 dark:text-white mt-0.5">
+                        ${totalUsd} USDT
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
+                    <p>
+                      <strong>Importante:</strong> envía el pago en Binance al Pay ID de arriba y luego adjunta{' '}
+                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo. El admin verificará y habilitará tu plan.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {method === 'qr' && (
+                <>
+                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-[#151a23] flex flex-col items-center text-center space-y-3">
+                    <div className="bg-white p-2.5 rounded-2xl shadow-md">
+                      <img
+                        src="/qr-bolivia.png"
+                        alt="QR Bolivia Komerz POS"
+                        className="w-48 h-48 object-contain rounded-xl"
+                      />
+                    </div>
+                    <div>
+                      <p className="text-xs text-slate-500 dark:text-zinc-400">Monto a pagar:</p>
+                      <p className="text-2xl font-black text-emerald-500 mt-0.5">
+                        Bs {totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </p>
+                      <p className="text-[11px] text-slate-400 dark:text-zinc-500">
+                        (~${totalUsd} USD)
+                      </p>
+                    </div>
+                    <a
+                      href="/qr-bolivia.png"
+                      download="QR-Bolivia-Komerz-POS.png"
+                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-2 shadow-md transition-all active:scale-95"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Descargar QR</span>
+                    </a>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
+                    <AlertCircle className="w-4 h-4 flex-shrink-0 mt-0.5 text-amber-500" />
+                    <p>
+                      <strong>Importante:</strong> escanea el QR y paga desde tu app bancaria. Luego envía{' '}
+                      <strong>sí o sí</strong> la captura del comprobante desde tu dispositivo para que el admin habilite tu plan.
+                    </p>
+                  </div>
+                </>
+              )}
+
+              {/* Zona para adjuntar captura de pago (común a los 3 métodos) */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,.pdf"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className={`w-full p-4 rounded-2xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center gap-1.5 text-center ${
+                  proofFile
+                    ? 'border-emerald-500/70 bg-emerald-500/5'
+                    : 'border-slate-300 dark:border-zinc-700 hover:border-emerald-500/60 bg-slate-50/40 dark:bg-zinc-900/40'
+                }`}
+              >
+                {proofFile ? (
+                  <div className="flex items-center gap-3 w-full text-left">
+                    {proofPreview ? (
+                      <img
+                        src={proofPreview}
+                        alt="Comprobante"
+                        className="w-12 h-12 rounded-xl object-cover border border-emerald-500/40 flex-shrink-0"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center flex-shrink-0">
+                        <FileText className="w-6 h-6" />
+                      </div>
+                    )}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-black text-emerald-600 dark:text-emerald-400 truncate">
+                        {proofFile.name}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                        {(proofFile.size / 1024).toFixed(0)} KB · Clic para cambiar archivo
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="w-5 h-5 text-slate-400" />
+                    <p className="text-xs font-black text-slate-800 dark:text-white">
+                      Adjuntar captura de pago
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                      JPG, PNG o PDF desde tu dispositivo
+                    </p>
+                  </>
+                )}
+              </button>
+
+              {submitted && (
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex items-center gap-2 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                  <CheckCircle2 className="w-4 h-4 flex-shrink-0" />
+                  <span>Se abrió WhatsApp — envía tu captura adjunta en el chat para activar tu plan.</span>
+                </div>
+              )}
+
+              {/* Botones Volver / Enviar comprobante */}
+              <div className="grid grid-cols-2 gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleBack}
+                  className="py-2.5 px-4 rounded-xl border border-slate-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 hover:bg-slate-50 dark:hover:bg-zinc-800 text-slate-800 dark:text-zinc-200 font-bold text-xs cursor-pointer transition-colors"
                 >
-                  <WhatsAppIcon className="w-4 h-4" />
-                  <span>Escribir al WhatsApp ({WHATSAPP_DISPLAY})</span>
-                </a>
+                  Volver
+                </button>
+                <button
+                  type="button"
+                  disabled={!proofFile}
+                  onClick={handleSendProof}
+                  className={`py-2.5 px-4 rounded-xl font-black text-xs transition-all ${
+                    proofFile
+                      ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md cursor-pointer active:scale-95'
+                      : 'bg-emerald-900/40 text-emerald-300/50 cursor-not-allowed'
+                  }`}
+                >
+                  Enviar comprobante
+                </button>
               </div>
-
-              <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-zinc-400 pt-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                <span>Activación rápida y soporte directo en tu cuenta</span>
-              </div>
-            </>
+            </div>
           )}
         </div>
       </div>
