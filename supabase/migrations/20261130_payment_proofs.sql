@@ -31,10 +31,7 @@ CREATE POLICY "payment_proofs_select_own_or_admin"
   ON public.payment_proofs FOR SELECT
   USING (
     auth.uid() = user_id
-    OR EXISTS (
-      SELECT 1 FROM public.profiles p
-      WHERE p.id = auth.uid() AND p.role = 'superadmin'
-    )
+    OR public.check_is_super_admin(auth.uid())
   );
 
 -- Usuarios autenticados pueden registrar sus propios comprobantes
@@ -47,12 +44,7 @@ CREATE POLICY "payment_proofs_insert_own"
 DROP POLICY IF EXISTS "payment_proofs_update_admin" ON public.payment_proofs;
 CREATE POLICY "payment_proofs_update_admin"
   ON public.payment_proofs FOR UPDATE
-  USING (
-    EXISTS (
-      SELECT 1 FROM public.profiles p
-      WHERE p.id = auth.uid() AND p.role = 'superadmin'
-    )
-  );
+  USING (public.check_is_super_admin(auth.uid()));
 
 -- RPC: guarda comprobante y activa la suscripción automáticamente
 CREATE OR REPLACE FUNCTION public.submit_payment_proof_and_activate(
@@ -159,9 +151,7 @@ DECLARE
   v_business_id uuid;
   v_free_plan_id uuid;
 BEGIN
-  IF v_admin_id IS NULL OR NOT EXISTS (
-    SELECT 1 FROM public.profiles WHERE id = v_admin_id AND role = 'superadmin'
-  ) THEN
+  IF v_admin_id IS NULL OR NOT public.check_is_super_admin(v_admin_id) THEN
     RAISE EXCEPTION 'Solo el Super Admin puede revisar comprobantes';
   END IF;
 
