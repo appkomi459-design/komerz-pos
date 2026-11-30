@@ -4,7 +4,6 @@ import {
   ShoppingCart,
   TrendingUp,
   Package,
-  Search,
   CheckCircle2,
   Clock,
   Banknote,
@@ -34,7 +33,6 @@ export const SellerDashboardPage: React.FC = () => {
   const [sales, setSales] = useState<Sale[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
-  const [stockSearch, setStockSearch] = useState('');
 
   const sellerName = profile?.full_name || (user?.email ? user.email.split('@')[0] : 'Vendedor');
 
@@ -105,14 +103,6 @@ export const SellerDashboardPage: React.FC = () => {
     };
   }, [sales]);
 
-  /* ─────────────────── Productos Filtrados por Buscador ───────────────── */
-  const filteredProducts = useMemo(() => {
-    if (!stockSearch.trim()) return products.slice(0, 8);
-    const q = stockSearch.toLowerCase();
-    return products.filter(
-      (p) => p.name.toLowerCase().includes(q) || (p.sku && p.sku.toLowerCase().includes(q))
-    ).slice(0, 12);
-  }, [products, stockSearch]);
 
   if (loading) {
     return (
@@ -242,85 +232,6 @@ export const SellerDashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ======================================================== */}
-      {/* CONSULTA RÁPIDA DE STOCK (BUSCADOR PARA CLIENTES)        */}
-      {/* ======================================================== */}
-      <Card className="p-5 rounded-3xl border border-slate-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-black text-slate-900 dark:text-zinc-100 flex items-center gap-2">
-              <Search className="w-4 h-4 text-emerald-600" />
-              <span>Consulta Rápida de Stock y Precios</span>
-            </h2>
-            <p className="text-xs text-slate-400 font-medium mt-0.5">
-              Busca productos al instante cuando un cliente pregunte precios o disponibilidad
-            </p>
-          </div>
-        </div>
-
-        {/* Input Buscador */}
-        <div className="relative">
-          <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            type="text"
-            value={stockSearch}
-            onChange={(e) => setStockSearch(e.target.value)}
-            placeholder="Escribe el nombre de un producto (ej. carne, aceite, arroz, gaseosa)..."
-            className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 text-xs font-bold rounded-xl border border-slate-200 dark:border-zinc-700 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 transition-all"
-          />
-        </div>
-
-        {/* Grilla de Productos */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
-          {filteredProducts.map((p) => {
-            const stockNum = Number(p.stock);
-            const isOutOfStock = stockNum <= 0;
-            const isLowStock = stockNum > 0 && stockNum <= 5;
-
-            return (
-              <div
-                key={p.id}
-                className="p-3 rounded-2xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-100 dark:border-zinc-700/60 flex flex-col justify-between space-y-2 hover:border-emerald-300 transition-all"
-              >
-                <div>
-                  <span className="text-xs font-black text-slate-800 dark:text-zinc-200 line-clamp-2 leading-tight">
-                    {p.name}
-                  </span>
-                  {p.sku && (
-                    <span className="text-[9px] text-slate-400 font-mono block mt-0.5">
-                      {p.sku}
-                    </span>
-                  )}
-                </div>
-
-                <div className="pt-1 border-t border-slate-200 dark:border-zinc-700/60 space-y-1">
-                  <div className="flex items-center justify-between text-[10px]">
-                    <span className="text-slate-400">Stock:</span>
-                    <span
-                      className={`font-mono font-black ${
-                        isOutOfStock
-                          ? 'text-rose-500'
-                          : isLowStock
-                          ? 'text-amber-500'
-                          : 'text-emerald-600'
-                      }`}
-                    >
-                      {p.stock} {p.unit || 'und'}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400">Precio:</span>
-                    <span className="text-xs font-black font-mono text-emerald-700 dark:text-emerald-400">
-                      Bs {Number(p.sale_price).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </Card>
 
       {/* ======================================================== */}
       {/* MIS VENTAS DE HOY                                        */}
