@@ -9,9 +9,7 @@ import {
   CreditCard,
   Search,
   RefreshCw,
-  User,
   Phone,
-  Package,
   Calendar,
   ShoppingBag,
   X,
@@ -54,7 +52,7 @@ const STATUS_META: Record<
   { label: string; badgeCls: string }
 > = {
   pending: {
-    label: 'Pendiente',
+    label: 'Por Confirmar',
     badgeCls: 'bg-amber-500/15 text-amber-500 border-amber-500/30',
   },
   confirmed: {
@@ -62,11 +60,11 @@ const STATUS_META: Record<
     badgeCls: 'bg-blue-500/15 text-blue-400 border-blue-500/30',
   },
   paid: {
-    label: 'Pagado',
+    label: 'Completado y Pagado',
     badgeCls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
   },
   cancelled: {
-    label: 'Cancelado',
+    label: 'Pedido Cancelado',
     badgeCls: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
   },
 };
@@ -335,11 +333,11 @@ export const CatalogOrdersPage: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md">
           <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-amber-100">
-            <span>Pendientes</span>
+            <span>Por Confirmar</span>
             <Clock className="w-4 h-4" />
           </div>
           <div className="text-3xl font-black font-mono mt-1">{counts.pending}</div>
-          <p className="text-[10px] text-amber-100 font-bold mt-0.5">Por confirmar en WhatsApp</p>
+          <p className="text-[10px] text-amber-100 font-bold mt-0.5">Recibidos del catálogo</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-md">
@@ -348,12 +346,12 @@ export const CatalogOrdersPage: React.FC = () => {
             <ShoppingBag className="w-4 h-4" />
           </div>
           <div className="text-3xl font-black font-mono mt-1">{counts.confirmed}</div>
-          <p className="text-[10px] text-blue-100 font-bold mt-0.5">Listos para cobrar</p>
+          <p className="text-[10px] text-blue-100 font-bold mt-0.5">Listos para completar y pagar</p>
         </div>
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
           <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-100">
-            <span>Pagados</span>
+            <span>Completado y Pagado</span>
             <CheckCircle2 className="w-4 h-4" />
           </div>
           <div className="text-2xl font-black font-mono mt-1">
@@ -364,7 +362,7 @@ export const CatalogOrdersPage: React.FC = () => {
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 text-white shadow-md">
           <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-rose-100">
-            <span>Cancelados</span>
+            <span>Pedido Cancelado</span>
             <XCircle className="w-4 h-4" />
           </div>
           <div className="text-3xl font-black font-mono mt-1">{counts.cancelled}</div>
@@ -405,9 +403,9 @@ export const CatalogOrdersPage: React.FC = () => {
             {(
               [
                 { id: 'all', label: `Todos (${dateFilteredOrders.length})` },
-                { id: 'pending', label: `Pendientes (${counts.pending})` },
+                { id: 'pending', label: `Por Confirmar (${counts.pending})` },
                 { id: 'confirmed', label: `Confirmados (${counts.confirmed})` },
-                { id: 'paid', label: `Pagados (${counts.paid})` },
+                { id: 'paid', label: `Completado y Pagado (${counts.paid})` },
                 { id: 'cancelled', label: `Cancelados (${counts.cancelled})` },
               ] as const
             ).map((s) => (
@@ -462,145 +460,93 @@ export const CatalogOrdersPage: React.FC = () => {
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {filteredOrders.map((order) => {
-            const meta = STATUS_META[order.status];
-            const items = Array.isArray(order.items) ? order.items : [];
-            const cleanWa = (order.customer_phone || '').replace(/[^0-9]/g, '');
-
-            return (
-              <div
-                key={order.id}
-                className="p-4 rounded-2xl bg-white dark:bg-[#181615] border-2 border-slate-200 dark:border-zinc-800 flex flex-col justify-between gap-3 shadow-xs"
-              >
-                <div className="space-y-3">
-                  {/* Top: Nro pedido + estado */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <span className="text-xs font-black font-mono text-slate-900 dark:text-white">
+        <div className="bg-white dark:bg-[#181615] rounded-2xl border border-slate-200 dark:border-zinc-800 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
+                <tr>
+                  <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Pedido</th>
+                  <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Fecha</th>
+                  <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Cliente</th>
+                  <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Productos</th>
+                  <th className="px-4 py-3 text-right font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Total</th>
+                  <th className="px-4 py-3 text-center font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Estado</th>
+                  <th className="px-4 py-3 text-center font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80">
+                {filteredOrders.map((order) => {
+                  const meta = STATUS_META[order.status];
+                  const items = Array.isArray(order.items) ? order.items : [];
+                  const cleanWa = (order.customer_phone || '').replace(/[^0-9]/g, '');
+                  return (
+                    <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors">
+                      <td className="px-4 py-3 font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
                         #{order.order_number}
-                      </span>
-                      <span className="block text-[10px] font-bold text-slate-400">
-                        {new Date(order.created_at).toLocaleString('es-ES', {
-                          day: '2-digit',
-                          month: '2-digit',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-
-                    <span
-                      className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${meta.badgeCls}`}
-                    >
-                      {meta.label}
-                    </span>
-                  </div>
-
-                  {/* Cliente */}
-                  <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5 min-w-0">
-                        <User className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                        <span className="text-xs font-black text-slate-900 dark:text-white truncate">
-                          {order.customer_name}
-                        </span>
-                      </div>
-                      {cleanWa && (
-                        <a
-                          href={`https://wa.me/${cleanWa}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-500 text-[10px] font-black hover:bg-emerald-500/25"
-                        >
-                          <Phone className="w-3 h-3" />
-                          WhatsApp
-                        </a>
-                      )}
-                    </div>
-                    {order.customer_note && (
-                      <p className="text-[11px] font-medium text-slate-600 dark:text-zinc-300">
-                        Nota: {order.customer_note}
-                      </p>
-                    )}
-                    {order.handled_by_name && (
-                      <p className="text-[10px] font-bold text-slate-400">
-                        Atendido por: <span className="text-slate-600 dark:text-zinc-300">{order.handled_by_name}</span>
-                        {order.payment_method && (
-                          <> · {order.payment_method === 'cash' ? 'Efectivo' : order.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta'}</>
+                      </td>
+                      <td className="px-4 py-3 text-slate-500 dark:text-zinc-400 whitespace-nowrap">
+                        {new Date(order.created_at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-black text-slate-900 dark:text-white">{order.customer_name}</div>
+                        {cleanWa && (
+                          <a href={`https://wa.me/${cleanWa}`} target="_blank" rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-500 hover:underline mt-0.5">
+                            <Phone className="w-3 h-3" />WhatsApp
+                          </a>
                         )}
-                      </p>
-                    )}
-                  </div>
-
-                  {/* Productos del pedido */}
-                  <div className="space-y-1 max-h-36 overflow-y-auto pr-1">
-                    {items.map((it, idx) => (
-                      <div
-                        key={`${it.product_id}-${idx}`}
-                        className="flex items-center justify-between text-xs py-1 border-b border-slate-100 dark:border-zinc-800/80 last:border-0"
-                      >
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <Package className="w-3 h-3 text-slate-400 flex-shrink-0" />
-                          <span className="font-bold text-slate-800 dark:text-zinc-200 truncate">
-                            {it.quantity}x {it.name}
-                          </span>
-                        </div>
-                        <span className="font-mono font-black text-slate-700 dark:text-zinc-300 flex-shrink-0 ml-2">
-                          {formatCurrency(Number(it.price) * Number(it.quantity), order.currency || currency)}
+                        {order.customer_note && <div className="text-[11px] text-slate-400 mt-0.5">Nota: {order.customer_note}</div>}
+                        {order.handled_by_name && (
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Atendido: {order.handled_by_name}
+                            {order.payment_method && <> · {order.payment_method === 'cash' ? 'Efectivo' : order.payment_method === 'transfer' ? 'QR/Trans.' : 'Tarjeta'}</>}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 max-w-[200px]">
+                        {items.map((it, idx) => (
+                          <div key={idx} className="text-[11px] text-slate-700 dark:text-zinc-300">
+                            {it.quantity}x {it.name} — {formatCurrency(Number(it.price) * Number(it.quantity), order.currency || currency)}
+                          </div>
+                        ))}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-black text-emerald-500 whitespace-nowrap">
+                        {formatCurrency(Number(order.total || 0), order.currency || currency)}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${meta.badgeCls}`}>
+                          {meta.label}
                         </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Total + Botones */}
-                <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-black uppercase text-slate-400">Total Pedido</span>
-                    <span className="text-lg font-black text-emerald-500 font-mono">
-                      {formatCurrency(Number(order.total || 0), order.currency || currency)}
-                    </span>
-                  </div>
-
-                  {(order.status === 'pending' || order.status === 'confirmed') && (
-                    <div className="flex items-center gap-1.5">
-                      {order.status === 'pending' && (
-                        <button
-                          type="button"
-                          disabled={processingId === order.id}
-                          onClick={() => handleConfirmOrder(order)}
-                          className="flex-1 py-2 px-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black transition-colors cursor-pointer disabled:opacity-50"
-                        >
-                          Confirmar
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={processingId === order.id}
-                        onClick={() => {
-                          setPayTarget(order);
-                          setPaymentMethod('cash');
-                        }}
-                        className="flex-1 py-2 px-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black transition-colors cursor-pointer disabled:opacity-50"
-                      >
-                        Cobrar y Pagar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={processingId === order.id}
-                        onClick={() => handleCancelOrder(order)}
-                        className="py-2 px-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-xs font-black transition-colors cursor-pointer disabled:opacity-50"
-                        title="Cancelar pedido"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+                      </td>
+                      <td className="px-4 py-3">
+                        {(order.status === 'pending' || order.status === 'confirmed') && (
+                          <div className="flex flex-col gap-1.5 items-stretch min-w-[160px]">
+                            {order.status === 'pending' && (
+                              <button type="button" disabled={processingId === order.id}
+                                onClick={() => handleConfirmOrder(order)}
+                                className="px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap text-center">
+                                Confirmar
+                              </button>
+                            )}
+                            <button type="button" disabled={processingId === order.id}
+                              onClick={() => { setPayTarget(order); setPaymentMethod('cash'); }}
+                              className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap text-center">
+                              Completado y Pagado
+                            </button>
+                            <button type="button" disabled={processingId === order.id}
+                              onClick={() => handleCancelOrder(order)}
+                              className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap text-center">
+                              Pedido Cancelado
+                            </button>
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
@@ -683,7 +629,7 @@ export const CatalogOrdersPage: React.FC = () => {
                 onClick={handleCompletePayment}
                 className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
               >
-                {processingId === payTarget.id ? 'Procesando...' : 'Confirmar Pago'}
+                {processingId === payTarget.id ? 'Procesando...' : 'Completado y Pagado'}
               </button>
             </div>
           </div>
