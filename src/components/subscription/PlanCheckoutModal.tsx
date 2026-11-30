@@ -152,7 +152,9 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="bg-white dark:bg-[#0f131a] rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-2xl w-full max-w-md max-h-[92vh] flex flex-col overflow-hidden animate-scale-in"
+        className={`bg-white dark:bg-[#0f131a] rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-2xl w-full ${
+          method === 'qr' && !isTWA ? 'max-w-lg' : 'max-w-md'
+        } max-h-[92vh] flex flex-col overflow-hidden animate-scale-in transition-all`}
         onClick={(e) => e.stopPropagation()}
       >
         {/* Cabecera */}
@@ -386,31 +388,33 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
 
               {method === 'qr' && (
                 <>
-                  <div className="p-5 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-[#151a23] flex flex-col items-center text-center space-y-3">
-                    <div className="bg-white p-2.5 rounded-2xl shadow-md">
+                  <div className="p-4 sm:p-5 rounded-2xl border border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-[#151a23] flex flex-col sm:flex-row items-center gap-4 sm:gap-5">
+                    <div className="bg-white p-2 rounded-2xl shadow-md flex-shrink-0">
                       <img
                         src="/qr-bolivia.png"
                         alt="QR Bolivia Komerz POS"
-                        className="w-48 h-48 object-contain rounded-xl"
+                        className="w-36 h-36 sm:w-40 sm:h-40 object-contain rounded-xl"
                       />
                     </div>
-                    <div>
-                      <p className="text-xs text-slate-500 dark:text-zinc-400">Monto a pagar:</p>
-                      <p className="text-2xl font-black text-emerald-500 mt-0.5">
-                        Bs {totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                      </p>
-                      <p className="text-[11px] text-slate-400 dark:text-zinc-500">
-                        (~${totalUsd} USD)
-                      </p>
+                    <div className="flex-1 flex flex-col items-center sm:items-start text-center sm:text-left space-y-2.5">
+                      <div>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">Monto a pagar:</p>
+                        <p className="text-2xl sm:text-3xl font-black text-emerald-500 mt-0.5 leading-none">
+                          Bs {totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </p>
+                        <p className="text-xs text-slate-400 dark:text-zinc-500 mt-1">
+                          (~${totalUsd} USD)
+                        </p>
+                      </div>
+                      <a
+                        href="/qr-bolivia.png"
+                        download="QR-Bolivia-Komerz-POS.png"
+                        className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center justify-center gap-2 shadow-md transition-all active:scale-95"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Descargar QR</span>
+                      </a>
                     </div>
-                    <a
-                      href="/qr-bolivia.png"
-                      download="QR-Bolivia-Komerz-POS.png"
-                      className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs flex items-center gap-2 shadow-md transition-all active:scale-95"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Descargar QR</span>
-                    </a>
                   </div>
 
                   <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/35 flex items-start gap-2.5 text-xs text-amber-700 dark:text-amber-300 leading-relaxed">
