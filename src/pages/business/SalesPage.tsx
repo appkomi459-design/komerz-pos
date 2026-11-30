@@ -293,8 +293,7 @@ export const SalesPage: React.FC = () => {
             border-radius: 14px;
             object-fit: cover;
             display: block;
-            border: 2px solid rgba(255,255,255,0.25);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            box-shadow: 0 4px 14px rgba(0,0,0,0.28);
             flex-shrink: 0;
           }
           .avatar-box {
@@ -1363,11 +1362,11 @@ export const SalesPage: React.FC = () => {
               {/* Contenido Central: Logo y Nombre */}
               <div className="flex flex-col items-center justify-center text-center">
                 {activeBusiness?.logo_url ? (
-                  <div className="w-14 h-14 rounded-2xl border-2 border-white/25 shadow-lg flex items-center justify-center mb-1.5 overflow-hidden">
+                  <div className="w-14 h-14 rounded-2xl shadow-xl flex items-center justify-center mb-1.5 overflow-hidden">
                     <img
                       src={activeBusiness.logo_url}
                       alt={activeBusiness.name}
-                      className="w-full h-full object-cover"
+                      className="w-full h-full object-cover scale-105"
                     />
                   </div>
                 ) : (

@@ -2053,7 +2053,7 @@ export const PosPage: React.FC = () => {
                   <img
                     src={activeBusiness.logo_url}
                     alt={activeBusiness.name}
-                    className="w-14 h-14 rounded-2xl object-cover border-2 border-white/30 shadow-lg flex-shrink-0"
+                    className="w-14 h-14 rounded-2xl object-cover shadow-xl flex-shrink-0"
                   />
                 ) : (
                   <div className="w-14 h-14 rounded-2xl bg-emerald-600/40 border-2 border-emerald-400/50 flex items-center justify-center flex-shrink-0">
@@ -2789,8 +2789,7 @@ export const PosPage: React.FC = () => {
                           border-radius: 14px;
                           object-fit: cover;
                           display: block;
-                          border: 2px solid rgba(255,255,255,0.25);
-                          box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+                          box-shadow: 0 4px 14px rgba(0,0,0,0.28);
                           flex-shrink: 0;
                         }
                         .avatar-box {
