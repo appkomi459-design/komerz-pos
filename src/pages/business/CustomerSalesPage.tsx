@@ -528,7 +528,7 @@ export const CustomerSalesPage: React.FC = () => {
         <div class="header">
           <div style="display: flex; align-items: center; gap: 14px;">
             ${activeBusiness?.logo_url ? `
-              <img src="${activeBusiness.logo_url}" alt="Logo" style="width: 52px; height: 52px; object-fit: contain; border-radius: 8px; border: 1px solid #cbd5e1; padding: 2px;" />
+              <img src="${activeBusiness.logo_url}" alt="Logo" style="width: 52px; height: 52px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; display: block;" />
             ` : ''}
             <div class="biz-info">
               <h1>${activeBusiness?.name || 'Mi Negocio'}</h1>
