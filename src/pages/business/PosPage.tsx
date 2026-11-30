@@ -1205,10 +1205,10 @@ export const PosPage: React.FC = () => {
                 {cart.map((item) => (
                   <div
                     key={item.product.id}
-                    className="h-8 px-1.5 rounded-lg bg-white dark:bg-zinc-850 border border-slate-200/80 dark:border-zinc-700/70 flex items-center gap-1.5 overflow-hidden"
+                    className="h-8 px-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 flex items-center gap-1.5 overflow-hidden"
                   >
                     {/* Miniatura 24×24 */}
-                    <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden flex-shrink-0">
+                    <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0">
                       {item.product.image_url ? (
                         <img src={item.product.image_url} alt={item.product.name} className="w-full h-full object-cover" />
                       ) : (
@@ -1216,23 +1216,24 @@ export const PosPage: React.FC = () => {
                       )}
                     </div>
 
-                    {/* Nombre */}
-                    <span className="flex-1 min-w-0 text-[11px] font-black text-slate-800 dark:text-zinc-100 truncate leading-none">
+                    {/* Nombre — blanco/negro 100% opaco */}
+                    <span className="flex-1 min-w-0 text-[11px] font-black text-slate-900 dark:text-white truncate leading-none">
                       {item.product.name}
-                      {item.weightKg && <span className="text-rose-400 font-bold"> ⚖️{item.weightKg}kg</span>}
+                      {item.weightKg && <span className="text-rose-500 font-bold"> ⚖️{item.weightKg}kg</span>}
                       {item.variant?.size && <span className="text-purple-400 font-bold"> {item.variant.size}</span>}
                     </span>
 
                     {/* Stepper mini */}
-                    <div className="inline-flex items-center flex-shrink-0 gap-px bg-slate-100 dark:bg-zinc-800 rounded-md border border-slate-200/80 dark:border-zinc-700 p-px">
+                    <div className="inline-flex items-center flex-shrink-0 gap-px bg-slate-100 dark:bg-zinc-700 rounded-md border border-slate-200 dark:border-zinc-500 p-px">
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.product.id, -1)}
-                        className="w-4 h-4 rounded-sm bg-white dark:bg-zinc-700 flex items-center justify-center cursor-pointer hover:bg-slate-200 dark:hover:bg-zinc-600"
+                        className="w-4 h-4 rounded-sm bg-white dark:bg-zinc-600 flex items-center justify-center cursor-pointer hover:bg-slate-200 dark:hover:bg-zinc-500"
                       >
-                        <Minus className="w-2 h-2 stroke-[3] text-slate-700 dark:text-zinc-200" />
+                        <Minus className="w-2 h-2 stroke-[3] text-slate-800 dark:text-white" />
                       </button>
-                      <span className="w-4 text-center text-[10px] font-black text-slate-900 dark:text-zinc-100 leading-none">
+                      {/* Cantidad — blanco puro */}
+                      <span className="w-4 text-center text-[10px] font-black text-slate-900 dark:text-white leading-none">
                         {item.quantity}
                       </span>
                       <button
@@ -1244,8 +1245,8 @@ export const PosPage: React.FC = () => {
                       </button>
                     </div>
 
-                    {/* Precio total */}
-                    <span className="text-[10px] font-black text-emerald-600 dark:text-emerald-400 font-mono whitespace-nowrap flex-shrink-0 min-w-[42px] text-right">
+                    {/* Precio total — verde brillante */}
+                    <span className="text-[10px] font-black text-emerald-500 dark:text-emerald-300 font-mono whitespace-nowrap flex-shrink-0 min-w-[42px] text-right">
                       {formatCurrency(
                         item.weightKg
                           ? item.product.sale_price * item.weightKg
