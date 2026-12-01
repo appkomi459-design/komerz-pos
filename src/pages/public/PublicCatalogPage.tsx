@@ -15,6 +15,7 @@ import {
   Trash2,
   X,
   MessageCircle,
+  ArrowRight,
 } from 'lucide-react';
 
 interface BusinessData {
@@ -532,32 +533,63 @@ export const PublicCatalogPage: React.FC = () => {
         </p>
       </footer>
 
-      {/* BARRA FLOTANTE DEL CARRITO */}
+      {/* BARRA FLOTANTE DEL CARRITO (ESTILO DOCK MODERNO) */}
       {cartCount > 0 && (
-        <div className="fixed bottom-4 left-0 right-0 z-40 px-4">
-          <div className="max-w-4xl mx-auto">
-            <button
-              type="button"
-              onClick={() => setIsCartOpen(true)}
-              className="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-2xl shadow-emerald-600/40 flex items-center justify-between transition-all active:scale-[0.99] cursor-pointer"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-white/20 flex items-center justify-center">
-                  <ShoppingCart className="w-5 h-5" />
+        <div className="fixed bottom-3 left-0 right-0 z-40 px-3 sm:px-4 pointer-events-none">
+          <div className="max-w-3xl mx-auto pointer-events-auto">
+            <div className="p-2 sm:p-2.5 rounded-2xl bg-slate-900/95 backdrop-blur-xl border border-emerald-500/40 shadow-[0_12px_40px_rgba(0,0,0,0.65)] flex items-center justify-between gap-3">
+              {/* Izquierda: Miniaturas + Resumen */}
+              <div className="flex items-center gap-2.5 min-w-0 pl-1">
+                <div className="flex -space-x-2 flex-shrink-0">
+                  {cart.slice(0, 3).map((item) => (
+                    <div
+                      key={item.product.id}
+                      className="w-9 h-9 rounded-xl bg-slate-800 border-2 border-slate-900 overflow-hidden flex items-center justify-center shadow-sm"
+                    >
+                      {item.product.image_url ? (
+                        <img
+                          src={item.product.image_url}
+                          alt={item.product.name}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <Package className="w-4 h-4 text-slate-400" />
+                      )}
+                    </div>
+                  ))}
+                  {cart.length > 3 && (
+                    <div className="w-9 h-9 rounded-xl bg-emerald-600/20 border-2 border-slate-900 flex items-center justify-center text-[10px] font-black text-emerald-400">
+                      +{cart.length - 3}
+                    </div>
+                  )}
                 </div>
-                <div className="text-left">
-                  <p className="text-xs font-black uppercase tracking-wider">
-                    Ver mi pedido ({cartCount} {cartCount === 1 ? 'producto' : 'productos'})
-                  </p>
-                  <p className="text-[11px] text-emerald-100 font-medium">
-                    Toca para revisar y enviar por WhatsApp
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="inline-flex items-center px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 text-[10px] font-black">
+                      {cartCount} {cartCount === 1 ? 'ítem' : 'ítems'}
+                    </span>
+                    <span className="text-sm sm:text-base font-black font-mono text-white">
+                      {formatMoney(cartTotal)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-400 truncate hidden sm:block">
+                    {cart.map((c) => `${c.quantity}x ${c.product.name}`).join(' · ')}
                   </p>
                 </div>
               </div>
-              <div className="text-right">
-                <span className="text-lg font-black font-mono">{formatMoney(cartTotal)}</span>
-              </div>
-            </button>
+
+              {/* Derecha: Botón Ver Pedido */}
+              <button
+                type="button"
+                onClick={() => setIsCartOpen(true)}
+                className="flex-shrink-0 px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 transition-all active:scale-95 cursor-pointer"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                <span>Ver Pedido</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
           </div>
         </div>
       )}
