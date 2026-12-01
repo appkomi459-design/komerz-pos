@@ -16,6 +16,7 @@ import {
   X,
   MessageCircle,
   ArrowRight,
+  AlertCircle,
 } from 'lucide-react';
 
 interface BusinessData {
@@ -70,8 +71,11 @@ export const PublicCatalogPage: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [nameError, setNameError] = useState(false);
+  const [phoneError, setPhoneError] = useState(false);
+  const [formAlert, setFormAlert] = useState<string | null>(null);
   const [sendingOrder, setSendingOrder] = useState(false);
 
   useEffect(() => {
@@ -183,16 +187,37 @@ export const PublicCatalogPage: React.FC = () => {
 
   const handleSendWhatsAppOrder = async () => {
     if (!business?.phone || cart.length === 0 || sendingOrder) return;
-    if (!customerName.trim()) {
-      setNameError(true);
+
+    const missingName = !customerName.trim();
+    const missingPhone = !customerPhone.trim();
+
+    if (missingName || missingPhone) {
+      setNameError(missingName);
+      setPhoneError(missingPhone);
+      if (missingName && missingPhone) {
+        setFormAlert('Por favor ingresa tu nombre completo y tu número de WhatsApp / celular para continuar.');
+      } else if (missingName) {
+        setFormAlert('Por favor ingresa tu nombre completo para continuar.');
+      } else {
+        setFormAlert('Por favor ingresa tu número de WhatsApp / celular para continuar.');
+      }
       return;
     }
+
     setNameError(false);
+    setPhoneError(false);
+    setFormAlert(null);
 
     const cleanPhone = business.phone.replace(/[^0-9]/g, '');
     if (!cleanPhone) return;
 
     const orderNumber = `PED-${Date.now().toString().slice(-6)}`;
+    const fullNote = [
+      customerNote.trim(),
+      customerEmail.trim() ? `Correo: ${customerEmail.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
 
     try {
       setSendingOrder(true);
@@ -200,8 +225,8 @@ export const PublicCatalogPage: React.FC = () => {
         business_id: business.id,
         order_number: orderNumber,
         customer_name: customerName.trim(),
-        customer_phone: customerPhone.trim() || null,
-        customer_note: customerNote.trim() || null,
+        customer_phone: customerPhone.trim(),
+        customer_note: fullNote || null,
         items: cart.map((item) => ({
           product_id: item.product.id,
           name: item.product.name,
@@ -233,10 +258,11 @@ export const PublicCatalogPage: React.FC = () => {
       `*TOTAL: ${formatMoney(cartTotal)}*`,
       '',
       `Cliente: ${customerName.trim()}`,
+      `Teléfono: ${customerPhone.trim()}`,
     ];
 
-    if (customerPhone.trim()) {
-      lines.push(`Teléfono: ${customerPhone.trim()}`);
+    if (customerEmail.trim()) {
+      lines.push(`Correo: ${customerEmail.trim()}`);
     }
     if (customerNote.trim()) {
       lines.push(`Nota / Dirección: ${customerNote.trim()}`);
@@ -696,6 +722,9 @@ export const PublicCatalogPage: React.FC = () => {
 
                   {/* Datos del cliente */}
                   <div className="pt-3 border-t border-slate-800 space-y-2.5">
+                    <p className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                      Tus datos para el pedido
+                    </p>
                     <div>
                       <input
                         type="text"
@@ -704,6 +733,7 @@ export const PublicCatalogPage: React.FC = () => {
                         onChange={(e) => {
                           setCustomerName(e.target.value);
                           if (nameError && e.target.value.trim()) setNameError(false);
+                          if (formAlert && e.target.value.trim() && customerPhone.trim()) setFormAlert(null);
                         }}
                         className={`w-full px-3.5 py-2.5 bg-slate-950 border rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none ${
                           nameError
@@ -713,15 +743,37 @@ export const PublicCatalogPage: React.FC = () => {
                       />
                       {nameError && (
                         <p className="text-[11px] font-bold text-rose-400 mt-1">
-                          Escribe tu nombre para registrar el pedido
+                          Ingresa tu nombre completo
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <input
+                        type="tel"
+                        placeholder="Tu número de WhatsApp / Celular *"
+                        value={customerPhone}
+                        onChange={(e) => {
+                          setCustomerPhone(e.target.value);
+                          if (phoneError && e.target.value.trim()) setPhoneError(false);
+                          if (formAlert && customerName.trim() && e.target.value.trim()) setFormAlert(null);
+                        }}
+                        className={`w-full px-3.5 py-2.5 bg-slate-950 border rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none ${
+                          phoneError
+                            ? 'border-rose-500 focus:border-rose-500'
+                            : 'border-slate-800 focus:border-emerald-500'
+                        }`}
+                      />
+                      {phoneError && (
+                        <p className="text-[11px] font-bold text-rose-400 mt-1">
+                          Ingresa tu número de WhatsApp / celular
                         </p>
                       )}
                     </div>
                     <input
-                      type="tel"
-                      placeholder="Tu número de WhatsApp / Celular (opcional)"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      type="email"
+                      placeholder="Tu correo electrónico (opcional)"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
                       className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
                     />
                     <input
@@ -739,6 +791,12 @@ export const PublicCatalogPage: React.FC = () => {
             {/* Footer del modal con Total y Botón WhatsApp */}
             {cart.length > 0 && (
               <div className="p-5 border-t border-slate-800 bg-slate-950/90 space-y-3">
+                {formAlert && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 text-rose-400 flex-shrink-0" />
+                    <span>{formAlert}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-black uppercase tracking-wider text-slate-400">
                     Total del Pedido
