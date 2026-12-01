@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { X, Store, Package, QrCode, Smartphone, Receipt } from 'lucide-react';
 import { formatCurrency } from '@/utils/formatters';
 
@@ -446,9 +447,9 @@ export const SaleInvoiceModal: React.FC<SaleInvoiceModalProps> = ({
     win.document.close();
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/70 backdrop-blur-sm animate-fadeIn">
-      <div className="relative bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl w-full max-w-lg border border-slate-200 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[88vh]">
+  return createPortal(
+    <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/75 backdrop-blur-sm overflow-y-auto">
+      <div className="relative bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl w-full max-w-lg border border-slate-200 dark:border-zinc-800 overflow-hidden flex flex-col max-h-[88vh] my-auto">
         {/* Cabecera del Negocio */}
         <div
           className="relative px-5 pt-4 pb-4 shrink-0 text-white shadow-md text-center"
@@ -655,6 +656,7 @@ export const SaleInvoiceModal: React.FC<SaleInvoiceModalProps> = ({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
