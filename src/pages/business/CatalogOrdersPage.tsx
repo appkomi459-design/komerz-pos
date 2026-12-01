@@ -13,10 +13,12 @@ import {
   Calendar,
   ShoppingBag,
   X,
+  Eye,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/contexts/AuthContext';
+import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
 import { formatCurrency } from '@/utils/formatters';
 
 interface OrderItem {
@@ -82,6 +84,8 @@ export const CatalogOrdersPage: React.FC = () => {
   const [payTarget, setPayTarget] = useState<CatalogOrder | null>(null);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer' | 'card'>('cash');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [invoiceSale, setInvoiceSale] = useState<InvoiceModalSale | null>(null);
+  const [loadingInvoiceId, setLoadingInvoiceId] = useState<string | null>(null);
 
   const currency = activeBusiness?.currency || 'BOB';
   const handlerName =
@@ -299,6 +303,72 @@ export const CatalogOrdersPage: React.FC = () => {
       alert(err?.message || 'Error al procesar el cobro del pedido');
     } finally {
       setProcessingId(null);
+    }
+  };
+
+  const handleOpenInvoice = async (order: CatalogOrder) => {
+    try {
+      setLoadingInvoiceId(order.id);
+      if (order.sale_id) {
+        const { data: saleData } = await supabase
+          .from('sales')
+          .select(`
+            *,
+            customer:customers(*),
+            items:sale_items(
+              id,
+              quantity,
+              unit_price,
+              total_price,
+              product:products(id, name, sku, barcode, image_url)
+            )
+          `)
+          .eq('id', order.sale_id)
+          .single();
+
+        if (saleData) {
+          setInvoiceSale({
+            id: saleData.id,
+            invoice_number: saleData.invoice_number,
+            created_at: saleData.created_at,
+            customer_name: saleData.customer?.name || order.customer_name || 'Consumidor Final',
+            customer_nit: saleData.customer?.nit_ci || 'S/N',
+            cashier_name: order.handled_by_name || handlerName,
+            payment_method: saleData.payment_method || order.payment_method,
+            subtotal: Number(saleData.subtotal || saleData.total || 0),
+            tax: Number(saleData.tax || 0),
+            total: Number(saleData.total || 0),
+            items: saleData.items || [],
+          });
+          return;
+        }
+      }
+
+      // Fallback si no se encontró sale_id
+      const orderItems = Array.isArray(order.items) ? order.items : [];
+      setInvoiceSale({
+        id: order.id,
+        invoice_number: order.order_number,
+        created_at: order.paid_at || order.created_at,
+        customer_name: order.customer_name || 'Consumidor Final',
+        customer_nit: 'S/N',
+        cashier_name: order.handled_by_name || handlerName,
+        payment_method: order.payment_method,
+        subtotal: Number(order.total || 0),
+        tax: 0,
+        total: Number(order.total || 0),
+        items: orderItems.map((it) => ({
+          quantity: Number(it.quantity),
+          unit_price: Number(it.price),
+          total_price: Number(it.price) * Number(it.quantity),
+          product: {
+            name: it.name,
+            image_url: it.image_url || null,
+          },
+        })),
+      });
+    } finally {
+      setLoadingInvoiceId(null);
     }
   };
 
@@ -540,6 +610,20 @@ export const CatalogOrdersPage: React.FC = () => {
                             </button>
                           </div>
                         )}
+                        {order.status === 'paid' && (
+                          <div className="flex justify-center">
+                            <button
+                              type="button"
+                              disabled={loadingInvoiceId === order.id}
+                              onClick={() => handleOpenInvoice(order)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-500 border border-emerald-500/30 text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap transition-colors"
+                              title="Ver e imprimir factura"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{loadingInvoiceId === order.id ? 'Cargando...' : 'Ver Factura'}</span>
+                            </button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   );
@@ -635,6 +719,13 @@ export const CatalogOrdersPage: React.FC = () => {
           </div>
         </div>
       )}
+
+      <SaleInvoiceModal
+        sale={invoiceSale}
+        business={activeBusiness}
+        receiptFooter={settings?.receipt_footer}
+        onClose={() => setInvoiceSale(null)}
+      />
     </div>
   );
 };

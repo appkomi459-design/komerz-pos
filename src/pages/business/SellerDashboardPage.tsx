@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Receipt,
   AlertTriangle,
+  Eye,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -22,17 +23,19 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
 import { formatDate, formatCurrency } from '@/utils/formatters';
 import type { Sale, Product } from '@/types';
 
 export const SellerDashboardPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, settings } = useBusiness();
   const { user, profile } = useAuth();
   const navigate = useNavigate();
 
-  const [sales, setSales] = useState<Sale[]>([]);
+  const [sales, setSales] = useState<any[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedSale, setSelectedSale] = useState<InvoiceModalSale | null>(null);
 
   const sellerName = profile?.full_name || (user?.email ? user.email.split('@')[0] : 'Vendedor');
 
@@ -47,11 +50,29 @@ export const SellerDashboardPage: React.FC = () => {
       const todayEnd = new Date();
       todayEnd.setHours(23, 59, 59, 999);
 
-      // Cargar solo las ventas de este vendedor de hoy
+      // Cargar solo las ventas de este vendedor de hoy con sus ítems
       const [salesRes, prodsRes] = await Promise.all([
         supabase
           .from('sales')
-          .select('*, customer:customers(*)')
+          .select(`
+            *,
+            customer:customers(*),
+            items:sale_items(
+              id,
+              sale_id,
+              product_id,
+              quantity,
+              unit_price,
+              total_price,
+              product:products(
+                id,
+                name,
+                sku,
+                barcode,
+                image_url
+              )
+            )
+          `)
           .eq('business_id', activeBusiness.id)
           .eq('status', 'completed')
           .gte('created_at', todayStart.toISOString())
@@ -275,6 +296,7 @@ export const SellerDashboardPage: React.FC = () => {
                   <th className="py-2.5 px-4">Cliente</th>
                   <th className="py-2.5 px-4">Método de Pago</th>
                   <th className="py-2.5 px-4 text-right">Total Cobrado</th>
+                  <th className="py-2.5 px-4 text-right">Factura</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-zinc-800 font-bold">
@@ -317,6 +339,31 @@ export const SellerDashboardPage: React.FC = () => {
                     <td className="py-2.5 px-4 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
                       Bs {Number(s.total).toFixed(2)}
                     </td>
+                    <td className="py-2.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedSale({
+                            id: s.id,
+                            invoice_number: s.invoice_number,
+                            created_at: s.created_at,
+                            customer_name: s.customer?.name || 'Consumidor Final',
+                            customer_nit: s.customer?.nit_ci || 'S/N',
+                            cashier_name: sellerName,
+                            payment_method: s.payment_method,
+                            subtotal: Number(s.subtotal || s.total || 0),
+                            tax: Number(s.tax || 0),
+                            total: Number(s.total || 0),
+                            items: s.items || [],
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-black transition-all cursor-pointer active:scale-95"
+                        title="Ver e imprimir factura"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>Ver</span>
+                      </button>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -324,6 +371,13 @@ export const SellerDashboardPage: React.FC = () => {
           </div>
         )}
       </Card>
+
+      <SaleInvoiceModal
+        sale={selectedSale}
+        business={activeBusiness}
+        receiptFooter={settings?.receipt_footer}
+        onClose={() => setSelectedSale(null)}
+      />
     </div>
   );
 };
