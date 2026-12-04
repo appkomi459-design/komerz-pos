@@ -154,6 +154,7 @@ export interface Product {
   promo_get_qty?: number | null;
   promo_gift_product_id?: string | null;
   promo_gift_product_name?: string | null;
+  expiration_date?: string | null;
   created_at: string;
   category?: Category;
 }

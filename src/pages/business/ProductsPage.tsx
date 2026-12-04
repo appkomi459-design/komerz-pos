@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Package,
   Plus,
@@ -21,6 +22,9 @@ import {
   Boxes,
   TrendingUp,
   Camera,
+  Clock,
+  Calendar,
+  X,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { recordTrashItem } from '@/utils/trash';
@@ -63,6 +67,7 @@ export const ProductsPage: React.FC = () => {
   const [salePrice, setSalePrice] = useState('');
   const [stock, setStock] = useState('10');
   const [minStock, setMinStock] = useState('5');
+  const [expirationDate, setExpirationDate] = useState('');
   const [productCurrency, setProductCurrency] = useState<'BOB' | 'USD'>('BOB');
   const [productImage, setProductImage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -79,10 +84,12 @@ export const ProductsPage: React.FC = () => {
   const [editSalePrice, setEditSalePrice] = useState('');
   const [editStock, setEditStock] = useState('');
   const [editMinStock, setEditMinStock] = useState('');
+  const [editExpirationDate, setEditExpirationDate] = useState('');
   const [editProductCurrency, setEditProductCurrency] = useState<'BOB' | 'USD'>('BOB');
   const [editProductImage, setEditProductImage] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [expirationAlertProduct, setExpirationAlertProduct] = useState<Product | null>(null);
 
   // Color de impresión/factura — se guarda en localStorage por negocio
   const [printColor, setPrintColor] = useState<string>(() => {
@@ -205,6 +212,7 @@ export const ProductsPage: React.FC = () => {
         sale_price: parseFloat(salePrice) || 0,
         stock: parseFloat(stock) || 0,
         min_stock: parseFloat(minStock) || 5,
+        expiration_date: expirationDate || null,
         image_url: productImage || null,
         is_active: true,
       });
@@ -221,6 +229,7 @@ export const ProductsPage: React.FC = () => {
       setSalePrice('');
       setStock('10');
       setMinStock('5');
+      setExpirationDate('');
       setProductImage(null);
       setIsModalOpen(false);
 
@@ -243,6 +252,7 @@ export const ProductsPage: React.FC = () => {
     setEditSalePrice(p.sale_price !== undefined ? String(p.sale_price) : '');
     setEditStock(p.stock !== undefined ? String(p.stock) : '0');
     setEditMinStock(p.min_stock !== undefined ? String(p.min_stock) : '5');
+    setEditExpirationDate(p.expiration_date ? p.expiration_date.slice(0, 10) : '');
     setEditProductImage(p.image_url || null);
     setEditProductCurrency(currency === 'USD' ? 'USD' : 'BOB');
     setEditError(null);
@@ -285,6 +295,7 @@ export const ProductsPage: React.FC = () => {
           sale_price: parseFloat(editSalePrice) || 0,
           stock: parseFloat(editStock) || 0,
           min_stock: parseFloat(editMinStock) || 5,
+          expiration_date: editExpirationDate || null,
           image_url: editProductImage || null,
         })
         .eq('id', editingProduct.id);
@@ -487,20 +498,46 @@ export const ProductsPage: React.FC = () => {
 
   useBarcodeScanner(handleProductBarcodeScan, productScannerActive);
 
+  // Helper de fecha de vencimiento
+  const getExpirationInfo = (exp?: string | null) => {
+    if (!exp) return { status: 'none' as const, days: 0, formatted: '' };
+    const clean = exp.slice(0, 10);
+    const parts = clean.split('-');
+    if (parts.length !== 3) return { status: 'none' as const, days: 0, formatted: '' };
+    const [y, m, d] = parts.map(Number);
+    const expDate = new Date(y, m - 1, d);
+    const now = new Date();
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const diffDays = Math.round((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const formatted = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}/${y}`;
+    if (diffDays < 0) return { status: 'expired' as const, days: Math.abs(diffDays), formatted };
+    if (diffDays <= 15) return { status: 'expiring_soon' as const, days: diffDays, formatted };
+    return { status: 'ok' as const, days: diffDays, formatted };
+  };
+
   // Productos con Stock Bajo o Crítico
   const lowStockProducts = products.filter(
     (p) => p.is_active && Number(p.stock) <= Number(p.min_stock)
   );
 
-  // Ordenar para que los productos con Stock Bajo aparezcan PRIMERO en la tabla
+  // Ordenar: 1) Vencidos, 2) Por vencer / Stock bajo, 3) Resto
   const sortedProducts = [...filteredProducts].sort((a, b) => {
+    const aExp = getExpirationInfo(a.expiration_date);
+    const bExp = getExpirationInfo(b.expiration_date);
     const aLow = a.is_active && Number(a.stock) <= Number(a.min_stock);
     const bLow = b.is_active && Number(b.stock) <= Number(b.min_stock);
-    if (aLow && !bLow) return -1;
-    if (!aLow && bLow) return 1;
-    if (aLow && bLow) {
-      return Number(a.stock) - Number(b.stock); // Primero el de menor stock
-    }
+
+    const score = (expStatus: string, low: boolean) => {
+      if (expStatus === 'expired') return 0;
+      if (expStatus === 'expiring_soon') return 1;
+      if (low) return 2;
+      return 3;
+    };
+
+    const sa = score(aExp.status, aLow);
+    const sb = score(bExp.status, bLow);
+    if (sa !== sb) return sa - sb;
+    if (aLow && bLow) return Number(a.stock) - Number(b.stock);
     return 0;
   });
 
@@ -968,8 +1005,20 @@ export const ProductsPage: React.FC = () => {
                 <tbody className="divide-y-2 divide-slate-200 dark:divide-zinc-800 font-medium">
                   {sortedProducts.map((p) => {
                     const isLow = Number(p.stock) <= Number(p.min_stock);
+                    const expInfo = getExpirationInfo(p.expiration_date);
+                    const isExpired = expInfo.status === 'expired';
+                    const isExpiringSoon = expInfo.status === 'expiring_soon';
                     return (
-                      <tr key={p.id} className={`transition-colors ${isLow ? 'bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-100/70' : 'hover:bg-slate-50 dark:hover:bg-zinc-800/40'}`}>
+                      <tr
+                        key={p.id}
+                        className={`transition-colors ${
+                          isExpired
+                            ? 'bg-rose-50/80 dark:bg-rose-950/25 hover:bg-rose-100/70'
+                            : isExpiringSoon || isLow
+                            ? 'bg-amber-50/70 dark:bg-amber-950/20 hover:bg-amber-100/70'
+                            : 'hover:bg-slate-50 dark:hover:bg-zinc-800/40'
+                        }`}
+                      >
                         <td className="px-3 py-2.5 text-left align-middle">
                           <div className="flex items-center gap-2.5">
                             <div className={`w-9 h-9 rounded-xl flex items-center justify-center overflow-hidden flex-shrink-0 shadow-xs border ${isLow ? 'border-amber-400 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/50' : 'border-slate-300 dark:border-zinc-700 bg-slate-100 dark:bg-zinc-800'}`}>
@@ -994,7 +1043,38 @@ export const ProductsPage: React.FC = () => {
                             {isLow && <AlertTriangle className="w-3 h-3 text-rose-500 animate-pulse" />}
                           </div>
                         </td>
-                        <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap"><Badge variant={p.is_active ? 'emerald' : 'gray'} size="sm">{p.is_active ? 'ACTIVO' : 'INACTIVO'}</Badge></td>
+                        <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap">
+                          {isExpired ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpirationAlertProduct(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-500/15 hover:bg-rose-500/25 text-rose-600 dark:text-rose-400 border border-rose-500/35 text-[10px] font-black uppercase cursor-pointer transition-all active:scale-95"
+                              title="Ver alerta de vencimiento"
+                            >
+                              <AlertTriangle className="w-3.5 h-3.5 animate-pulse" />
+                              <span>Vencido</span>
+                            </button>
+                          ) : isExpiringSoon ? (
+                            <button
+                              type="button"
+                              onClick={() => setExpirationAlertProduct(p)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 hover:bg-amber-500/25 text-amber-600 dark:text-amber-400 border border-amber-500/35 text-[10px] font-black uppercase cursor-pointer transition-all active:scale-95"
+                              title="Ver alerta de caducidad"
+                            >
+                              <Clock className="w-3.5 h-3.5 animate-pulse" />
+                              <span>Por vencer</span>
+                            </button>
+                          ) : (
+                            <div className="inline-flex flex-col items-center gap-0.5">
+                              <Badge variant={p.is_active ? 'emerald' : 'gray'} size="sm">{p.is_active ? 'ACTIVO' : 'INACTIVO'}</Badge>
+                              {expInfo.status === 'ok' && (
+                                <span className="text-[9px] font-bold text-slate-400">
+                                  Vence: {expInfo.formatted}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap no-print">
                           {isCashier ? (
                             <span className="text-[10px] text-slate-400 italic">Solo lectura</span>
@@ -1429,6 +1509,18 @@ export const ProductsPage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                    Fecha de Vencimiento (opcional)
+                  </label>
+                  <input
+                    type="date"
+                    value={expirationDate}
+                    onChange={(e) => setExpirationDate(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1676,6 +1768,18 @@ export const ProductsPage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                    Fecha de Vencimiento (opcional)
+                  </label>
+                  <input
+                    type="date"
+                    value={editExpirationDate}
+                    onChange={(e) => setEditExpirationDate(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-600 font-bold"
+                  />
+                </div>
               </div>
             </div>
 
@@ -1726,6 +1830,89 @@ export const ProductsPage: React.FC = () => {
         maxAllowed={planLimits.maxProducts}
         limits={planLimits}
       />
+
+      {/* Modal Alerta de Vencimiento / Caducidad */}
+      {expirationAlertProduct &&
+        (() => {
+          const info = getExpirationInfo(expirationAlertProduct.expiration_date);
+          const expired = info.status === 'expired';
+          return createPortal(
+            <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+              <div className="w-full max-w-sm bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden">
+                <div
+                  className={`px-5 py-4 text-white flex items-center justify-between ${
+                    expired
+                      ? 'bg-gradient-to-r from-rose-600 to-red-600'
+                      : 'bg-gradient-to-r from-amber-500 to-orange-600'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5">
+                    {expired ? <AlertTriangle className="w-5 h-5" /> : <Clock className="w-5 h-5" />}
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-wider text-white/85">
+                        Alerta de Caducidad
+                      </p>
+                      <h3 className="text-base font-black leading-tight">
+                        {expired ? 'Producto Vencido' : 'Producto por Vencer'}
+                      </h3>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setExpirationAlertProduct(null)}
+                    className="w-8 h-8 rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="p-5 space-y-4">
+                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-800/80 border border-slate-200/80 dark:border-zinc-700 space-y-1">
+                    <p className="text-sm font-black text-slate-900 dark:text-white">
+                      {expirationAlertProduct.name}
+                    </p>
+                    <p className="text-xs font-bold text-slate-500 dark:text-zinc-400 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5" />
+                      Fecha de vencimiento: <span className="text-slate-900 dark:text-white">{info.formatted}</span>
+                    </p>
+                  </div>
+
+                  <p className={`text-xs font-bold leading-relaxed ${expired ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400'}`}>
+                    {expired
+                      ? `Este producto ya está vencido desde hace ${info.days} ${info.days === 1 ? 'día' : 'días'}. Te recomendamos retirarlo del stock o actualizar el lote.`
+                      : info.days === 0
+                      ? '¡Atención! La fecha de caducidad de este producto vence hoy mismo.'
+                      : `La fecha de caducidad está por vencerse en ${info.days} ${info.days === 1 ? 'día' : 'días'}.`}
+                  </p>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setExpirationAlertProduct(null)}
+                      className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-black cursor-pointer"
+                    >
+                      Entendido
+                    </button>
+                    {!isCashier && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const prod = expirationAlertProduct;
+                          setExpirationAlertProduct(null);
+                          handleOpenEdit(prod);
+                        }}
+                        className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-black cursor-pointer"
+                      >
+                        Editar Producto
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>,
+            document.body
+          );
+        })()}
     </div>
   );
 };
