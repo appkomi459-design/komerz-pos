@@ -54,13 +54,53 @@ interface ProductItem {
   is_promo?: boolean;
   promo_price?: number | null;
   promo_label?: string | null;
+  promo_type?: 'discount' | 'nxm' | 'gift' | null;
+  promo_buy_qty?: number | null;
+  promo_get_qty?: number | null;
+  promo_gift_product_id?: string | null;
+  promo_gift_product_name?: string | null;
 }
 
-const isProductPromo = (p: ProductItem): boolean =>
-  Boolean(p.is_promo && p.promo_price != null && Number(p.promo_price) > 0 && Number(p.promo_price) < Number(p.sale_price));
+const isProductPromo = (p: ProductItem): boolean => {
+  if (!p.is_promo) return false;
+  const t = p.promo_type || 'discount';
+  if (t === 'nxm') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 2);
+  if (t === 'gift') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 1);
+  return Boolean(p.promo_price != null && Number(p.promo_price) > 0 && Number(p.promo_price) < Number(p.sale_price));
+};
 
-const getEffectivePrice = (p: ProductItem): number =>
-  isProductPromo(p) ? Number(p.promo_price) : Number(p.sale_price);
+const getEffectiveUnitPrice = (p: ProductItem): number =>
+  isProductPromo(p) && (p.promo_type || 'discount') === 'discount'
+    ? Number(p.promo_price)
+    : Number(p.sale_price);
+
+const getItemSubtotal = (p: ProductItem, qty: number): number => {
+  if (!isProductPromo(p)) return Number(p.sale_price) * qty;
+  const t = p.promo_type || 'discount';
+  if (t === 'discount') return Number(p.promo_price) * qty;
+  if (t === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
+    const groups = Math.floor(qty / p.promo_buy_qty);
+    const rem = qty % p.promo_buy_qty;
+    return (groups * p.promo_get_qty + rem) * Number(p.sale_price);
+  }
+  return Number(p.sale_price) * qty;
+};
+
+const getGiftCount = (p: ProductItem, qty: number): number => {
+  if (!isProductPromo(p) || p.promo_type !== 'gift' || !p.promo_buy_qty || !p.promo_get_qty) return 0;
+  return Math.floor(qty / p.promo_buy_qty) * p.promo_get_qty;
+};
+
+const getPromoDetailText = (p: ProductItem): string | null => {
+  if (!isProductPromo(p)) return null;
+  if (p.promo_type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
+    return `Lleva ${p.promo_buy_qty}, paga ${p.promo_get_qty}`;
+  }
+  if (p.promo_type === 'gift' && p.promo_buy_qty && p.promo_get_qty) {
+    return `Compra ${p.promo_buy_qty} → +${p.promo_get_qty} ${p.promo_gift_product_name || p.name} GRATIS`;
+  }
+  return null;
+};
 
 interface CategoryItem {
   id: string;
@@ -197,7 +237,7 @@ export const PublicCatalogPage: React.FC = () => {
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const cartTotal = cart.reduce(
-    (acc, item) => acc + getEffectivePrice(item.product) * item.quantity,
+    (acc, item) => acc + getItemSubtotal(item.product, item.quantity),
     0
   );
 
@@ -243,13 +283,16 @@ export const PublicCatalogPage: React.FC = () => {
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim(),
         customer_note: fullNote || null,
-        items: cart.map((item) => ({
-          product_id: item.product.id,
-          name: item.product.name,
-          price: getEffectivePrice(item.product),
-          quantity: item.quantity,
-          image_url: item.product.image_url || null,
-        })),
+        items: cart.map((item) => {
+          const subtotal = getItemSubtotal(item.product, item.quantity);
+          return {
+            product_id: item.product.id,
+            name: item.product.name,
+            price: Number((subtotal / Math.max(1, item.quantity)).toFixed(2)),
+            quantity: item.quantity,
+            image_url: item.product.image_url || null,
+          };
+        }),
         total: cartTotal,
         currency: business.currency || 'BOB',
         status: 'pending',
@@ -264,12 +307,15 @@ export const PublicCatalogPage: React.FC = () => {
       `Hola *${business.name}*, quiero realizar el siguiente pedido:`,
       `*Pedido:* #${orderNumber}`,
       '',
-      ...cart.map(
-        (item, idx) =>
-          `${idx + 1}. *${item.product.name}* x${item.quantity} (${formatMoney(
-            getEffectivePrice(item.product)
-          )} c/u) = *${formatMoney(getEffectivePrice(item.product) * item.quantity)}*`
-      ),
+      ...cart.map((item, idx) => {
+        const sub = getItemSubtotal(item.product, item.quantity);
+        const giftQty = getGiftCount(item.product, item.quantity);
+        const giftText =
+          giftQty > 0
+            ? ` (+ 🎁 ${giftQty}x ${item.product.promo_gift_product_name || item.product.name} GRATIS)`
+            : '';
+        return `${idx + 1}. *${item.product.name}* x${item.quantity} = *${formatMoney(sub)}*${giftText}`;
+      }),
       '',
       `*TOTAL: ${formatMoney(cartTotal)}*`,
       '',
@@ -522,8 +568,13 @@ export const PublicCatalogPage: React.FC = () => {
                 const qtyInCart = getCartQuantity(p.id);
                 const stockAvailable = Number(p.stock);
                 const isOutOfStock = stockAvailable <= 0;
-                const promoVal = Number(p.promo_price);
-                const pct = Math.round(((Number(p.sale_price) - promoVal) / Number(p.sale_price)) * 100);
+                const isDiscount = (p.promo_type || 'discount') === 'discount';
+                const promoVal = getEffectiveUnitPrice(p);
+                const pct =
+                  isDiscount && Number(p.sale_price) > 0
+                    ? Math.round(((Number(p.sale_price) - promoVal) / Number(p.sale_price)) * 100)
+                    : 0;
+                const detailText = getPromoDetailText(p);
 
                 return (
                   <div
@@ -545,13 +596,20 @@ export const PublicCatalogPage: React.FC = () => {
                         {p.name}
                       </h4>
                       <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-                        <span className="text-sm font-black text-orange-500">
+                        <span className={`text-sm font-black ${isDiscount ? 'text-orange-500' : theme.cardPrice}`}>
                           {formatMoney(promoVal)}
                         </span>
-                        <span className="text-[11px] line-through opacity-55">
-                          {formatMoney(p.sale_price)}
-                        </span>
+                        {isDiscount && (
+                          <span className="text-[11px] line-through opacity-55">
+                            {formatMoney(p.sale_price)}
+                          </span>
+                        )}
                       </div>
+                      {detailText && (
+                        <p className="text-[10px] font-bold text-orange-500 mt-0.5 leading-tight">
+                          {detailText}
+                        </p>
+                      )}
                     </div>
 
                     <button
@@ -655,10 +713,10 @@ export const PublicCatalogPage: React.FC = () => {
                       {p.name}
                     </h4>
                     <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-                      {isProductPromo(p) ? (
+                      {isProductPromo(p) && (p.promo_type || 'discount') === 'discount' ? (
                         <>
                           <span className="text-sm sm:text-base font-black text-orange-500 tracking-tight">
-                            {formatMoney(getEffectivePrice(p))}
+                            {formatMoney(getEffectiveUnitPrice(p))}
                           </span>
                           <span className="text-[11px] line-through opacity-55">
                             {formatMoney(p.sale_price)}
@@ -670,6 +728,11 @@ export const PublicCatalogPage: React.FC = () => {
                         </span>
                       )}
                     </div>
+                    {getPromoDetailText(p) && (
+                      <p className="text-[10px] font-bold text-orange-500 mt-0.5 leading-tight">
+                        {getPromoDetailText(p)}
+                      </p>
+                    )}
                   </div>
 
                   {/* CONTROLES DE CARRITO */}
@@ -870,11 +933,16 @@ export const PublicCatalogPage: React.FC = () => {
                           {item.product.name}
                         </p>
                         <p className="text-[11px] text-slate-400 font-mono">
-                          {formatMoney(getEffectivePrice(item.product))} c/u
+                          {formatMoney(getEffectiveUnitPrice(item.product))} c/u
                         </p>
                         <p className="text-xs font-black text-emerald-400 font-mono mt-0.5">
-                          Subtotal: {formatMoney(getEffectivePrice(item.product) * item.quantity)}
+                          Subtotal: {formatMoney(getItemSubtotal(item.product, item.quantity))}
                         </p>
+                        {getGiftCount(item.product, item.quantity) > 0 && (
+                          <p className="text-[10px] font-black text-orange-400 mt-0.5">
+                            🎁 +{getGiftCount(item.product, item.quantity)}x {item.product.promo_gift_product_name || item.product.name} GRATIS
+                          </p>
+                        )}
                       </div>
                       <div className="flex items-center gap-1.5">
                         <button

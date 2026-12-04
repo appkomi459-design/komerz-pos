@@ -149,6 +149,11 @@ export interface Product {
   is_promo?: boolean;
   promo_price?: number | null;
   promo_label?: string | null;
+  promo_type?: 'discount' | 'nxm' | 'gift' | null;
+  promo_buy_qty?: number | null;
+  promo_get_qty?: number | null;
+  promo_gift_product_id?: string | null;
+  promo_gift_product_name?: string | null;
   created_at: string;
   category?: Category;
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Flame,
   Search,
@@ -9,15 +10,22 @@ import {
   RefreshCw,
   Percent,
   Sparkles,
+  Gift,
+  Plus,
+  X,
+  AlertCircle,
+  Edit3,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { formatCurrency } from '@/utils/formatters';
 import type { Product } from '@/types';
 
-interface DraftPromo {
-  price: string;
-  label: string;
+type PromoType = 'discount' | 'nxm' | 'gift';
+
+interface ToastState {
+  type: 'success' | 'error';
+  message: string;
 }
 
 export const PromotionsPage: React.FC = () => {
@@ -26,17 +34,32 @@ export const PromotionsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'promo'>('all');
-  const [drafts, setDrafts] = useState<Record<string, DraftPromo>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  // Modal de configuración de oferta
+  const [modalProduct, setModalProduct] = useState<Product | null>(null);
+  const [promoType, setPromoType] = useState<PromoType>('discount');
+  const [discountPrice, setDiscountPrice] = useState('');
+  const [promoLabel, setPromoLabel] = useState('OFERTA');
+  const [buyQty, setBuyQty] = useState('2');
+  const [getQty, setGetQty] = useState('1');
+  const [giftProductId, setGiftProductId] = useState('');
+  const [modalError, setModalError] = useState<string | null>(null);
 
   const currency = activeBusiness?.currency || 'BOB';
+
+  const showToast = (type: 'success' | 'error', message: string) => {
+    setToast({ type, message });
+    setTimeout(() => {
+      setToast((prev) => (prev?.message === message ? null : prev));
+    }, 3800);
+  };
 
   const fetchProducts = async () => {
     if (!activeBusiness?.id) return;
     try {
       setLoading(true);
-      setErrorMsg(null);
       const { data, error } = await supabase
         .from('products')
         .select('*, category:categories(id, name)')
@@ -45,19 +68,9 @@ export const PromotionsPage: React.FC = () => {
         .order('name', { ascending: true });
 
       if (error) throw error;
-      const list = (data || []) as Product[];
-      setProducts(list);
-
-      const nextDrafts: Record<string, DraftPromo> = {};
-      for (const p of list) {
-        nextDrafts[p.id] = {
-          price: p.promo_price != null ? String(p.promo_price) : '',
-          label: p.promo_label || 'OFERTA',
-        };
-      }
-      setDrafts(nextDrafts);
+      setProducts((data || []) as Product[]);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'Error al cargar productos');
+      showToast('error', err?.message || 'Error al cargar productos');
     } finally {
       setLoading(false);
     }
@@ -68,7 +81,7 @@ export const PromotionsPage: React.FC = () => {
   }, [activeBusiness?.id]);
 
   const promoCount = useMemo(
-    () => products.filter((p) => p.is_promo && Number(p.promo_price || 0) > 0).length,
+    () => products.filter((p) => p.is_promo).length,
     [products]
   );
 
@@ -85,86 +98,246 @@ export const PromotionsPage: React.FC = () => {
     });
   }, [products, filter, search]);
 
-  const updateDraft = (id: string, patch: Partial<DraftPromo>) => {
-    setDrafts((prev) => ({
-      ...prev,
-      [id]: {
-        ...(prev[id] || { price: '', label: 'OFERTA' }),
-        ...patch,
-      },
-    }));
+  const openOfferModal = (p: Product) => {
+    setModalProduct(p);
+    setModalError(null);
+    const existingType = (p.promo_type as PromoType) || 'discount';
+    setPromoType(existingType);
+
+    if (p.is_promo) {
+      setDiscountPrice(p.promo_price != null ? String(p.promo_price) : '');
+      setPromoLabel(p.promo_label || 'OFERTA');
+      setBuyQty(String(p.promo_buy_qty || 2));
+      setGetQty(String(p.promo_get_qty || 1));
+      setGiftProductId(p.promo_gift_product_id || p.id);
+    } else {
+      setDiscountPrice('');
+      setPromoLabel('OFERTA');
+      setBuyQty('2');
+      setGetQty('1');
+      setGiftProductId(p.id);
+    }
   };
 
-  const handleSavePromo = async (p: Product, activate: boolean) => {
-    const draft = drafts[p.id] || { price: '', label: 'OFERTA' };
-    const parsedPrice = Number(draft.price);
+  const applyDiscountPercent = (pct: number) => {
+    if (!modalProduct) return;
+    const next = (Number(modalProduct.sale_price) * (1 - pct / 100)).toFixed(2);
+    setDiscountPrice(next);
+    setPromoLabel(`-${pct}%`);
+    setModalError(null);
+  };
 
-    if (activate) {
-      if (!draft.price.trim() || Number.isNaN(parsedPrice) || parsedPrice <= 0) {
-        alert('Ingresa un precio de oferta válido mayor a 0.');
+  const handleSaveModalOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!modalProduct) return;
+    setModalError(null);
+
+    let payload: Record<string, any> = { is_promo: true, promo_type: promoType };
+
+    if (promoType === 'discount') {
+      const parsed = Number(discountPrice);
+      if (!discountPrice.trim() || Number.isNaN(parsed) || parsed <= 0) {
+        setModalError('Ingresa un precio de oferta válido mayor a 0.');
         return;
       }
-      if (parsedPrice >= Number(p.sale_price)) {
-        alert(`El precio de oferta debe ser menor al precio normal (${formatCurrency(p.sale_price, currency)}).`);
+      if (parsed >= Number(modalProduct.sale_price)) {
+        setModalError(
+          `El precio de oferta debe ser menor al precio normal (${formatCurrency(modalProduct.sale_price, currency)}).`
+        );
         return;
       }
+      payload = {
+        ...payload,
+        promo_price: parsed,
+        promo_label: promoLabel.trim() || 'OFERTA',
+        promo_buy_qty: null,
+        promo_get_qty: null,
+        promo_gift_product_id: null,
+        promo_gift_product_name: null,
+      };
+    } else if (promoType === 'nxm') {
+      const b = parseInt(buyQty, 10);
+      const g = parseInt(getQty, 10);
+      if (Number.isNaN(b) || Number.isNaN(g) || b < 2 || g < 1 || g >= b) {
+        setModalError('En combos NxM, la cantidad que lleva debe ser al menos 2 y mayor a la cantidad que paga (ej. 2x1 o 3x1).');
+        return;
+      }
+      payload = {
+        ...payload,
+        promo_price: null,
+        promo_label: promoLabel.trim() || `${b}x${g}`,
+        promo_buy_qty: b,
+        promo_get_qty: g,
+        promo_gift_product_id: null,
+        promo_gift_product_name: null,
+      };
+    } else {
+      const b = parseInt(buyQty, 10);
+      const g = parseInt(getQty, 10);
+      if (Number.isNaN(b) || b < 1 || Number.isNaN(g) || g < 1) {
+        setModalError('Ingresa cantidades válidas (ej. compra 2, lleva 1 gratis).');
+        return;
+      }
+      const giftProd = products.find((item) => item.id === giftProductId) || modalProduct;
+      payload = {
+        ...payload,
+        promo_price: null,
+        promo_label: promoLabel.trim() || `${b} + ${g} GRATIS`,
+        promo_buy_qty: b,
+        promo_get_qty: g,
+        promo_gift_product_id: giftProd.id,
+        promo_gift_product_name: giftProd.name,
+      };
     }
 
     try {
-      setSavingId(p.id);
-      setErrorMsg(null);
+      setSavingId(modalProduct.id);
       const { error } = await supabase
         .from('products')
-        .update({
-          is_promo: activate,
-          promo_price: activate ? parsedPrice : null,
-          promo_label: activate ? draft.label.trim() || 'OFERTA' : null,
-        })
-        .eq('id', p.id);
+        .update(payload)
+        .eq('id', modalProduct.id);
 
       if (error) {
-        if (error.message?.includes('is_promo') || error.message?.includes('promo_price')) {
+        if (error.message?.includes('promo_type') || error.message?.includes('is_promo')) {
           throw new Error('Falta ejecutar la migración SQL de promociones en Supabase.');
         }
         throw error;
       }
 
       setProducts((prev) =>
-        prev.map((item) =>
-          item.id === p.id
-            ? {
-                ...item,
-                is_promo: activate,
-                promo_price: activate ? parsedPrice : null,
-                promo_label: activate ? draft.label.trim() || 'OFERTA' : null,
-              }
-            : item
-        )
+        prev.map((item) => (item.id === modalProduct.id ? { ...item, ...payload } : item))
       );
-      if (!activate) {
-        updateDraft(p.id, { price: '', label: 'OFERTA' });
-      }
+      showToast('success', `Oferta activada en "${modalProduct.name}".`);
+      setModalProduct(null);
     } catch (err: any) {
-      setErrorMsg(err?.message || 'No se pudo actualizar la promoción');
+      setModalError(err?.message || 'No se pudo guardar la oferta.');
     } finally {
       setSavingId(null);
     }
   };
 
+  const handleRemoveOffer = async (p: Product) => {
+    try {
+      setSavingId(p.id);
+      const clearPayload = {
+        is_promo: false,
+        promo_price: null,
+        promo_label: null,
+        promo_type: 'discount' as const,
+        promo_buy_qty: null,
+        promo_get_qty: null,
+        promo_gift_product_id: null,
+        promo_gift_product_name: null,
+      };
+      const { error } = await supabase
+        .from('products')
+        .update(clearPayload)
+        .eq('id', p.id);
+
+      if (error) throw error;
+      setProducts((prev) =>
+        prev.map((item) => (item.id === p.id ? { ...item, ...clearPayload } : item))
+      );
+      showToast('success', `Se quitó la oferta de "${p.name}".`);
+    } catch (err: any) {
+      showToast('error', err?.message || 'No se pudo quitar la oferta.');
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const renderOfferSummary = (p: Product) => {
+    if (!p.is_promo) {
+      return (
+        <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-400 text-[10px] font-bold uppercase">
+          Sin oferta
+        </span>
+      );
+    }
+    const type = p.promo_type || 'discount';
+    if (type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-500 border border-orange-500/30 text-[10px] font-black uppercase">
+            <Flame className="w-3 h-3" /> {p.promo_label || `${p.promo_buy_qty}x${p.promo_get_qty}`}
+          </span>
+          <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">
+            Lleva {p.promo_buy_qty}, paga {p.promo_get_qty}
+          </span>
+        </div>
+      );
+    }
+    if (type === 'gift' && p.promo_buy_qty && p.promo_get_qty) {
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[10px] font-black uppercase">
+            <Gift className="w-3 h-3" /> {p.promo_label || 'REGALO'}
+          </span>
+          <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold max-w-[170px] truncate">
+            Compra {p.promo_buy_qty} → +{p.promo_get_qty} {p.promo_gift_product_name || 'gratis'}
+          </span>
+        </div>
+      );
+    }
+    const pct =
+      p.promo_price && Number(p.sale_price) > 0
+        ? Math.round(((Number(p.sale_price) - Number(p.promo_price)) / Number(p.sale_price)) * 100)
+        : 0;
+    return (
+      <div className="inline-flex flex-col items-center gap-0.5">
+        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-500 border border-orange-500/30 text-[10px] font-black uppercase">
+          <CheckCircle2 className="w-3 h-3" /> {formatCurrency(Number(p.promo_price || 0), currency)}
+        </span>
+        <span className="text-[10px] text-slate-500 dark:text-zinc-400 font-semibold">
+          {p.promo_label || 'OFERTA'} {pct > 0 ? `(-${pct}%)` : ''}
+        </span>
+      </div>
+    );
+  };
+
   return (
     <div className="space-y-5 animate-fadeIn">
+      {/* Notificación Toast estilizada Komerz */}
+      {toast &&
+        createPortal(
+          <div className="fixed top-5 right-5 z-[10000] max-w-sm animate-fadeIn">
+            <div
+              className={`px-4 py-3 rounded-2xl shadow-2xl border backdrop-blur-md flex items-center gap-3 text-xs font-black ${
+                toast.type === 'success'
+                  ? 'bg-emerald-950/95 border-emerald-500/40 text-emerald-300'
+                  : 'bg-rose-950/95 border-rose-500/40 text-rose-300'
+              }`}
+            >
+              {toast.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+              )}
+              <span className="flex-1">{toast.message}</span>
+              <button
+                type="button"
+                onClick={() => setToast(null)}
+                className="opacity-70 hover:opacity-100 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Cabecera */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-500/15 border border-orange-500/30 text-orange-500 text-[10px] font-black uppercase tracking-wider mb-1.5">
             <Flame className="w-3.5 h-3.5" />
-            Catálogo QR · Ofertas Especiales
+            Catálogo QR · Ofertas y Combos
           </div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
             Promociones y Ofertas
           </h1>
           <p className="text-xs text-slate-500 dark:text-zinc-400 mt-0.5">
-            Destaca productos en oferta en tu Catálogo QR. Los clientes verán el precio anterior tachado y el descuento.
+            Crea descuentos, combos 2x1 / 3x1 o regalos por compra visibles al instante en tu Catálogo QR.
           </p>
         </div>
 
@@ -200,11 +373,11 @@ export const PromotionsPage: React.FC = () => {
 
         <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
           <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-wider text-emerald-100">
-            <span>Carrito Automático</span>
+            <span>Tipos de Promo</span>
             <Sparkles className="w-4 h-4" />
           </div>
-          <div className="text-lg font-black mt-1.5">Precio Oferta</div>
-          <p className="text-[10px] text-emerald-100 font-bold mt-0.5">Se aplica directo en WhatsApp</p>
+          <div className="text-lg font-black mt-1.5">Descuento · 2x1 · Regalo</div>
+          <p className="text-[10px] text-emerald-100 font-bold mt-0.5">Se aplican directo en WhatsApp</p>
         </div>
       </div>
 
@@ -248,12 +421,6 @@ export const PromotionsPage: React.FC = () => {
         </div>
       </div>
 
-      {errorMsg && (
-        <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-bold">
-          {errorMsg}
-        </div>
-      )}
-
       {/* Lista de productos */}
       <div className="bg-white dark:bg-[#181615] rounded-2xl border border-slate-200 dark:border-zinc-800 overflow-hidden">
         {loading ? (
@@ -274,115 +441,368 @@ export const PromotionsPage: React.FC = () => {
                 <tr>
                   <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Producto</th>
                   <th className="px-4 py-3 text-right font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Precio Normal</th>
-                  <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Precio Oferta</th>
-                  <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Etiqueta</th>
-                  <th className="px-4 py-3 text-center font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Estado</th>
+                  <th className="px-4 py-3 text-center font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Promoción Actual</th>
                   <th className="px-4 py-3 text-center font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80">
-                {filteredProducts.map((p) => {
-                  const draft = drafts[p.id] || { price: '', label: 'OFERTA' };
-                  const promoNum = Number(draft.price);
-                  const discountPct =
-                    promoNum > 0 && promoNum < Number(p.sale_price)
-                      ? Math.round(((Number(p.sale_price) - promoNum) / Number(p.sale_price)) * 100)
-                      : 0;
-
-                  return (
-                    <tr key={p.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-zinc-800 overflow-hidden flex items-center justify-center shrink-0">
-                            {p.image_url ? (
-                              <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
-                            ) : (
-                              <Package className="w-4 h-4 text-slate-400" />
-                            )}
-                          </div>
-                          <div className="min-w-0">
-                            <p className="font-black text-slate-900 dark:text-white truncate max-w-[180px]">
-                              {p.name}
-                            </p>
-                            <p className="text-[10px] text-slate-400">
-                              Stock: {p.stock} {p.unit || 'und'}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-bold text-slate-600 dark:text-zinc-300 whitespace-nowrap">
-                        {formatCurrency(p.sale_price, currency)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={draft.price}
-                            onChange={(e) => updateDraft(p.id, { price: e.target.value })}
-                            placeholder="Ej: 12.00"
-                            className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 font-mono font-black text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
-                          />
-                          {discountPct > 0 && (
-                            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-orange-500/15 text-orange-500 text-[10px] font-black">
-                              <Percent className="w-2.5 h-2.5" />-{discountPct}%
-                            </span>
+                {filteredProducts.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-zinc-800 overflow-hidden flex items-center justify-center shrink-0">
+                          {p.image_url ? (
+                            <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
+                          ) : (
+                            <Package className="w-4 h-4 text-slate-400" />
                           )}
                         </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <input
-                          type="text"
-                          maxLength={14}
-                          value={draft.label}
-                          onChange={(e) => updateDraft(p.id, { label: e.target.value })}
-                          placeholder="OFERTA"
-                          className="w-24 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white uppercase focus:outline-none focus:border-orange-500"
-                        />
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {p.is_promo ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-orange-500/15 text-orange-500 border border-orange-500/30 text-[10px] font-black uppercase">
-                            <CheckCircle2 className="w-3 h-3" /> Activa
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-400 text-[10px] font-bold uppercase">
-                            Normal
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center justify-center gap-1.5">
+                        <div className="min-w-0">
+                          <p className="font-black text-slate-900 dark:text-white truncate max-w-[200px]">
+                            {p.name}
+                          </p>
+                          <p className="text-[10px] text-slate-400">
+                            Stock: {p.stock} {p.unit || 'und'}
+                          </p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-right font-mono font-black text-slate-700 dark:text-zinc-200 whitespace-nowrap">
+                      {formatCurrency(p.sale_price, currency)}
+                    </td>
+                    <td className="px-4 py-3 text-center">{renderOfferSummary(p)}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={savingId === p.id}
+                          onClick={() => openOfferModal(p)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap transition-all active:scale-95 ${
+                            p.is_promo
+                              ? 'bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-800 dark:text-white'
+                              : 'bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white shadow-sm'
+                          }`}
+                        >
+                          {p.is_promo ? <Edit3 className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                          <span>{p.is_promo ? 'Editar Oferta' : 'Agregar Oferta'}</span>
+                        </button>
+                        {p.is_promo && (
                           <button
                             type="button"
                             disabled={savingId === p.id}
-                            onClick={() => handleSavePromo(p, true)}
-                            className="px-3 py-1.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                            onClick={() => handleRemoveOffer(p)}
+                            className="p-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 cursor-pointer disabled:opacity-50"
+                            title="Quitar oferta"
                           >
-                            {savingId === p.id ? 'Guardando...' : p.is_promo ? 'Actualizar' : 'Activar Oferta'}
+                            <XCircle className="w-4 h-4" />
                           </button>
-                          {p.is_promo && (
-                            <button
-                              type="button"
-                              disabled={savingId === p.id}
-                              onClick={() => handleSavePromo(p, false)}
-                              className="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 cursor-pointer disabled:opacity-50"
-                              title="Quitar oferta"
-                            >
-                              <XCircle className="w-4 h-4" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
         )}
       </div>
+
+      {/* Modal Configurar Oferta */}
+      {modalProduct &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm overflow-y-auto">
+            <form
+              onSubmit={handleSaveModalOffer}
+              className="w-full max-w-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl shadow-2xl overflow-hidden my-auto"
+            >
+              {/* Header modal */}
+              <div className="px-5 py-4 bg-gradient-to-r from-orange-500 to-rose-600 text-white flex items-center justify-between">
+                <div className="min-w-0">
+                  <span className="text-[10px] font-black uppercase tracking-wider text-orange-100">
+                    Configurar Promoción
+                  </span>
+                  <h3 className="text-base font-black truncate">{modalProduct.name}</h3>
+                  <p className="text-[11px] text-orange-100 font-bold">
+                    Precio normal: {formatCurrency(modalProduct.sale_price, currency)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setModalProduct(null)}
+                  className="w-8 h-8 rounded-full bg-black/20 hover:bg-black/35 flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                {/* Pestañas de Tipo de Oferta */}
+                <div className="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-zinc-800 p-1 rounded-2xl">
+                  {(
+                    [
+                      { id: 'discount', label: 'Descuento', icon: Percent },
+                      { id: 'nxm', label: '2x1 / 3x1', icon: Flame },
+                      { id: 'gift', label: 'Regalo', icon: Gift },
+                    ] as const
+                  ).map((tab) => {
+                    const Icon = tab.icon;
+                    const active = promoType === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setPromoType(tab.id);
+                          setModalError(null);
+                          if (tab.id === 'discount') setPromoLabel('OFERTA');
+                          if (tab.id === 'nxm') {
+                            setBuyQty('2');
+                            setGetQty('1');
+                            setPromoLabel('2x1');
+                          }
+                          if (tab.id === 'gift') {
+                            setBuyQty('2');
+                            setGetQty('1');
+                            setPromoLabel('2 + 1 GRATIS');
+                          }
+                        }}
+                        className={`py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          active
+                            ? 'bg-white dark:bg-zinc-900 text-orange-600 dark:text-orange-400 shadow-xs'
+                            : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                        <span>{tab.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Contenido según pestaña */}
+                {promoType === 'discount' && (
+                  <div className="space-y-3">
+                    <div>
+                      <span className="block text-[10px] font-black uppercase text-slate-400 mb-1.5">
+                        Descuento rápido
+                      </span>
+                      <div className="grid grid-cols-4 gap-2">
+                        {[10, 20, 30, 50].map((pct) => (
+                          <button
+                            key={pct}
+                            type="button"
+                            onClick={() => applyDiscountPercent(pct)}
+                            className="py-1.5 rounded-xl bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/30 text-orange-600 dark:text-orange-400 text-xs font-black cursor-pointer"
+                          >
+                            -{pct}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Precio Oferta *
+                        </label>
+                        <input
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          value={discountPrice}
+                          onChange={(e) => {
+                            setDiscountPrice(e.target.value);
+                            setModalError(null);
+                          }}
+                          placeholder="Ej: 15.00"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm font-mono font-black text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Etiqueta
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={14}
+                          value={promoLabel}
+                          onChange={(e) => setPromoLabel(e.target.value)}
+                          placeholder="OFERTA"
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-black uppercase text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {promoType === 'nxm' && (
+                  <div className="space-y-3">
+                    <div>
+                      <span className="block text-[10px] font-black uppercase text-slate-400 mb-1.5">
+                        Combos rápidos
+                      </span>
+                      <div className="grid grid-cols-4 gap-2">
+                        {[
+                          { b: '2', g: '1', label: '2x1' },
+                          { b: '3', g: '1', label: '3x1' },
+                          { b: '3', g: '2', label: '3x2' },
+                          { b: '4', g: '3', label: '4x3' },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              setBuyQty(preset.b);
+                              setGetQty(preset.g);
+                              setPromoLabel(preset.label);
+                              setModalError(null);
+                            }}
+                            className={`py-2 rounded-xl border text-xs font-black cursor-pointer ${
+                              promoLabel === preset.label
+                                ? 'bg-orange-500 text-white border-orange-500'
+                                : 'bg-orange-500/10 border-orange-500/30 text-orange-600 dark:text-orange-400'
+                            }`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Lleva
+                        </label>
+                        <input
+                          type="number"
+                          min="2"
+                          value={buyQty}
+                          onChange={(e) => {
+                            setBuyQty(e.target.value);
+                            setPromoLabel(`${e.target.value}x${getQty}`);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm font-mono font-black text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Paga
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={getQty}
+                          onChange={(e) => {
+                            setGetQty(e.target.value);
+                            setPromoLabel(`${buyQty}x${e.target.value}`);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm font-mono font-black text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Etiqueta
+                        </label>
+                        <input
+                          type="text"
+                          maxLength={14}
+                          value={promoLabel}
+                          onChange={(e) => setPromoLabel(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-black uppercase text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {promoType === 'gift' && (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Por la compra de (cant.)
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={buyQty}
+                          onChange={(e) => {
+                            setBuyQty(e.target.value);
+                            setPromoLabel(`${e.target.value} + ${getQty} GRATIS`);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm font-mono font-black text-slate-900 dark:text-white"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                          Te llevas gratis (cant.)
+                        </label>
+                        <input
+                          type="number"
+                          min="1"
+                          value={getQty}
+                          onChange={(e) => {
+                            setGetQty(e.target.value);
+                            setPromoLabel(`${buyQty} + ${e.target.value} GRATIS`);
+                          }}
+                          className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm font-mono font-black text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">
+                        ¿Qué producto se lleva gratis?
+                      </label>
+                      <select
+                        value={giftProductId}
+                        onChange={(e) => setGiftProductId(e.target.value)}
+                        className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-orange-500"
+                      >
+                        <option value={modalProduct.id}>
+                          El mismo producto ({modalProduct.name})
+                        </option>
+                        {products
+                          .filter((item) => item.id !== modalProduct.id)
+                          .map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {item.name} ({formatCurrency(item.sale_price, currency)})
+                            </option>
+                          ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
+
+                {modalError && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{modalError}</span>
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setModalProduct(null)}
+                    className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-black cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingId === modalProduct.id}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                  >
+                    {savingId === modalProduct.id ? 'Guardando...' : 'Guardar Oferta'}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
