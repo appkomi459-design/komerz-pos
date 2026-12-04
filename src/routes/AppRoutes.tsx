@@ -44,6 +44,7 @@ import { KomerzWebPage }         from '@/pages/business/KomerzWebPage';
 import { SuggestionsPage }       from '@/pages/business/SuggestionsPage';
 import { CatalogQRPage }         from '@/pages/business/CatalogQRPage';
 import { CatalogOrdersPage }     from '@/pages/business/CatalogOrdersPage';
+import { PromotionsPage }        from '@/pages/business/PromotionsPage';
 import { TrashPage }             from '@/pages/business/TrashPage';
 
 // Super Admin Pages
@@ -205,6 +206,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="categories"   element={<CategoriesPage />} />
       <Route path="catalog-qr"   element={<CatalogQRPage />} />
       <Route path="catalog-orders" element={<CatalogOrdersPage />} />
+      <Route path="promotions"     element={<PromotionsPage />} />
       <Route path="inventory"    element={<Navigate to="/app/products" replace />} />
       <Route path="sales"        element={<SalesPage />} />
       <Route path="customers"       element={<CustomersPage />} />

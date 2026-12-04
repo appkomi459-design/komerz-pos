@@ -146,6 +146,9 @@ export interface Product {
   unit: string;
   image_url: string | null;
   is_active: boolean;
+  is_promo?: boolean;
+  promo_price?: number | null;
+  promo_label?: string | null;
   created_at: string;
   category?: Category;
 }

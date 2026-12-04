@@ -21,6 +21,7 @@ import {
   Tag,
   Sparkles,
   ArrowDown,
+  Flame,
 } from 'lucide-react';
 
 interface BusinessData {
@@ -50,7 +51,16 @@ interface ProductItem {
   category_id: string | null;
   category?: { name: string } | null;
   is_active: boolean;
+  is_promo?: boolean;
+  promo_price?: number | null;
+  promo_label?: string | null;
 }
+
+const isProductPromo = (p: ProductItem): boolean =>
+  Boolean(p.is_promo && p.promo_price != null && Number(p.promo_price) > 0 && Number(p.promo_price) < Number(p.sale_price));
+
+const getEffectivePrice = (p: ProductItem): number =>
+  isProductPromo(p) ? Number(p.promo_price) : Number(p.sale_price);
 
 interface CategoryItem {
   id: string;
@@ -187,7 +197,7 @@ export const PublicCatalogPage: React.FC = () => {
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
   const cartTotal = cart.reduce(
-    (acc, item) => acc + Number(item.product.sale_price) * item.quantity,
+    (acc, item) => acc + getEffectivePrice(item.product) * item.quantity,
     0
   );
 
@@ -236,7 +246,7 @@ export const PublicCatalogPage: React.FC = () => {
         items: cart.map((item) => ({
           product_id: item.product.id,
           name: item.product.name,
-          price: Number(item.product.sale_price),
+          price: getEffectivePrice(item.product),
           quantity: item.quantity,
           image_url: item.product.image_url || null,
         })),
@@ -257,8 +267,8 @@ export const PublicCatalogPage: React.FC = () => {
       ...cart.map(
         (item, idx) =>
           `${idx + 1}. *${item.product.name}* x${item.quantity} (${formatMoney(
-            item.product.sale_price
-          )} c/u) = *${formatMoney(Number(item.product.sale_price) * item.quantity)}*`
+            getEffectivePrice(item.product)
+          )} c/u) = *${formatMoney(getEffectivePrice(item.product) * item.quantity)}*`
       ),
       '',
       `*TOTAL: ${formatMoney(cartTotal)}*`,
@@ -490,6 +500,80 @@ export const PublicCatalogPage: React.FC = () => {
           </div>
         )}
 
+        {/* SECCIÓN DE OFERTAS Y PROMOCIONES */}
+        {products.some(isProductPromo) && !search.trim() && selectedCategory === 'all' && (
+          <div className="mb-7">
+            <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center gap-2">
+                <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 text-white flex items-center justify-center shadow-sm">
+                  <Flame className="w-4 h-4" />
+                </span>
+                <h3 className={`text-base sm:text-lg font-black tracking-tight ${theme.navText}`}>
+                  Ofertas Especiales
+                </h3>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-500 text-[10px] font-black uppercase">
+                Promociones
+              </span>
+            </div>
+
+            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
+              {products.filter(isProductPromo).map((p) => {
+                const qtyInCart = getCartQuantity(p.id);
+                const stockAvailable = Number(p.stock);
+                const isOutOfStock = stockAvailable <= 0;
+                const promoVal = Number(p.promo_price);
+                const pct = Math.round(((Number(p.sale_price) - promoVal) / Number(p.sale_price)) * 100);
+
+                return (
+                  <div
+                    key={`promo-${p.id}`}
+                    className={`w-44 sm:w-48 flex-shrink-0 border-2 border-orange-500/40 rounded-2xl p-2.5 flex flex-col justify-between gap-2 transition-all group ${theme.cardBg}`}
+                  >
+                    <div>
+                      <div className="w-full aspect-square rounded-xl overflow-hidden relative mb-2 bg-slate-100 dark:bg-zinc-900">
+                        {p.image_url ? (
+                          <img src={p.image_url} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center"><Package className="w-7 h-7 opacity-30" /></div>
+                        )}
+                        <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
+                          {p.promo_label || 'OFERTA'} {pct > 0 ? `-${pct}%` : ''}
+                        </span>
+                      </div>
+                      <h4 className={`font-bold text-xs line-clamp-2 leading-snug ${theme.cardTitle}`}>
+                        {p.name}
+                      </h4>
+                      <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                        <span className="text-sm font-black text-orange-500">
+                          {formatMoney(promoVal)}
+                        </span>
+                        <span className="text-[11px] line-through opacity-55">
+                          {formatMoney(p.sale_price)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={isOutOfStock || qtyInCart >= stockAvailable}
+                      onClick={() => addToCart(p)}
+                      className={`w-full py-1.5 px-2 rounded-xl text-[11px] font-black uppercase flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                        isOutOfStock
+                          ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                          : 'bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white shadow-sm active:scale-95'
+                      }`}
+                    >
+                      <ShoppingCart className="w-3 h-3" />
+                      <span>{qtyInCart > 0 ? `En carrito (${qtyInCart})` : isOutOfStock ? 'Agotado' : 'Aprovechar'}</span>
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {/* TÍTULO DE SECCIÓN PRODUCTOS */}
         <div className="flex items-center justify-between mb-3.5">
           <h3 className={`text-base sm:text-lg font-black tracking-tight ${theme.navText}`}>
@@ -554,6 +638,13 @@ export const PublicCatalogPage: React.FC = () => {
                           <span>{qtyInCart}</span>
                         </span>
                       )}
+
+                      {/* Badge de oferta */}
+                      {isProductPromo(p) && (
+                        <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
+                          {p.promo_label || 'OFERTA'}
+                        </span>
+                      )}
                     </div>
 
                     {/* INFO */}
@@ -563,10 +654,21 @@ export const PublicCatalogPage: React.FC = () => {
                     >
                       {p.name}
                     </h4>
-                    <div className="mt-1">
-                      <span className={`text-sm sm:text-base font-black tracking-tight block truncate ${theme.cardPrice}`}>
-                        {formatMoney(p.sale_price)}
-                      </span>
+                    <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                      {isProductPromo(p) ? (
+                        <>
+                          <span className="text-sm sm:text-base font-black text-orange-500 tracking-tight">
+                            {formatMoney(getEffectivePrice(p))}
+                          </span>
+                          <span className="text-[11px] line-through opacity-55">
+                            {formatMoney(p.sale_price)}
+                          </span>
+                        </>
+                      ) : (
+                        <span className={`text-sm sm:text-base font-black tracking-tight block truncate ${theme.cardPrice}`}>
+                          {formatMoney(p.sale_price)}
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -768,10 +870,10 @@ export const PublicCatalogPage: React.FC = () => {
                           {item.product.name}
                         </p>
                         <p className="text-[11px] text-slate-400 font-mono">
-                          {formatMoney(item.product.sale_price)} c/u
+                          {formatMoney(getEffectivePrice(item.product))} c/u
                         </p>
                         <p className="text-xs font-black text-emerald-400 font-mono mt-0.5">
-                          Subtotal: {formatMoney(Number(item.product.sale_price) * item.quantity)}
+                          Subtotal: {formatMoney(getEffectivePrice(item.product) * item.quantity)}
                         </p>
                       </div>
                       <div className="flex items-center gap-1.5">
