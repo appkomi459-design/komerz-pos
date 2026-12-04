@@ -33,6 +33,8 @@ export interface Business {
   business_type: BusinessType;
   logo_url: string | null;
   cover_url: string | null;
+  catalog_theme?: string | null;
+  catalog_headline?: string | null;
   country: string;
   city: string | null;
   address: string | null;

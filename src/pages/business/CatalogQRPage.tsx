@@ -17,8 +17,12 @@ import {
   ChevronDown,
   Search,
   Check,
+  Palette,
+  Upload,
 } from 'lucide-react';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { uploadBusinessAsset } from '@/services/storage';
+import { CATALOG_THEMES, getCatalogTheme, type CatalogThemeId } from '@/utils/catalogThemes';
 import { COUNTRIES } from '@/utils/formatters';
 
 const DIAL_CODES: Record<string, string> = {
@@ -69,6 +73,16 @@ export const CatalogQRPage: React.FC = () => {
   const [countrySearch, setCountrySearch] = useState('');
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneStatus, setPhoneStatus] = useState<'idle' | 'saved' | 'error'>('idle');
+
+  // Diseño y portada del catálogo
+  const [catalogTheme, setCatalogTheme] = useState<CatalogThemeId>('minimarket');
+  const [catalogHeadline, setCatalogHeadline] = useState('');
+  const [coverPreview, setCoverPreview] = useState<string | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [savingDesign, setSavingDesign] = useState(false);
+  const [designStatus, setDesignStatus] = useState<'idle' | 'saved' | 'error'>('idle');
+  const [designErrorMsg, setDesignErrorMsg] = useState('');
+
   const qrRef = useRef<SVGSVGElement>(null);
   const countryDropdownRef = useRef<HTMLDivElement>(null);
 
@@ -113,6 +127,63 @@ export const CatalogQRPage: React.FC = () => {
     }
     setPhoneStatus('idle');
   }, [activeBusiness?.id, activeBusiness?.phone, activeBusiness?.country]);
+
+  useEffect(() => {
+    if (!activeBusiness) return;
+    setCatalogTheme(getCatalogTheme(activeBusiness.catalog_theme).id);
+    setCatalogHeadline(activeBusiness.catalog_headline || '');
+    setCoverPreview(activeBusiness.cover_url || null);
+    setCoverFile(null);
+    setDesignStatus('idle');
+    setDesignErrorMsg('');
+  }, [activeBusiness?.id, activeBusiness?.catalog_theme, activeBusiness?.catalog_headline, activeBusiness?.cover_url]);
+
+  const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (e.target.files && e.target.files[0]) {
+      const file = e.target.files[0];
+      setCoverFile(file);
+      setCoverPreview(URL.createObjectURL(file));
+      setDesignStatus('idle');
+    }
+  };
+
+  const handleSaveDesign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeBusiness) return;
+    setSavingDesign(true);
+    setDesignStatus('idle');
+    setDesignErrorMsg('');
+
+    try {
+      let nextCoverUrl = activeBusiness.cover_url;
+      if (coverFile) {
+        const { url, error: uploadErr } = await uploadBusinessAsset(coverFile, 'covers', 'cover');
+        if (uploadErr) {
+          throw uploadErr;
+        }
+        if (url) nextCoverUrl = url;
+      }
+
+      const { error } = await updateActiveBusiness({
+        cover_url: nextCoverUrl,
+        catalog_theme: catalogTheme,
+        catalog_headline: catalogHeadline.trim() || null,
+      });
+
+      if (error) {
+        throw error;
+      }
+
+      setCoverFile(null);
+      setDesignStatus('saved');
+      setTimeout(() => setDesignStatus('idle'), 3500);
+    } catch (err: any) {
+      setDesignStatus('error');
+      setDesignErrorMsg(err?.message || 'Error al guardar el diseño');
+    } finally {
+      setSavingDesign(false);
+    }
+  };
 
   const selectedPhoneCountry =
     PHONE_COUNTRIES.find((c) => c.code === selectedCountryCode) || PHONE_COUNTRIES[0];
@@ -546,6 +617,186 @@ export const CatalogQRPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Personalización de Portada y Tema del Catálogo */}
+      <form
+        onSubmit={handleSaveDesign}
+        className="bg-white dark:bg-zinc-900 rounded-3xl border border-slate-100 dark:border-zinc-800 shadow-sm p-6 space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md">
+              <Palette className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-black uppercase tracking-wider text-slate-800 dark:text-zinc-100">
+                Portada y Estilo de tu Tienda Online
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                Sube una foto de portada y elige el diseño que verán tus clientes al escanear el QR
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            disabled={savingDesign}
+            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 transition-all active:scale-95 disabled:opacity-60 cursor-pointer self-start sm:self-auto"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span>{savingDesign ? 'Guardando...' : 'Guardar Diseño'}</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+          {/* Izquierda: Selector de Tema + Frase + Subida de Portada */}
+          <div className="space-y-4">
+            {/* Selector de los 4 temas */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-2">
+                1. Elige el estilo de tu catálogo
+              </label>
+              <div className="grid grid-cols-2 gap-2.5">
+                {Object.values(CATALOG_THEMES).map((th) => {
+                  const selected = catalogTheme === th.id;
+                  return (
+                    <button
+                      key={th.id}
+                      type="button"
+                      onClick={() => setCatalogTheme(th.id)}
+                      className={`p-3 rounded-2xl border-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                        selected
+                          ? 'border-emerald-500 bg-emerald-500/10 shadow-sm'
+                          : 'border-slate-200 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700'
+                      }`}
+                    >
+                      <span
+                        className="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 text-white shadow-xs"
+                        style={{ background: th.previewGradient }}
+                      >
+                        {th.emoji}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-black text-slate-900 dark:text-white truncate">
+                          {th.name}
+                        </p>
+                        <p className="text-[10px] text-slate-500 dark:text-zinc-400 truncate">
+                          {th.subtitle}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Frase / Título del banner */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
+                2. Título principal del banner (opcional)
+              </label>
+              <input
+                type="text"
+                value={catalogHeadline}
+                onChange={(e) => setCatalogHeadline(e.target.value)}
+                placeholder={CATALOG_THEMES[catalogTheme].defaultHeadline}
+                maxLength={70}
+                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-xl text-xs font-bold text-slate-900 dark:text-zinc-100 placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+
+            {/* Subir Imagen de Portada */}
+            <div>
+              <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
+                3. Imagen de Portada (Banner superior)
+              </label>
+              <div className="flex items-center gap-3">
+                <label className="flex-1 cursor-pointer">
+                  <div className="px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-zinc-700 hover:border-emerald-500 transition-colors flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-zinc-800/50">
+                    <Upload className="w-4 h-4 text-emerald-500" />
+                    <span>{coverFile ? coverFile.name : coverPreview ? 'Cambiar imagen de portada' : 'Subir foto de portada'}</span>
+                  </div>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleCoverChange}
+                  />
+                </label>
+              </div>
+            </div>
+
+            {designStatus === 'saved' && (
+              <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                ¡Diseño y portada guardados! Ya se ven en tu Catálogo QR.
+              </p>
+            )}
+            {designStatus === 'error' && (
+              <p className="text-xs font-bold text-rose-500">
+                {designErrorMsg || 'No se pudo guardar el diseño.'}
+              </p>
+            )}
+          </div>
+
+          {/* Derecha: Vista Previa en Vivo */}
+          <div className="space-y-2">
+            <span className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+              Vista previa de tu portada
+            </span>
+            <div className="rounded-3xl overflow-hidden border border-slate-200 dark:border-zinc-800 shadow-lg">
+              {/* Mini Navbar */}
+              <div className={`px-4 py-2.5 flex items-center justify-between ${CATALOG_THEMES[catalogTheme].navBg}`}>
+                <div className="flex items-center gap-2">
+                  <div className="w-7 h-7 rounded-lg bg-slate-200 dark:bg-zinc-800 overflow-hidden flex items-center justify-center">
+                    {activeBusiness.logo_url ? (
+                      <img src={activeBusiness.logo_url} alt={activeBusiness.name} className="w-full h-full object-cover" />
+                    ) : (
+                      <Store className="w-4 h-4 text-slate-500" />
+                    )}
+                  </div>
+                  <span className={`text-xs font-black truncate max-w-[160px] ${CATALOG_THEMES[catalogTheme].navText}`}>
+                    {activeBusiness.name}
+                  </span>
+                </div>
+                <span className={`px-2 py-1 rounded-lg text-[10px] font-black text-white ${CATALOG_THEMES[catalogTheme].accentBg}`}>
+                  Carrito
+                </span>
+              </div>
+
+              {/* Mini Hero Banner */}
+              <div className="relative h-44 sm:h-48 overflow-hidden flex items-center p-5">
+                {coverPreview ? (
+                  <img
+                    src={coverPreview}
+                    alt="Vista previa portada"
+                    className="absolute inset-0 w-full h-full object-cover"
+                  />
+                ) : (
+                  <div
+                    className="absolute inset-0"
+                    style={{ background: CATALOG_THEMES[catalogTheme].previewGradient }}
+                  />
+                )}
+                <div
+                  className="absolute inset-0"
+                  style={{ background: CATALOG_THEMES[catalogTheme].heroOverlay }}
+                />
+                <div className="relative z-10 max-w-xs space-y-2">
+                  <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[9px] font-black uppercase tracking-wider">
+                    {CATALOG_THEMES[catalogTheme].emoji} {CATALOG_THEMES[catalogTheme].name}
+                  </span>
+                  <h3 className="text-lg sm:text-xl font-black text-white leading-tight drop-shadow">
+                    {catalogHeadline.trim() || CATALOG_THEMES[catalogTheme].defaultHeadline}
+                  </h3>
+                  <span className={`inline-flex items-center px-3 py-1.5 rounded-xl text-[11px] font-black shadow-md ${CATALOG_THEMES[catalogTheme].heroCta}`}>
+                    Ver Productos
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </form>
     </div>
   );
 };

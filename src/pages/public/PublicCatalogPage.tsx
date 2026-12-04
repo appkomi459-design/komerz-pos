@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
+import { getCatalogTheme } from '@/utils/catalogThemes';
 import {
   Store,
   Phone,
@@ -17,6 +18,9 @@ import {
   MessageCircle,
   ArrowRight,
   AlertCircle,
+  Tag,
+  Sparkles,
+  ArrowDown,
 } from 'lucide-react';
 
 interface BusinessData {
@@ -26,6 +30,8 @@ interface BusinessData {
   business_type: string;
   logo_url: string | null;
   cover_url: string | null;
+  catalog_theme?: string | null;
+  catalog_headline?: string | null;
   country: string;
   city: string | null;
   address: string | null;
@@ -299,147 +305,210 @@ export const PublicCatalogPage: React.FC = () => {
     );
   }
 
+  const theme = getCatalogTheme(business.catalog_theme);
+  const heroHeadline = business.catalog_headline?.trim() || theme.defaultHeadline;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col antialiased">
-      {/* CABECERA CON FOTO/PORTADA Y DATOS DEL NEGOCIO */}
-      <header className="relative bg-gradient-to-b from-slate-900 to-slate-950 border-b border-slate-800/80">
-        <div className="max-w-4xl mx-auto px-4 pt-8 pb-6">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
-            {/* LOGO */}
-            <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl bg-slate-800 border-2 border-emerald-500/40 p-1.5 shadow-2xl shadow-emerald-500/10 flex-shrink-0 flex items-center justify-center overflow-hidden">
+    <div className={`min-h-screen flex flex-col antialiased transition-colors ${theme.pageBg}`}>
+      {/* NAVBAR SUPERIOR LIMPIO (STICKY) */}
+      <nav className={`sticky top-0 z-30 backdrop-blur-md ${theme.navBg}`}>
+        <div className="max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 rounded-xl overflow-hidden flex-shrink-0 border border-black/10 shadow-xs flex items-center justify-center bg-slate-800">
               {business.logo_url ? (
-                <img
-                  src={business.logo_url}
-                  alt={business.name}
-                  className="w-full h-full object-cover rounded-2xl"
-                />
+                <img src={business.logo_url} alt={business.name} className="w-full h-full object-cover" />
               ) : (
-                <div className="w-full h-full bg-gradient-to-tr from-emerald-600 to-teal-500 rounded-2xl flex items-center justify-center text-3xl font-black text-white shadow-inner">
-                  {business.name.charAt(0).toUpperCase()}
-                </div>
+                <span className="text-base font-black text-white">{business.name.charAt(0).toUpperCase()}</span>
               )}
             </div>
-
-            {/* INFO */}
-            <div className="flex-1 min-w-0">
-              <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-black uppercase tracking-wider mb-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Catálogo Oficial Verificado
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+            <div className="min-w-0">
+              <h1 className={`text-sm sm:text-base font-black truncate leading-tight ${theme.navText}`}>
                 {business.name}
               </h1>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mt-0.5">
-                {business.business_type} · Precios y existencias en tienda
+              <p className={`text-[10px] font-bold uppercase tracking-wider truncate ${theme.navSubtext}`}>
+                {business.city || business.business_type} · Tienda Online
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCartOpen(true)}
+              className={`relative px-3 py-2 rounded-xl text-white transition-all active:scale-95 shadow-sm flex items-center gap-1.5 font-black text-xs cursor-pointer ${theme.accentBg} ${theme.accentBgHover}`}
+              title="Ver carrito"
+            >
+              <ShoppingCart className="w-4 h-4" />
+              <span className="hidden sm:inline">Carrito</span>
+              {cartCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white text-slate-900 text-[10px] font-black leading-none">
+                  {cartCount}
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleShare}
+              className={`p-2 rounded-xl border transition-all active:scale-95 cursor-pointer ${
+                theme.isDark
+                  ? 'bg-zinc-800 border-zinc-700 text-zinc-200 hover:bg-zinc-700'
+                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+              }`}
+              title="Compartir catálogo"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      </nav>
+
+      {/* HERO BANNER PRINCIPAL CON PORTADA DEL NEGOCIO */}
+      <section className="relative overflow-hidden">
+        <div className="max-w-5xl mx-auto px-4 pt-4 pb-2">
+          <div className="relative rounded-3xl overflow-hidden min-h-[240px] sm:min-h-[300px] flex items-center p-6 sm:p-10 shadow-xl">
+            {business.cover_url ? (
+              <img
+                src={business.cover_url}
+                alt={business.name}
+                className="absolute inset-0 w-full h-full object-cover"
+              />
+            ) : (
+              <div
+                className="absolute inset-0"
+                style={{ background: theme.previewGradient }}
+              />
+            )}
+            <div
+              className="absolute inset-0"
+              style={{ background: theme.heroOverlay }}
+            />
+
+            <div className="relative z-10 max-w-xl space-y-3.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs border border-white/25 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Catálogo Oficial · {business.name}</span>
+              </div>
+
+              <h2 className="text-2xl sm:text-4xl font-black text-white leading-[1.1] tracking-tight drop-shadow-md">
+                {heroHeadline}
+              </h2>
+
+              <p className="text-xs sm:text-sm text-white/85 font-medium max-w-md">
+                {theme.defaultSubheadline}
               </p>
 
-              {/* DIRECCIÓN Y TELÉFONO */}
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 mt-3 text-xs text-slate-300">
-                {business.address && (
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="w-4 h-4 text-emerald-400 flex-shrink-0" />
-                    <span>
-                      {business.address}
-                      {business.city ? `, ${business.city}` : ''}
-                    </span>
-                  </div>
-                )}
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <a
+                  href="#catalogo-productos"
+                  className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-2xl text-xs font-black uppercase tracking-wider shadow-lg transition-all active:scale-95 ${theme.heroCta}`}
+                >
+                  <span>Ver Productos</span>
+                  <ArrowDown className="w-3.5 h-3.5" />
+                </a>
+
                 {business.phone && (
                   <a
                     href={`https://wa.me/${business.phone.replace(/[^0-9]/g, '')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs transition-colors shadow-lg shadow-emerald-600/30"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/25 text-white font-black text-xs transition-all"
                   >
-                    <Phone className="w-3.5 h-3.5 fill-current" />
-                    <span>WhatsApp / Pedidos: {business.phone}</span>
+                    <Phone className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
                   </a>
                 )}
               </div>
-            </div>
 
-            {/* COMPARTIR Y CARRITO */}
-            <div className="flex items-center gap-2 flex-shrink-0">
-              <button
-                onClick={() => setIsCartOpen(true)}
-                className="relative px-3.5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white transition-all active:scale-95 shadow-lg shadow-emerald-600/25 flex items-center gap-2 font-black text-xs cursor-pointer"
-                title="Ver carrito de pedido"
-              >
-                <ShoppingCart className="w-5 h-5" />
-                <span className="hidden sm:inline">Carrito</span>
-                {cartCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-white text-emerald-700 text-[10px] font-black leading-none">
-                    {cartCount}
+              {business.address && (
+                <div className="flex items-center gap-1.5 text-[11px] text-white/80 font-medium pt-0.5">
+                  <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                  <span>
+                    {business.address}
+                    {business.city ? `, ${business.city}` : ''}
                   </span>
-                )}
-              </button>
-              <button
-                onClick={handleShare}
-                className="p-3 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 transition-all active:scale-95 shadow-lg cursor-pointer"
-                title="Compartir catálogo"
-              >
-                <Share2 className="w-5 h-5" />
-              </button>
+                </div>
+              )}
             </div>
           </div>
         </div>
-      </header>
+      </section>
 
       {/* CONTENIDO PRINCIPAL */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-6">
+      <main id="catalogo-productos" className="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
         {/* BUSCADOR */}
         <div className="relative mb-5">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+          <Search className={`absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 ${theme.isDark ? 'text-zinc-400' : 'text-slate-400'}`} />
           <input
             type="text"
-            placeholder="Buscar por producto o código..."
+            placeholder="Buscar productos por nombre o código..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-11 pr-4 py-3 bg-slate-900 border border-slate-800 rounded-2xl text-sm font-semibold text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-all shadow-inner"
+            className={`w-full pl-11 pr-4 py-3 rounded-2xl text-sm font-semibold focus:outline-none transition-all border ${
+              theme.isDark
+                ? 'bg-[#1a1715] border-zinc-800 text-white placeholder-zinc-500 focus:border-amber-500'
+                : 'bg-white border-slate-200 text-slate-900 placeholder-slate-400 focus:border-emerald-500 shadow-xs'
+            }`}
           />
         </div>
 
-        {/* FILTRO DE CATEGORÍAS */}
+        {/* CATEGORÍAS VISUALES CON ÍCONOS */}
         {categories.length > 0 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-3 mb-6 scrollbar-none">
-            <button
-              onClick={() => setSelectedCategory('all')}
-              className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all ${
-                selectedCategory === 'all'
-                  ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30'
-                  : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
-              }`}
-            >
-              Todos ({products.length})
-            </button>
-            {categories.map((c) => {
-              const count = products.filter((p) => p.category_id === c.id).length;
-              return (
-                <button
-                  key={c.id}
-                  onClick={() => setSelectedCategory(c.id)}
-                  className={`px-4 py-2 rounded-xl text-xs font-black whitespace-nowrap transition-all ${
-                    selectedCategory === c.id
-                      ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30'
-                      : 'bg-slate-900 border border-slate-800 text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {c.name} ({count})
-                </button>
-              );
-            })}
+          <div className="mb-6">
+            <div className="flex items-center justify-between mb-2.5">
+              <h3 className={`text-xs font-black uppercase tracking-wider ${theme.navSubtext}`}>
+                Categorías
+              </h3>
+            </div>
+            <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-none">
+              <button
+                type="button"
+                onClick={() => setSelectedCategory('all')}
+                className={`px-4 py-2.5 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
+                  selectedCategory === 'all' ? theme.categoryActive : theme.categoryIdle
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Todos ({products.length})</span>
+              </button>
+              {categories.map((c) => {
+                const count = products.filter((p) => p.category_id === c.id).length;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedCategory(c.id)}
+                    className={`px-4 py-2.5 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
+                      selectedCategory === c.id ? theme.categoryActive : theme.categoryIdle
+                    }`}
+                  >
+                    <Tag className="w-3.5 h-3.5 opacity-80" />
+                    <span>{c.name} ({count})</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
-        {/* LISTADO DE PRODUCTOS */}
+        {/* TÍTULO DE SECCIÓN PRODUCTOS */}
+        <div className="flex items-center justify-between mb-3.5">
+          <h3 className={`text-base sm:text-lg font-black tracking-tight ${theme.navText}`}>
+            Productos disponibles
+          </h3>
+          <span className={`text-xs font-bold ${theme.navSubtext}`}>
+            {filteredProducts.length} {filteredProducts.length === 1 ? 'artículo' : 'artículos'}
+          </span>
+        </div>
+
+        {/* LISTADO DE PRODUCTOS (2 COLS MÓVIL / 4 COLS PC) */}
         {filteredProducts.length === 0 ? (
-          <div className="py-20 text-center text-slate-500">
+          <div className={`py-20 text-center rounded-3xl border ${theme.cardBg}`}>
             <Package className="w-12 h-12 mx-auto mb-2 opacity-30" />
             <p className="text-sm font-bold">No se encontraron artículos</p>
-            <p className="text-xs mt-1">Prueba con otra palabra en el buscador</p>
+            <p className={`text-xs mt-1 ${theme.navSubtext}`}>Prueba con otra palabra en el buscador</p>
           </div>
         ) : (
-          <div className="grid grid-cols-3 md:grid-cols-4 gap-2 sm:gap-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
             {filteredProducts.map((p) => {
               const qtyInCart = getCartQuantity(p.id);
               const stockAvailable = Number(p.stock);
@@ -448,24 +517,28 @@ export const PublicCatalogPage: React.FC = () => {
               return (
                 <div
                   key={p.id}
-                  className="bg-slate-900/90 border border-slate-800/90 rounded-2xl p-2 sm:p-3 flex flex-col justify-between gap-2 hover:border-slate-700 transition-all shadow-md group overflow-hidden min-w-0"
+                  className={`border rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 transition-all group overflow-hidden min-w-0 ${theme.cardBg}`}
                 >
                   <div className="min-w-0">
                     {/* FOTO */}
-                    <div className="w-full aspect-square rounded-xl bg-slate-800 border border-slate-700/80 overflow-hidden flex items-center justify-center relative mb-2">
+                    <div
+                      className={`w-full aspect-square rounded-xl overflow-hidden flex items-center justify-center relative mb-2.5 border ${
+                        theme.isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-slate-100 border-slate-200/70'
+                      }`}
+                    >
                       {p.image_url ? (
                         <img
                           src={p.image_url}
                           alt={p.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
-                        <Package className="w-7 h-7 text-slate-600" />
+                        <Package className="w-8 h-8 opacity-30" />
                       )}
 
-                      {/* Badge de stock sobre la imagen */}
+                      {/* Badge de stock */}
                       <span
-                        className={`absolute bottom-1 right-1 text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-md backdrop-blur-sm ${
+                        className={`absolute bottom-1.5 right-1.5 text-[10px] font-black px-2 py-0.5 rounded-lg backdrop-blur-sm ${
                           !isOutOfStock
                             ? 'bg-slate-950/75 text-emerald-400 border border-emerald-500/30'
                             : 'bg-rose-950/85 text-rose-300 border border-rose-500/30'
@@ -476,68 +549,80 @@ export const PublicCatalogPage: React.FC = () => {
 
                       {/* Cantidad en carrito */}
                       {qtyInCart > 0 && (
-                        <span className="absolute top-1 left-1 bg-emerald-600 text-white text-[9px] sm:text-[10px] font-black px-1.5 py-0.5 rounded-md shadow flex items-center gap-0.5">
-                          <ShoppingCart className="w-2.5 h-2.5" />
+                        <span className={`absolute top-1.5 left-1.5 text-white text-[10px] font-black px-2 py-0.5 rounded-lg shadow flex items-center gap-1 ${theme.accentBg}`}>
+                          <ShoppingCart className="w-3 h-3" />
                           <span>{qtyInCart}</span>
                         </span>
                       )}
                     </div>
 
                     {/* INFO */}
-                    <h3
-                      className="font-bold text-[11px] sm:text-xs text-white line-clamp-2 leading-tight break-words"
+                    <h4
+                      className={`font-bold text-xs sm:text-sm line-clamp-2 leading-snug break-words ${theme.cardTitle}`}
                       title={p.name}
                     >
                       {p.name}
-                    </h3>
+                    </h4>
                     <div className="mt-1">
-                      <span className="text-xs sm:text-sm font-black text-emerald-400 tracking-tight block truncate">
+                      <span className={`text-sm sm:text-base font-black tracking-tight block truncate ${theme.cardPrice}`}>
                         {formatMoney(p.sale_price)}
                       </span>
                     </div>
                   </div>
 
                   {/* CONTROLES DE CARRITO */}
-                  <div className="pt-1.5 border-t border-slate-800/80 min-w-0">
+                  <div className={`pt-2 border-t min-w-0 ${theme.isDark ? 'border-zinc-800' : 'border-slate-100'}`}>
                     {qtyInCart === 0 ? (
                       <button
                         type="button"
                         disabled={isOutOfStock}
                         onClick={() => addToCart(p)}
-                        className={`w-full py-1.5 px-1.5 rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-tight flex items-center justify-center gap-1 transition-all overflow-hidden ${
+                        className={`w-full py-2 px-2 rounded-xl text-xs font-black uppercase tracking-tight flex items-center justify-center gap-1.5 transition-all overflow-hidden ${
                           isOutOfStock
-                            ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
-                            : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-600/20 active:scale-95 cursor-pointer'
+                            ? theme.isDark
+                              ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                              : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                            : `${theme.accentBg} ${theme.accentBgHover} text-white shadow-sm active:scale-95 cursor-pointer`
                         }`}
                       >
-                        <ShoppingCart className="w-3 h-3 flex-shrink-0" />
+                        <ShoppingCart className="w-3.5 h-3.5 flex-shrink-0" />
                         <span className="truncate">{isOutOfStock ? 'Agotado' : 'Agregar'}</span>
                       </button>
                     ) : (
-                      <div className="w-full flex items-center justify-between gap-1 bg-slate-800/90 rounded-xl p-0.5 sm:p-1 border border-emerald-500/30">
+                      <div
+                        className={`w-full flex items-center justify-between gap-1 rounded-xl p-1 border ${
+                          theme.isDark
+                            ? 'bg-zinc-900 border-zinc-700'
+                            : 'bg-slate-100 border-slate-200'
+                        }`}
+                      >
                         <button
                           type="button"
                           onClick={() => updateCartQty(p.id, -1)}
-                          className="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-slate-700 hover:bg-slate-600 text-white flex items-center justify-center transition-colors cursor-pointer active:scale-95 flex-shrink-0"
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors cursor-pointer active:scale-95 flex-shrink-0 ${
+                            theme.isDark
+                              ? 'bg-zinc-800 hover:bg-zinc-700 text-white'
+                              : 'bg-white hover:bg-slate-200 text-slate-800 shadow-xs'
+                          }`}
                           title="Quitar uno"
                         >
-                          <Minus className="w-3 h-3" />
+                          <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="text-[11px] sm:text-xs font-black text-white truncate px-0.5">
+                        <span className={`text-xs font-black truncate px-1 ${theme.cardTitle}`}>
                           {qtyInCart}
                         </span>
                         <button
                           type="button"
                           disabled={qtyInCart >= stockAvailable}
                           onClick={() => updateCartQty(p.id, 1)}
-                          className={`w-6 h-6 sm:w-7 sm:h-7 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${
+                          className={`w-7 h-7 rounded-lg flex items-center justify-center transition-colors flex-shrink-0 ${
                             qtyInCart >= stockAvailable
-                              ? 'bg-slate-700/50 text-slate-500 cursor-not-allowed'
-                              : 'bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer active:scale-95'
+                              ? 'bg-slate-300/40 text-slate-400 cursor-not-allowed'
+                              : `${theme.accentBg} ${theme.accentBgHover} text-white cursor-pointer active:scale-95`
                           }`}
                           title="Agregar uno más"
                         >
-                          <Plus className="w-3 h-3" />
+                          <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
                     )}
@@ -550,7 +635,11 @@ export const PublicCatalogPage: React.FC = () => {
       </main>
 
       {/* FOOTER PÚBLICO */}
-      <footer className={`mt-auto border-t border-slate-900 bg-slate-950 py-6 text-center text-xs text-slate-500 ${cartCount > 0 ? 'pb-24' : ''}`}>
+      <footer
+        className={`mt-auto border-t py-6 text-center text-xs ${
+          theme.isDark ? 'border-zinc-900 bg-[#0c0a09] text-zinc-500' : 'border-slate-200 bg-white text-slate-500'
+        } ${cartCount > 0 ? 'pb-28' : ''}`}
+      >
         <p className="font-bold">
           {business.name} · Catálogo Digital Oficial
         </p>
