@@ -27,8 +27,8 @@ export const SubscriptionPage: React.FC = () => {
           .order('price_monthly', { ascending: true });
 
         // Precios y límites oficiales:
-        // Profesional: $25/mes · 5 vendedores · 250 productos · QR + Escáner
-        // Empresarial: $75/mes · 20 vendedores · 600 productos · QR + Escáner
+        // Profesional: $25/mes · 5 vendedores · 1,500 productos · QR + Escáner
+        // Empresarial: $75/mes · 20 vendedores · 5,000 productos · QR + Escáner
         const normalized = (data || []).map((p: any) => {
           if (p.code === 'pro') {
             return {
@@ -36,11 +36,11 @@ export const SubscriptionPage: React.FC = () => {
               price_monthly: 25,
               price_yearly: 250,
               max_users: 5,
-              max_products: 250,
+              max_products: 1500,
               features: [
                 'Hasta 3 sucursales activas',
                 'Hasta 5 vendedores con roles',
-                '250 productos en catálogo',
+                '1,500 productos en catálogo',
                 'QR Catálogo público compartible',
                 'Escáner lector de código de barras',
                 'Control avanzado de inventario',
@@ -55,11 +55,11 @@ export const SubscriptionPage: React.FC = () => {
               price_monthly: 75,
               price_yearly: 750,
               max_users: 20,
-              max_products: 600,
+              max_products: 5000,
               features: [
                 'Hasta 10 sucursales',
                 'Hasta 20 vendedores con permisos finos',
-                '600 productos en catálogo',
+                '5,000 productos en catálogo',
                 'QR Catálogo público compartible',
                 'Escáner lector de código de barras',
                 'Registro de auditoría completo',

@@ -19,7 +19,7 @@ export function getPlanLimits(subscription: Subscription | null): PlanLimits {
       planName: 'Profesional',
       maxBranches: 3,
       maxSellers: 5,
-      maxProducts: 250,
+      maxProducts: 1500,
       nextPlanName: 'Empresarial',
       nextPlanPrice: '$75/mes',
     };
@@ -31,7 +31,7 @@ export function getPlanLimits(subscription: Subscription | null): PlanLimits {
       planName: 'Empresarial',
       maxBranches: 10,
       maxSellers: 20,
-      maxProducts: 600,
+      maxProducts: 5000,
       nextPlanName: null,
       nextPlanPrice: null,
     };

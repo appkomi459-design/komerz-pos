@@ -193,6 +193,12 @@ export const ProductsPage: React.FC = () => {
     if (!activeBusiness) return;
     setError(null);
 
+    if (products.length >= planLimits.maxProducts) {
+      setIsModalOpen(false);
+      setLimitModalOpen(true);
+      return;
+    }
+
     if (!name.trim()) {
       setError('El nombre del producto es obligatorio.');
       return;

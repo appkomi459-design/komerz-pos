@@ -95,7 +95,7 @@ export const LandingPage: React.FC = () => {
       features: [
         'Hasta 3 sucursales activas',
         'Hasta 5 vendedores con roles',
-        '250 productos en catálogo',
+        '1,500 productos en catálogo',
         'QR Catálogo público compartible',
         'Escáner lector de código de barras',
         'Control avanzado de inventario',
@@ -114,7 +114,7 @@ export const LandingPage: React.FC = () => {
       features: [
         'Hasta 10 sucursales',
         'Hasta 20 vendedores con permisos finos',
-        '600 productos en catálogo',
+        '5,000 productos en catálogo',
         'QR Catálogo público compartible',
         'Escáner lector de código de barras',
         'Registro de auditoría completo',
