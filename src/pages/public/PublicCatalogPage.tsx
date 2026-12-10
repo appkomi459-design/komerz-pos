@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { getCatalogTheme } from '@/utils/catalogThemes';
+import { PHONE_COUNTRIES, DIAL_CODES } from '@/utils/phoneCountries';
 import {
   Store,
   Phone,
@@ -22,6 +23,7 @@ import {
   Sparkles,
   ArrowDown,
   Flame,
+  ChevronDown,
 } from 'lucide-react';
 
 interface BusinessData {
@@ -127,6 +129,10 @@ export const PublicCatalogPage: React.FC = () => {
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
+  const [selectedCountryCode, setSelectedCountryCode] = useState('BO');
+  const [isCountryOpen, setIsCountryOpen] = useState(false);
+  const [countrySearch, setCountrySearch] = useState('');
+  const countryDropdownRef = useRef<HTMLDivElement>(null);
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerNote, setCustomerNote] = useState('');
   const [nameError, setNameError] = useState(false);
@@ -157,6 +163,10 @@ export const PublicCatalogPage: React.FC = () => {
         }
 
         setBusiness(catalogData.business as BusinessData);
+        const bizCountry = (catalogData.business?.country || '').toUpperCase();
+        if (bizCountry && DIAL_CODES[bizCountry]) {
+          setSelectedCountryCode(bizCountry);
+        }
         setProducts((catalogData.products || []) as ProductItem[]);
         setCategories((catalogData.categories || []) as CategoryItem[]);
       } catch (err: any) {
@@ -275,13 +285,20 @@ export const PublicCatalogPage: React.FC = () => {
       .filter(Boolean)
       .join(' · ');
 
+    const rawPhone = customerPhone.trim();
+    const selectedPhoneCountry =
+      PHONE_COUNTRIES.find((c) => c.code === selectedCountryCode) || PHONE_COUNTRIES[0];
+    const formattedCustomerPhone = rawPhone.startsWith('+')
+      ? rawPhone
+      : `${selectedPhoneCountry.dial} ${rawPhone}`;
+
     try {
       setSendingOrder(true);
       await supabase.from('catalog_orders').insert({
         business_id: business.id,
         order_number: orderNumber,
         customer_name: customerName.trim(),
-        customer_phone: customerPhone.trim(),
+        customer_phone: formattedCustomerPhone,
         customer_note: fullNote || null,
         items: cart.map((item) => {
           const subtotal = getItemSubtotal(item.product, item.quantity);
@@ -320,7 +337,7 @@ export const PublicCatalogPage: React.FC = () => {
       `*TOTAL: ${formatMoney(cartTotal)}*`,
       '',
       `Cliente: ${customerName.trim()}`,
-      `Teléfono: ${customerPhone.trim()}`,
+      `Teléfono: ${formattedCustomerPhone}`,
     ];
 
     if (customerEmail.trim()) {
@@ -1031,22 +1048,100 @@ export const PublicCatalogPage: React.FC = () => {
                         </p>
                       )}
                     </div>
-                    <div>
-                      <input
-                        type="tel"
-                        placeholder="Tu número de WhatsApp / Celular *"
-                        value={customerPhone}
-                        onChange={(e) => {
-                          setCustomerPhone(e.target.value);
-                          if (phoneError && e.target.value.trim()) setPhoneError(false);
-                          if (formAlert && customerName.trim() && e.target.value.trim()) setFormAlert(null);
-                        }}
-                        className={`w-full px-3.5 py-2.5 bg-slate-950 border rounded-xl text-xs font-semibold text-white placeholder-slate-500 focus:outline-none ${
-                          phoneError
-                            ? 'border-rose-500 focus:border-rose-500'
-                            : 'border-slate-800 focus:border-emerald-500'
-                        }`}
-                      />
+                    <div ref={countryDropdownRef} className="relative">
+                      {(() => {
+                        const activeCountry =
+                          PHONE_COUNTRIES.find((c) => c.code === selectedCountryCode) ||
+                          PHONE_COUNTRIES[0];
+                        const filteredCountries = PHONE_COUNTRIES.filter(
+                          (c) =>
+                            c.name.toLowerCase().includes(countrySearch.toLowerCase()) ||
+                            c.dial.includes(countrySearch) ||
+                            c.code.toLowerCase().includes(countrySearch.toLowerCase())
+                        );
+                        return (
+                          <>
+                            <div
+                              className={`flex items-center bg-slate-950 border rounded-xl overflow-hidden ${
+                                phoneError
+                                  ? 'border-rose-500'
+                                  : 'border-slate-800 focus-within:border-emerald-500'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setIsCountryOpen((prev) => !prev)}
+                                className="flex items-center gap-1.5 px-3 py-2.5 bg-slate-900/90 hover:bg-slate-800 border-r border-slate-800 text-xs font-bold text-white flex-shrink-0 cursor-pointer transition-colors"
+                              >
+                                <img
+                                  src={`https://flagcdn.com/w40/${activeCountry.code.toLowerCase()}.png`}
+                                  alt={activeCountry.name}
+                                  className="w-5 h-3.5 object-cover rounded-[2px]"
+                                />
+                                <span className="font-mono text-emerald-400">{activeCountry.dial}</span>
+                                <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                              </button>
+                              <input
+                                type="tel"
+                                placeholder="Tu número de WhatsApp / Celular *"
+                                value={customerPhone}
+                                onChange={(e) => {
+                                  setCustomerPhone(e.target.value);
+                                  if (phoneError && e.target.value.trim()) setPhoneError(false);
+                                  if (formAlert && customerName.trim() && e.target.value.trim()) {
+                                    setFormAlert(null);
+                                  }
+                                }}
+                                className="w-full px-3 py-2.5 bg-transparent text-xs font-semibold text-white placeholder-slate-500 focus:outline-none"
+                              />
+                            </div>
+
+                            {isCountryOpen && (
+                              <div className="absolute left-0 right-0 mt-1.5 bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl z-30 overflow-hidden">
+                                <div className="p-2 border-b border-slate-800">
+                                  <input
+                                    type="text"
+                                    placeholder="Buscar país o código (+591)..."
+                                    value={countrySearch}
+                                    onChange={(e) => setCountrySearch(e.target.value)}
+                                    className="w-full px-2.5 py-1.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+                                  />
+                                </div>
+                                <div className="max-h-44 overflow-y-auto divide-y divide-slate-800/60">
+                                  {filteredCountries.map((c) => (
+                                    <button
+                                      key={c.code}
+                                      type="button"
+                                      onClick={() => {
+                                        setSelectedCountryCode(c.code);
+                                        setIsCountryOpen(false);
+                                        setCountrySearch('');
+                                      }}
+                                      className={`w-full px-3 py-2 flex items-center justify-between text-xs hover:bg-slate-800 transition-colors cursor-pointer ${
+                                        c.code === activeCountry.code
+                                          ? 'bg-emerald-500/15 text-emerald-300 font-black'
+                                          : 'text-slate-200 font-semibold'
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-2 truncate">
+                                        <img
+                                          src={`https://flagcdn.com/w40/${c.code.toLowerCase()}.png`}
+                                          alt={c.name}
+                                          className="w-5 h-3.5 object-cover rounded-[2px] flex-shrink-0"
+                                        />
+                                        <span className="truncate">{c.name}</span>
+                                      </span>
+                                      <span className="font-mono text-emerald-400 ml-2 flex-shrink-0">
+                                        {c.dial}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                       {phoneError && (
                         <p className="text-[11px] font-bold text-rose-400 mt-1">
                           Ingresa tu número de WhatsApp / celular
