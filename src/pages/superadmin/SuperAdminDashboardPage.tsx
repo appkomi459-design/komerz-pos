@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Users,
   Building,
@@ -17,13 +17,14 @@ import {
   Calendar,
   Clock,
   ShieldCheck,
+  Globe,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
-import { formatCurrency, formatDate } from '@/utils/formatters';
+import { formatCurrency, formatDate, COUNTRIES } from '@/utils/formatters';
 import {
   UsersIllustration,
   RocketTrialIllustration,
@@ -41,6 +42,7 @@ interface TenantUser {
   businessId: string | null;
   businessName: string;
   businessType: string;
+  businessCountry: string | null;
   businessStatus: string;
   subscriptionId?: string | null;
   subscriptionStatus?: string;
@@ -65,6 +67,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'users' | 'clients'>('all');
+  const [countryFilter, setCountryFilter] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [selectedBusinessId, setSelectedBusinessId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -91,6 +94,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
             id,
             name,
             business_type,
+            country,
             status,
             subscription:subscriptions (
               id,
@@ -163,6 +167,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
           businessId: biz?.id || null,
           businessName: biz?.name || 'Aún no configuró negocio',
           businessType: biz?.business_type || 'N/A',
+          businessCountry: biz?.country || null,
           businessStatus: biz?.status || 'active',
           subscriptionId: sub?.id || null,
           subscriptionStatus: isSuperAdmin ? 'lifetime' : (sub?.status || 'trialing'),
@@ -247,6 +252,43 @@ export const SuperAdminDashboardPage: React.FC = () => {
     }
   };
 
+  const getCountryMeta = (codeOrName: string | null) => {
+    if (!codeOrName) return null;
+    const norm = codeOrName.trim().toUpperCase();
+    const match = COUNTRIES.find(
+      (c) => c.code.toUpperCase() === norm || c.name.toUpperCase() === norm
+    );
+    if (match) return match;
+    if (norm.length === 2) {
+      return { code: norm, name: norm, flag: '🌐' };
+    }
+    return { code: '', name: codeOrName, flag: '🌐' };
+  };
+
+  // Ranking de países con más negocios registrados
+  const countryStats = useMemo(() => {
+    const counts: Record<string, { code: string; name: string; flag: string; count: number }> = {};
+    const validTenants = tenants.filter((t) => !t.isSuperAdmin && t.businessId);
+    validTenants.forEach((t) => {
+      const meta = getCountryMeta(t.businessCountry);
+      const key = meta?.code || (t.businessCountry || 'SIN_PAIS').toUpperCase();
+      if (!counts[key]) {
+        counts[key] = {
+          code: meta?.code || '',
+          name: meta?.name || 'Sin país',
+          flag: meta?.flag || '🌐',
+          count: 0,
+        };
+      }
+      counts[key].count += 1;
+    });
+    const list = Object.entries(counts)
+      .map(([key, v]) => ({ key, ...v }))
+      .sort((a, b) => b.count - a.count);
+    const total = validTenants.length || 1;
+    return { list, total };
+  }, [tenants]);
+
   // Filtrado
   const filtered = tenants
     .filter((t) => {
@@ -254,12 +296,22 @@ export const SuperAdminDashboardPage: React.FC = () => {
       if (filter === 'clients') return t.isPayingCustomer;
       return true;
     })
-    .filter(
-      (t) =>
-        t.fullName.toLowerCase().includes(search.toLowerCase()) ||
-        t.email.toLowerCase().includes(search.toLowerCase()) ||
-        t.businessName.toLowerCase().includes(search.toLowerCase())
-    );
+    .filter((t) => {
+      if (!countryFilter) return true;
+      const meta = getCountryMeta(t.businessCountry);
+      const key = meta?.code || (t.businessCountry || 'SIN_PAIS').toUpperCase();
+      return key === countryFilter;
+    })
+    .filter((t) => {
+      const q = search.toLowerCase();
+      const countryName = (getCountryMeta(t.businessCountry)?.name || '').toLowerCase();
+      return (
+        t.fullName.toLowerCase().includes(q) ||
+        t.email.toLowerCase().includes(q) ||
+        t.businessName.toLowerCase().includes(q) ||
+        countryName.includes(q)
+      );
+    });
 
   return (
     <div className="max-w-6xl mx-auto space-y-6">
@@ -339,6 +391,89 @@ export const SuperAdminDashboardPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Ranking de Países con más registros en Komerz */}
+      {countryStats.list.length > 0 && (
+        <div className="bg-white dark:bg-[#181615] rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-zinc-800 shadow-md">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                <Globe className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                  Países que más utilizan Komerz POS
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-zinc-400 font-medium">
+                  Haz clic en un país para filtrar el directorio
+                </p>
+              </div>
+            </div>
+            {countryFilter && (
+              <button
+                type="button"
+                onClick={() => setCountryFilter(null)}
+                className="text-[11px] font-black text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
+              >
+                Ver todos los países
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+            {countryStats.list.map((c, idx) => {
+              const pct = Math.round((c.count / countryStats.total) * 100);
+              const isSelected = countryFilter === c.key;
+              return (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => setCountryFilter(isSelected ? null : c.key)}
+                  className={`p-3 rounded-2xl border text-left transition-all cursor-pointer ${
+                    isSelected
+                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 ring-2 ring-emerald-500/30'
+                      : 'border-slate-200 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-900/50 hover:border-emerald-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      {c.code ? (
+                        <img
+                          src={`https://flagcdn.com/w24/${c.code.toLowerCase()}.png`}
+                          alt={c.name}
+                          className="w-5 h-3.5 object-cover rounded-[2px] flex-shrink-0 shadow-xs"
+                        />
+                      ) : (
+                        <span className="text-sm">{c.flag}</span>
+                      )}
+                      <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                        {c.name}
+                      </span>
+                    </div>
+                    {idx === 0 && (
+                      <span className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-400/20 text-amber-600 dark:text-amber-400">
+                        Top 1
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-zinc-400">
+                    <span>
+                      {c.count} {c.count === 1 ? 'negocio' : 'negocios'}
+                    </span>
+                    <span className="text-emerald-600 dark:text-emerald-400 font-black">{pct}%</span>
+                  </div>
+                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-200 dark:bg-zinc-800 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Barra de Filtros y Búsqueda */}
       <div className="bg-white dark:bg-[#181615] rounded-3xl p-4 sm:p-5 border border-gray-100 dark:border-zinc-800 shadow-md">
@@ -494,6 +629,24 @@ export const SuperAdminDashboardPage: React.FC = () => {
                             <p className="text-[10px] font-semibold text-slate-500 capitalize">
                               Rubro: {item.businessType}
                             </p>
+                            {(() => {
+                              const cMeta = getCountryMeta(item.businessCountry);
+                              if (!cMeta) return null;
+                              return (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700">
+                                  {cMeta.code ? (
+                                    <img
+                                      src={`https://flagcdn.com/w20/${cMeta.code.toLowerCase()}.png`}
+                                      alt={cMeta.name}
+                                      className="w-3.5 h-2.5 object-cover rounded-[1px] flex-shrink-0"
+                                    />
+                                  ) : (
+                                    <span>{cMeta.flag}</span>
+                                  )}
+                                  <span>{cMeta.name}</span>
+                                </span>
+                              );
+                            })()}
                             {item.businessId && item.sellersCount > 0 && (
                               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-black bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                                 <Users className="w-2.5 h-2.5" />
