@@ -508,7 +508,7 @@ export const PublicCatalogPage: React.FC = () => {
         </div>
 
         {/* CATEGORÍAS VISUALES CON ÍCONOS */}
-        {categories.length > 0 && (
+        {categories.some((c) => products.some((p) => p.category_id === c.id)) && (
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2.5">
               <h3 className={`text-xs font-black uppercase tracking-wider ${theme.navSubtext}`}>
@@ -528,6 +528,7 @@ export const PublicCatalogPage: React.FC = () => {
               </button>
               {categories.map((c) => {
                 const count = products.filter((p) => p.category_id === c.id).length;
+                if (count === 0) return null;
                 return (
                   <button
                     key={c.id}
