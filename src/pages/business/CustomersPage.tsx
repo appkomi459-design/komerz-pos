@@ -33,6 +33,7 @@ import { formatCurrency, formatDate } from '@/utils/formatters';
 import type { Customer, Sale } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
+import { PhoneWithFlag } from '@/components/common/PhoneWithFlag';
 
 export const CustomersPage: React.FC = () => {
   const { activeBusiness } = useBusiness();
@@ -557,9 +558,12 @@ export const CustomersPage: React.FC = () => {
                           <div className="flex items-center gap-2">
                             <a
                               href={`tel:${c.phone}`}
-                              className="font-mono text-xs font-bold text-slate-700 dark:text-zinc-300 hover:text-emerald-600 transition-colors"
+                              className="font-mono text-xs font-bold text-slate-700 dark:text-zinc-300 hover:text-emerald-600 transition-colors inline-flex items-center"
                             >
-                              {c.phone}
+                              <PhoneWithFlag
+                                phone={c.phone}
+                                fallbackCountryCode={activeBusiness?.country}
+                              />
                             </a>
                             <a
                               href={`https://wa.me/${cleanPhoneForWhatsApp(c.phone)}`}

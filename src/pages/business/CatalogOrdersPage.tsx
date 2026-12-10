@@ -25,6 +25,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
 import { formatCurrency } from '@/utils/formatters';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
+import { PhoneWithFlag } from '@/components/common/PhoneWithFlag';
 import { appNotify } from '@/utils/appNotify';
 
 interface OrderItem {
@@ -878,7 +879,15 @@ export const CatalogOrdersPage: React.FC = () => {
                     </p>
                     <div className="flex items-center justify-between gap-2 mt-1">
                       <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">
-                        {customerModalOrder.customer_phone || 'No especificado'}
+                        {customerModalOrder.customer_phone ? (
+                          <PhoneWithFlag
+                            phone={customerModalOrder.customer_phone}
+                            fallbackCountryCode={activeBusiness?.country}
+                            flagClassName="w-5 h-3.5"
+                          />
+                        ) : (
+                          'No especificado'
+                        )}
                       </span>
                       {customerModalOrder.customer_phone && (
                         <div className="flex items-center gap-1.5">
