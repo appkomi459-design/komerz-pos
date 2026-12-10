@@ -48,6 +48,7 @@ interface AvailablePlan {
   name: string;
   code: string;
   price_monthly: number;
+  price_yearly?: number;
   description: string;
   features: string[];
   max_branches: number;
@@ -65,6 +66,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
   const [saving, setSaving] = useState(false);
   const [selectedPlanCode, setSelectedPlanCode] = useState<'pro' | 'enterprise' | 'free'>('pro');
   const [months, setMonths] = useState<number>(1);
+  const [isLifetime, setIsLifetime] = useState<boolean>(false);
   const [extendFromCurrent, setExtendFromCurrent] = useState<boolean>(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -108,6 +110,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
     }
 
     setMonths(1);
+    setIsLifetime(false);
     setExtendFromCurrent(true);
   }, [tenant, isOpen]);
 
@@ -138,6 +141,17 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
       };
     }
 
+    if (isLifetime) {
+      const end = new Date(now);
+      end.setFullYear(end.getFullYear() + 100);
+      return {
+        startDate: now,
+        endDate: end,
+        totalDays: 36500,
+        totalCost: activePlanObj ? Number(activePlanObj.price_yearly || Number(activePlanObj.price_monthly) * 10) : 250,
+      };
+    }
+
     let start = now;
     if (extendFromCurrent && isCurrentEndFuture && tenant?.currentPeriodEnd) {
       start = new Date(tenant.currentPeriodEnd);
@@ -157,7 +171,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
       totalDays: days,
       totalCost: cost,
     };
-  }, [selectedPlanCode, months, extendFromCurrent, isCurrentEndFuture, tenant, activePlanObj]);
+  }, [selectedPlanCode, months, isLifetime, extendFromCurrent, isCurrentEndFuture, tenant, activePlanObj]);
 
   if (!isOpen || !tenant) return null;
 
@@ -229,7 +243,8 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
             assigned_by: 'superadmin',
             plan_code: selectedPlanCode,
             plan_name: targetPlan.name,
-            months_duration: selectedPlanCode === 'free' ? 0 : months,
+            months_duration: selectedPlanCode === 'free' ? 0 : isLifetime ? 1200 : months,
+            is_lifetime: selectedPlanCode !== 'free' && isLifetime,
             current_period_end: periodEndISO,
             total_cost_usd: totalCost,
           },
@@ -239,7 +254,13 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
         console.warn('Audit log error:', logErr);
       }
 
-      setSuccessMsg(`¡Plan ${targetPlan.name} asignado con éxito por ${months} mes(es)!`);
+      setSuccessMsg(
+        selectedPlanCode === 'free'
+          ? `¡Plan ${targetPlan.name} asignado con éxito (7 días de prueba)!`
+          : isLifetime
+          ? `¡Plan ${targetPlan.name} asignado De por vida con éxito!`
+          : `¡Plan ${targetPlan.name} asignado con éxito por ${months} mes(es)!`
+      );
       setTimeout(() => {
         onSuccess();
         onClose();
@@ -383,7 +404,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                    2,000 Productos & Cajas Ilimitadas
+                    1,500 Productos & Cajas Ilimitadas
                   </p>
                 </div>
               </button>
@@ -427,7 +448,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                    Productos Ilimitados & Auditoría 24/7
+                    5,000 Productos & Auditoría 24/7
                   </p>
                 </div>
               </button>
@@ -462,12 +483,12 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                   ¿Cuántos meses estará activo este plan?
                 </label>
                 <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-                  {months} {months === 1 ? 'Mes' : 'Meses'} seleccionado(s)
+                  {isLifetime ? 'Acceso De por vida ♾️' : `${months} ${months === 1 ? 'Mes' : 'Meses'} seleccionado(s)`}
                 </span>
               </div>
 
-              {/* Botones de Selección Rápida de Meses */}
-              <div className="grid grid-cols-4 gap-2.5">
+              {/* Botones de Selección Rápida de Meses + De por vida */}
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
                 {[
                   { value: 1, label: '1 Mes', desc: 'Mensual' },
                   { value: 3, label: '3 Meses', desc: 'Trimestral' },
@@ -477,9 +498,12 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                   <button
                     key={item.value}
                     type="button"
-                    onClick={() => setMonths(item.value)}
+                    onClick={() => {
+                      setIsLifetime(false);
+                      setMonths(item.value);
+                    }}
                     className={`p-3 rounded-2xl text-center border-2 transition-all cursor-pointer ${
-                      months === item.value
+                      !isLifetime && months === item.value
                         ? 'border-emerald-500 bg-emerald-500/15 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-black shadow-xs'
                         : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold hover:border-slate-300 bg-white dark:bg-slate-800/40'
                     }`}
@@ -488,6 +512,19 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                     <p className="text-[10px] opacity-75 font-semibold mt-0.5">{item.desc}</p>
                   </button>
                 ))}
+
+                <button
+                  type="button"
+                  onClick={() => setIsLifetime(true)}
+                  className={`p-3 rounded-2xl text-center border-2 transition-all cursor-pointer col-span-2 sm:col-span-1 ${
+                    isLifetime
+                      ? 'border-amber-500 bg-amber-500/15 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-black shadow-xs'
+                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold hover:border-amber-400 bg-white dark:bg-slate-800/40'
+                  }`}
+                >
+                  <p className="text-sm font-black">De por vida</p>
+                  <p className="text-[10px] opacity-75 font-semibold mt-0.5">Siempre ♾️</p>
+                </button>
               </div>
 
               {/* Selector de Meses Personalizados con +/- */}
@@ -499,7 +536,10 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => setMonths((prev) => Math.max(1, prev - 1))}
+                    onClick={() => {
+                      setIsLifetime(false);
+                      setMonths((prev) => Math.max(1, prev - 1));
+                    }}
                     className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-800 dark:text-white hover:bg-slate-300 transition-colors cursor-pointer font-black"
                   >
                     <Minus className="w-3.5 h-3.5" />
@@ -513,6 +553,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                     onChange={(e) => {
                       const val = parseInt(e.target.value, 10);
                       if (!isNaN(val) && val >= 1 && val <= 60) {
+                        setIsLifetime(false);
                         setMonths(val);
                       }
                     }}
@@ -521,7 +562,10 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => setMonths((prev) => Math.min(60, prev + 1))}
+                    onClick={() => {
+                      setIsLifetime(false);
+                      setMonths((prev) => Math.min(60, prev + 1));
+                    }}
                     className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-700 flex items-center justify-center text-slate-800 dark:text-white hover:bg-slate-300 transition-colors cursor-pointer font-black"
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -531,7 +575,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
               </div>
 
               {/* Opción de Extender si ya tiene fecha futura */}
-              {isCurrentEndFuture && (
+              {!isLifetime && isCurrentEndFuture && (
                 <div className="p-3 rounded-2xl bg-blue-50/60 dark:bg-blue-950/30 border border-blue-200/60 dark:border-blue-900/40 text-xs flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2 text-blue-900 dark:text-blue-200">
                     <Calendar className="w-4 h-4 text-blue-600 flex-shrink-0" />
@@ -572,7 +616,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                 Resumen de la Nueva Suscripción
               </span>
               <span className="text-xs font-black text-slate-300 bg-slate-800/80 px-2.5 py-0.5 rounded-full">
-                {totalDays} días de servicio
+                {selectedPlanCode !== 'free' && isLifetime ? 'Ilimitado ♾️' : `${totalDays} días de servicio`}
               </span>
             </div>
 
@@ -591,7 +635,11 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
               <div>
                 <p className="text-slate-400 font-medium">Duración</p>
                 <p className="font-black text-white text-sm mt-0.5">
-                  {selectedPlanCode === 'free' ? '7 Días' : `${months} Mes(es)`}
+                  {selectedPlanCode === 'free'
+                    ? '7 Días'
+                    : isLifetime
+                    ? 'De por vida ♾️'
+                    : `${months} Mes(es)`}
                 </p>
               </div>
 
@@ -605,16 +653,26 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
               <div>
                 <p className="text-emerald-400 font-bold">Fecha de Vencimiento</p>
                 <p className="font-black text-emerald-400 text-sm mt-0.5">
-                  {formatDate(endDate.toISOString())}
+                  {selectedPlanCode !== 'free' && isLifetime
+                    ? 'Nunca (Permanente)'
+                    : formatDate(endDate.toISOString())}
                 </p>
               </div>
             </div>
 
             {selectedPlanCode !== 'free' && (
               <div className="pt-2 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400 font-medium">
-                <span>Total de cobro estimado ({months} mes(es)):</span>
+                <span>
+                  {isLifetime
+                    ? 'Modalidad De por vida (Pago único):'
+                    : `Total de cobro estimado (${months} mes(es)):`}
+                </span>
                 <span className="text-sm font-black text-white">
-                  {formatCurrency(totalCost, 'USD')}
+                  {isLifetime
+                    ? selectedPlanCode === 'enterprise'
+                      ? '4,500 Bs / $750 USD'
+                      : '850 Bs / $250 USD'
+                    : formatCurrency(totalCost, 'USD')}
                 </span>
               </div>
             )}
@@ -647,7 +705,13 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
               <>
                 <ShieldCheck className="w-4 h-4" />
                 <span>
-                  Guardar y Activar Plan ({selectedPlanCode === 'free' ? 'Prueba' : `${months} Meses`})
+                  Guardar y Activar Plan (
+                  {selectedPlanCode === 'free'
+                    ? 'Prueba'
+                    : isLifetime
+                    ? 'De por vida'
+                    : `${months} Meses`}
+                  )
                 </span>
               </>
             )}
