@@ -112,7 +112,28 @@ export const CatalogOrdersPage: React.FC = () => {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setOrders((data || []) as CatalogOrder[]);
+      const loaded = (data || []) as CatalogOrder[];
+      setOrders(loaded);
+
+      // Sincronizar automáticamente pedidos ya pagados cuya venta aún no tiene customer_id
+      const paidWithSale = loaded.filter((o) => o.status === 'paid' && o.sale_id && o.customer_name);
+      if (paidWithSale.length > 0) {
+        const saleIds = paidWithSale.map((o) => o.sale_id as string);
+        const { data: unlinkedSales } = await supabase
+          .from('sales')
+          .select('id')
+          .in('id', saleIds)
+          .is('customer_id', null);
+        const unlinkedSet = new Set((unlinkedSales || []).map((s: any) => s.id));
+        for (const o of paidWithSale) {
+          if (o.sale_id && unlinkedSet.has(o.sale_id)) {
+            const custId = await ensureCustomerForOrder(o);
+            if (custId) {
+              await supabase.from('sales').update({ customer_id: custId }).eq('id', o.sale_id);
+            }
+          }
+        }
+      }
     } catch (err: any) {
       console.error('Error cargando pedidos:', err);
       setErrorMsg(
@@ -236,6 +257,59 @@ export const CatalogOrdersPage: React.FC = () => {
     }
   };
 
+  const ensureCustomerForOrder = async (order: CatalogOrder): Promise<string | null> => {
+    if (!activeBusiness?.id) return null;
+    const cName = (order.customer_name || '').trim();
+    if (!cName) return null;
+    const cPhone = (order.customer_phone || '').trim() || null;
+    const rawNote = (order.customer_note || '').trim();
+    const emailMatch = rawNote.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
+    const extractedEmail = emailMatch ? emailMatch[0] : null;
+
+    try {
+      let existingCust: { id: string } | null = null;
+      if (cPhone) {
+        const { data: byPhone } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('business_id', activeBusiness.id)
+          .eq('phone', cPhone)
+          .limit(1)
+          .maybeSingle();
+        if (byPhone?.id) existingCust = byPhone;
+      }
+      if (!existingCust) {
+        const { data: byName } = await supabase
+          .from('customers')
+          .select('id')
+          .eq('business_id', activeBusiness.id)
+          .ilike('name', cName)
+          .limit(1)
+          .maybeSingle();
+        if (byName?.id) existingCust = byName;
+      }
+
+      if (existingCust?.id) return existingCust.id;
+
+      const { data: newCust } = await supabase
+        .from('customers')
+        .insert({
+          business_id: activeBusiness.id,
+          name: cName,
+          phone: cPhone,
+          email: extractedEmail,
+          address: rawNote && rawNote !== extractedEmail ? rawNote : null,
+          is_active: true,
+        })
+        .select('id')
+        .single();
+      return newCust?.id || null;
+    } catch (custErr) {
+      console.warn('No se pudo vincular cliente automáticamente:', custErr);
+      return null;
+    }
+  };
+
   const handleCompletePayment = async () => {
     if (!payTarget || !activeBusiness?.id) return;
     try {
@@ -244,58 +318,7 @@ export const CatalogOrdersPage: React.FC = () => {
       const total = Number(payTarget.total || 0);
 
       // 0. Buscar o registrar al cliente en Clientes (para que aparezca en Clientes y Ventas a Clientes)
-      let resolvedCustomerId: string | null = null;
-      const cName = (payTarget.customer_name || '').trim();
-      const cPhone = (payTarget.customer_phone || '').trim() || null;
-      const rawNote = (payTarget.customer_note || '').trim();
-      const emailMatch = rawNote.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
-      const extractedEmail = emailMatch ? emailMatch[0] : null;
-
-      if (cName) {
-        try {
-          let existingCust: { id: string } | null = null;
-          if (cPhone) {
-            const { data: byPhone } = await supabase
-              .from('customers')
-              .select('id')
-              .eq('business_id', activeBusiness.id)
-              .eq('phone', cPhone)
-              .limit(1)
-              .maybeSingle();
-            if (byPhone?.id) existingCust = byPhone;
-          }
-          if (!existingCust) {
-            const { data: byName } = await supabase
-              .from('customers')
-              .select('id')
-              .eq('business_id', activeBusiness.id)
-              .ilike('name', cName)
-              .limit(1)
-              .maybeSingle();
-            if (byName?.id) existingCust = byName;
-          }
-
-          if (existingCust?.id) {
-            resolvedCustomerId = existingCust.id;
-          } else {
-            const { data: newCust } = await supabase
-              .from('customers')
-              .insert({
-                business_id: activeBusiness.id,
-                name: cName,
-                phone: cPhone,
-                email: extractedEmail,
-                address: rawNote && rawNote !== extractedEmail ? rawNote : null,
-                is_active: true,
-              })
-              .select('id')
-              .single();
-            if (newCust?.id) resolvedCustomerId = newCust.id;
-          }
-        } catch (custErr) {
-          console.warn('No se pudo vincular cliente automáticamente:', custErr);
-        }
-      }
+      const resolvedCustomerId = await ensureCustomerForOrder(payTarget);
 
       // 1. Registrar venta real en sales
       const { data: saleData, error: saleErr } = await supabase
