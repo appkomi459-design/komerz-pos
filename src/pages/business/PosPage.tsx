@@ -38,6 +38,7 @@ import type { Product, BusinessType } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { BusinessModeBar } from '@/components/pos/BusinessModeBar';
 import { ScaleModal } from '@/components/pos/ScaleModal';
+import { appNotify } from '@/utils/appNotify';
 import { ClothingVariantModal } from '@/components/pos/ClothingVariantModal';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { BarcodeCameraModal } from '@/components/common/BarcodeCameraModal';
@@ -176,7 +177,7 @@ export const PosPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      alert('La imagen no debe superar los 2MB');
+      appNotify('La imagen no debe superar los 2 MB.', 'warning', 'Imagen muy pesada');
       return;
     }
     const reader = new FileReader();
@@ -233,7 +234,7 @@ export const PosPage: React.FC = () => {
 
   const handleProductSelect = (product: Product) => {
     if (product.stock <= 0) {
-      alert(`El producto "${product.name}" está agotado.`);
+      appNotify(`El producto "${product.name}" está agotado.`, 'warning', 'Sin stock');
       return;
     }
 
@@ -344,7 +345,7 @@ export const PosPage: React.FC = () => {
 
   const addToCart = (product: Product) => {
     if (product.stock <= 0) {
-      alert(`El producto "${product.name}" está agotado.`);
+      appNotify(`El producto "${product.name}" está agotado.`, 'warning', 'Sin stock');
       return;
     }
 
@@ -352,7 +353,7 @@ export const PosPage: React.FC = () => {
       const existing = prev.find((item) => item.product.id === product.id && !item.weightKg && !item.variant);
       if (existing) {
         if (existing.quantity >= product.stock) {
-          alert(`No puedes agregar más de ${product.stock} unidades de este producto.`);
+          appNotify(`No puedes agregar más de ${product.stock} unidades de este producto.`, 'warning', 'Stock máximo');
           return prev;
         }
         return prev.map((item) =>
@@ -372,7 +373,7 @@ export const PosPage: React.FC = () => {
           if (item.product.id === productId) {
             const newQ = item.quantity + delta;
             if (newQ > item.product.stock) {
-              alert(`Stock máximo disponible: ${item.product.stock}`);
+              appNotify(`Stock máximo disponible: ${item.product.stock}`, 'warning', 'Stock máximo');
               return item;
             }
             return newQ > 0 ? { ...item, quantity: newQ } : null;
@@ -559,7 +560,7 @@ export const PosPage: React.FC = () => {
       setCustomerNit('');
       fetchCatalog();
     } catch (err: any) {
-      alert(`Error al procesar la venta: ${err?.message || 'Error desconocido'}`);
+      appNotify(`Error al procesar la venta: ${err?.message || 'Error desconocido'}`, 'error', 'Error en venta');
     } finally {
       setProcessing(false);
     }
@@ -609,7 +610,7 @@ export const PosPage: React.FC = () => {
         addToCart(data as Product);
       }
     } catch (err: any) {
-      alert(`Error al crear producto: ${err.message}`);
+      appNotify(`Error al crear producto: ${err.message}`, 'error', 'Error al crear');
     } finally {
       setSavingNewProd(false);
     }
@@ -637,7 +638,7 @@ export const PosPage: React.FC = () => {
       setStockToAdd('10');
       await fetchCatalog();
     } catch (err: any) {
-      alert(`Error al actualizar stock: ${err.message}`);
+      appNotify(`Error al actualizar stock: ${err.message}`, 'error', 'Error de stock');
     } finally {
       setSavingStock(false);
     }

@@ -44,6 +44,7 @@ import { ScanResultCard, type ScanResultData } from '@/components/common/ScanRes
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import { getPlanLimits } from '@/utils/planLimits';
 import { PlanLimitModal } from '@/components/subscription/PlanLimitModal';
+import { appNotify } from '@/utils/appNotify';
 
 export const ProductsPage: React.FC = () => {
   const { activeBusiness, settings, currentRole, subscription } = useBusiness();
@@ -178,7 +179,7 @@ export const ProductsPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      alert('La imagen no debe superar los 2MB');
+      appNotify('La imagen no debe superar los 2 MB.', 'warning', 'Imagen muy pesada');
       return;
     }
     const reader = new FileReader();
@@ -268,7 +269,7 @@ export const ProductsPage: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      alert('La imagen no debe superar los 2MB');
+      appNotify('La imagen no debe superar los 2 MB.', 'warning', 'Imagen muy pesada');
       return;
     }
     const reader = new FileReader();
@@ -356,7 +357,7 @@ export const ProductsPage: React.FC = () => {
       await fetchProductsAndCategories();
     } catch (err: any) {
       console.error('Error deleting product:', err);
-      alert('No se pudo eliminar el producto: ' + (err?.message || 'Error'));
+      appNotify('No se pudo eliminar el producto: ' + (err?.message || 'Error'), 'error', 'Error al eliminar');
     }
   };
 

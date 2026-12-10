@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { PlanCheckoutModal } from './PlanCheckoutModal';
 import { usePlatform } from '@/hooks/usePlatform';
+import { useBusiness } from '@/contexts/BusinessContext';
+import { BOLIVIA_PLAN_PRICES, isBoliviaBusiness } from '@/utils/planLimits';
 
 const APP_WEB_URL = 'https://komerz-pos.vercel.app';
 
@@ -37,6 +39,8 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
   const navigate = useNavigate();
   const [checkoutPlan, setCheckoutPlan] = useState<'pro' | 'enterprise' | null>(null);
   const { isTWA } = usePlatform();
+  const { activeBusiness } = useBusiness();
+  const isBolivia = isBoliviaBusiness(activeBusiness);
 
   if (!isOpen && !checkoutPlan) return null;
 
@@ -160,8 +164,12 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                     </div>
 
                     <div className="my-3 flex items-baseline gap-1">
-                      <span className="text-3xl font-black text-slate-950 dark:text-white">$25</span>
-                      <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">USD / mes</span>
+                      <span className="text-3xl font-black text-slate-950 dark:text-white">
+                        {isBolivia ? `${BOLIVIA_PLAN_PRICES.pro.monthly} Bs` : '$25'}
+                      </span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">
+                        {isBolivia ? '/ mes · o 850 Bs De por vida' : 'USD / mes'}
+                      </span>
                     </div>
 
                     <ul className="space-y-2 text-xs font-semibold text-slate-700 dark:text-zinc-300">
@@ -171,7 +179,7 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                       </li>
                       <li className="flex items-center gap-2">
                         <Package className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                        <span>250 productos en stock</span>
+                        <span>1,500 productos en stock</span>
                       </li>
                       <li className="flex items-center gap-2">
                         <QrCode className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
@@ -219,8 +227,12 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                     </div>
 
                     <div className="my-3 flex items-baseline gap-1">
-                      <span className="text-3xl font-black text-slate-950 dark:text-white">$75</span>
-                      <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">USD / mes</span>
+                      <span className="text-3xl font-black text-slate-950 dark:text-white">
+                        {isBolivia ? `${BOLIVIA_PLAN_PRICES.enterprise.monthly} Bs` : '$75'}
+                      </span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">
+                        {isBolivia ? '/ mes · o 4,500 Bs De por vida' : 'USD / mes'}
+                      </span>
                     </div>
 
                     <ul className="space-y-2 text-xs font-semibold text-slate-700 dark:text-zinc-300">
@@ -230,7 +242,7 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                       </li>
                       <li className="flex items-center gap-2">
                         <Package className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                        <span>600 productos en stock</span>
+                        <span>5,000 productos en stock</span>
                       </li>
                       <li className="flex items-center gap-2">
                         <QrCode className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />

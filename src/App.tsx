@@ -5,6 +5,7 @@ import { AuthProvider } from '@/contexts/AuthContext';
 import { BusinessProvider } from '@/contexts/BusinessContext';
 import { LanguageProvider } from '@/contexts/LanguageContext';
 import { AppRoutes } from '@/routes/AppRoutes';
+import { AppToastHost } from '@/components/common/AppToastHost';
 
 export function App() {
   return (
@@ -14,6 +15,7 @@ export function App() {
           <BusinessProvider>
             <LanguageProvider>
               <AppRoutes />
+              <AppToastHost />
             </LanguageProvider>
           </BusinessProvider>
         </AuthProvider>

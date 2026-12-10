@@ -39,7 +39,9 @@ import {
   AlertTriangle,
   Globe,
   Flame,
+  Lock,
 } from 'lucide-react';
+import { appNotify } from '@/utils/appNotify';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -111,22 +113,25 @@ export const BusinessLayout: React.FC = () => {
     };
   }, [subscription, activeBusiness]);
 
-  // Abrir notificación automáticamente cuando vence el plan (para dueños/admins fuera de /app/subscription o /app/komerz-web)
+  const canManageBilling = currentRole === 'owner' || currentRole === 'admin';
+  const onAllowedWhileExpired =
+    location.pathname.startsWith('/app/subscription') ||
+    location.pathname.startsWith('/app/komerz-web') ||
+    location.pathname.startsWith('/app/suggestions');
+  const isBlockedByExpiration = !isSuperAdmin && planStatus.isExpired && !onAllowedWhileExpired;
+
+  // Abrir notificación automáticamente cada vez que intente usar una función con el plan vencido
   useEffect(() => {
-    const canManageBilling = currentRole === 'owner' || currentRole === 'admin';
-    const onBillingOrWebPage =
-      location.pathname.startsWith('/app/subscription') ||
-      location.pathname.startsWith('/app/komerz-web');
-    if (
-      !isSuperAdmin &&
-      canManageBilling &&
-      !onBillingOrWebPage &&
-      planStatus.isExpired &&
-      !trialModalDismissed
-    ) {
+    if (isBlockedByExpiration && canManageBilling && !trialModalDismissed) {
       setTrialModalOpen(true);
     }
-  }, [isSuperAdmin, currentRole, location.pathname, planStatus.isExpired, trialModalDismissed]);
+  }, [isBlockedByExpiration, canManageBilling, trialModalDismissed]);
+
+  useEffect(() => {
+    if (isBlockedByExpiration) {
+      setTrialModalDismissed(false);
+    }
+  }, [location.pathname, isBlockedByExpiration]);
 
   const toggleSection = (id: string) => {
     setOpenSections((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -488,7 +493,27 @@ export const BusinessLayout: React.FC = () => {
                         <NavLink
                           key={item.path}
                           to={item.path}
-                          onClick={() => setMobileOpen(false)}
+                          onClick={(e) => {
+                            setMobileOpen(false);
+                            const isAllowed =
+                              item.path === '/app/subscription' ||
+                              item.path === '/app/komerz-web' ||
+                              item.path === '/app/suggestions';
+                            if (!isSuperAdmin && planStatus.isExpired && !isAllowed) {
+                              e.preventDefault();
+                              appNotify(
+                                planStatus.isTrial
+                                  ? 'Tu prueba gratuita de 7 días finalizó. Adquiere un plan Profesional o Empresarial para seguir usando Komerz POS.'
+                                  : 'Tu plan de suscripción ha vencido. Renuévalo para seguir usando esta función.',
+                                'warning',
+                                'Plan requerido'
+                              );
+                              if (canManageBilling) {
+                                setTrialModalDismissed(false);
+                                setTrialModalOpen(true);
+                              }
+                            }
+                          }}
                           title={collapsed ? item.name : undefined}
                           className={`flex items-center gap-2.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all group ${
                             isActive
@@ -711,7 +736,51 @@ export const BusinessLayout: React.FC = () => {
 
         {/* Page Content */}
         <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 relative z-10">
-          <Outlet />
+          {isBlockedByExpiration ? (
+            <div className="min-h-[70vh] flex items-center justify-center p-4">
+              <div className="max-w-lg w-full rounded-3xl border-2 border-slate-900 dark:border-zinc-700 bg-white dark:bg-[#181615] p-6 sm:p-8 text-center shadow-2xl space-y-5">
+                <div className="w-16 h-16 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center mx-auto">
+                  <Lock className="w-8 h-8" />
+                </div>
+                <div className="space-y-2">
+                  <span className="inline-flex items-center gap-1.5 text-[10px] font-black uppercase tracking-wider px-3 py-1 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    {planStatus.isTrial ? 'Prueba de 7 días finalizada' : `${planStatus.planName} · Vencido`}
+                  </span>
+                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+                    Suscripción requerida para continuar
+                  </h2>
+                  <p className="text-xs sm:text-sm text-slate-600 dark:text-zinc-400 leading-relaxed">
+                    {canManageBilling
+                      ? 'Las funciones de Venta (Caja), Productos, Catálogo QR y Reportes están pausadas hasta que adquieras un plan Profesional o Empresarial.'
+                      : 'El plan de este negocio ha vencido. Pide al propietario o administrador que renueve la suscripción para seguir operando.'}
+                  </p>
+                </div>
+
+                {canManageBilling && (
+                  <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setTrialModalOpen(true)}
+                      className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs uppercase tracking-wider shadow-lg shadow-emerald-600/25 flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
+                    >
+                      <Crown className="w-4 h-4" />
+                      <span>Elegir Plan Ahora</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/app/subscription')}
+                      className="w-full sm:w-auto px-5 py-3 rounded-2xl border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 hover:bg-slate-50 dark:hover:bg-zinc-800 font-bold text-xs cursor-pointer transition-colors"
+                    >
+                      Ver Planes y Precios
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : (
+            <Outlet />
+          )}
         </main>
       </div>
 
