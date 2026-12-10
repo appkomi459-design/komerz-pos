@@ -58,6 +58,26 @@ interface TenantUser {
   createdAt: string;
 }
 
+const CountryFlag: React.FC<{ code?: string | null; name: string; fallback?: string; className?: string }> = ({
+  code,
+  name,
+  fallback = '🌐',
+  className = 'w-5 h-3.5',
+}) => {
+  const [failed, setFailed] = useState(false);
+  if (!code || failed) {
+    return <span className="text-sm leading-none flex-shrink-0">{fallback}</span>;
+  }
+  return (
+    <img
+      src={`https://flagcdn.com/w40/${code.toLowerCase()}.png`}
+      alt={name}
+      onError={() => setFailed(true)}
+      className={`${className} object-cover rounded-[2px] flex-shrink-0 shadow-xs border border-black/10`}
+    />
+  );
+};
+
 export const SuperAdminDashboardPage: React.FC = () => {
   const [tenants, setTenants] = useState<TenantUser[]>([]);
   // Raw business_members data for passing to BusinessDetailsModal (bypasses RLS)
@@ -437,15 +457,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                 >
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      {c.code ? (
-                        <img
-                          src={`https://flagcdn.com/w24/${c.code.toLowerCase()}.png`}
-                          alt={c.name}
-                          className="w-5 h-3.5 object-cover rounded-[2px] flex-shrink-0 shadow-xs"
-                        />
-                      ) : (
-                        <span className="text-sm">{c.flag}</span>
-                      )}
+                      <CountryFlag code={c.code} name={c.name} fallback={c.flag} className="w-5 h-3.5" />
                       <span className="text-xs font-black text-slate-900 dark:text-white truncate">
                         {c.name}
                       </span>
@@ -634,15 +646,7 @@ export const SuperAdminDashboardPage: React.FC = () => {
                               if (!cMeta) return null;
                               return (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-200 border border-slate-200 dark:border-zinc-700">
-                                  {cMeta.code ? (
-                                    <img
-                                      src={`https://flagcdn.com/w20/${cMeta.code.toLowerCase()}.png`}
-                                      alt={cMeta.name}
-                                      className="w-3.5 h-2.5 object-cover rounded-[1px] flex-shrink-0"
-                                    />
-                                  ) : (
-                                    <span>{cMeta.flag}</span>
-                                  )}
+                                  <CountryFlag code={cMeta.code} name={cMeta.name} fallback={cMeta.flag} className="w-3.5 h-2.5" />
                                   <span>{cMeta.name}</span>
                                 </span>
                               );
