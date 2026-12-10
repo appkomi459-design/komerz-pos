@@ -28,6 +28,9 @@ import { Modal } from '@/components/ui/Modal';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 import type { Sale } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
+import { ShareInvoiceBar } from '@/components/sales/ShareInvoiceBar';
+import { openInvoiceWhatsApp } from '@/utils/invoiceShare';
 
 interface SaleItemWithProduct {
   id: string;
@@ -1303,6 +1306,23 @@ export const SalesPage: React.FC = () => {
                       <div className="flex items-center justify-end gap-1">
                         <button
                           type="button"
+                          onClick={() =>
+                            openInvoiceWhatsApp(
+                              {
+                                ...sale,
+                                customer_phone: sale.customer?.phone || null,
+                                customer_email: sale.customer?.email || null,
+                              },
+                              activeBusiness
+                            )
+                          }
+                          className="p-1.5 rounded-lg bg-[#25D366]/15 hover:bg-[#25D366] text-[#128C7E] hover:text-white border border-[#25D366]/30 transition-all cursor-pointer active:scale-95"
+                          title="Enviar factura por WhatsApp"
+                        >
+                          <WhatsAppIcon className="w-3 h-3 fill-current" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => setSelectedSale(sale)}
                           className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[9px] font-black transition-all cursor-pointer active:scale-95"
                           title="Ver factura"
@@ -1505,6 +1525,17 @@ export const SalesPage: React.FC = () => {
                 {settings?.receipt_footer || '"Gracias por su preferencia — Esta nota de venta avala la entrega de mercadería"'}
               </p>
             </div>
+
+            <ShareInvoiceBar
+              sale={{
+                ...selectedSale,
+                customer_phone: selectedSale.customer?.phone || null,
+                customer_email: selectedSale.customer?.email || null,
+              }}
+              business={activeBusiness}
+              accentHex={activePrintColor.hex}
+              receiptFooter={settings?.receipt_footer}
+            />
 
             {/* Botones de Acción (Footer Fijo y Centrado) */}
             <div className="shrink-0 p-3 sm:p-4 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 flex items-center justify-center gap-2 flex-wrap">

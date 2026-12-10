@@ -2,6 +2,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import { X, Store, Package, QrCode, Smartphone, Receipt } from 'lucide-react';
 import { formatCurrency } from '@/utils/formatters';
+import { ShareInvoiceBar } from '@/components/sales/ShareInvoiceBar';
 
 export interface InvoiceModalItem {
   quantity: number;
@@ -21,6 +22,8 @@ export interface InvoiceModalSale {
   created_at: string;
   customer_name?: string | null;
   customer_nit?: string | null;
+  customer_phone?: string | null;
+  customer_email?: string | null;
   cashier_name?: string | null;
   payment_method?: string | null;
   subtotal: number;
@@ -614,6 +617,13 @@ export const SaleInvoiceModal: React.FC<SaleInvoiceModalProps> = ({
             {receiptFooter || '"Gracias por su preferencia — Esta nota de venta avala la entrega de mercadería"'}
           </p>
         </div>
+
+        <ShareInvoiceBar
+          sale={sale}
+          business={business}
+          accentHex={activePrintColor.hex}
+          receiptFooter={receiptFooter}
+        />
 
         {/* Footer de Acciones */}
         <div className="shrink-0 p-3 sm:p-4 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900/90 flex items-center justify-center gap-2 flex-wrap">

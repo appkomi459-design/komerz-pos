@@ -26,6 +26,7 @@ import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/Sale
 import { formatCurrency } from '@/utils/formatters';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 import { PhoneWithFlag } from '@/components/common/PhoneWithFlag';
+import { openInvoiceWhatsApp } from '@/utils/invoiceShare';
 import { appNotify } from '@/utils/appNotify';
 
 interface OrderItem {
@@ -420,7 +421,9 @@ export const CatalogOrdersPage: React.FC = () => {
             invoice_number: saleData.invoice_number,
             created_at: saleData.created_at,
             customer_name: saleData.customer?.name || order.customer_name || 'Consumidor Final',
-            customer_nit: saleData.customer?.nit_ci || 'S/N',
+            customer_nit: saleData.customer?.identification || saleData.customer?.nit_ci || 'S/N',
+            customer_phone: saleData.customer?.phone || order.customer_phone || null,
+            customer_email: saleData.customer?.email || null,
             cashier_name: order.handled_by_name || handlerName,
             payment_method: saleData.payment_method || order.payment_method,
             subtotal: Number(saleData.subtotal || saleData.total || 0),
@@ -440,6 +443,7 @@ export const CatalogOrdersPage: React.FC = () => {
         created_at: order.paid_at || order.created_at,
         customer_name: order.customer_name || 'Consumidor Final',
         customer_nit: 'S/N',
+        customer_phone: order.customer_phone || null,
         cashier_name: order.handled_by_name || handlerName,
         payment_method: order.payment_method,
         subtotal: Number(order.total || 0),
@@ -713,7 +717,7 @@ export const CatalogOrdersPage: React.FC = () => {
                           </div>
                         )}
                         {order.status === 'paid' && (
-                          <div className="flex justify-center">
+                          <div className="flex items-center justify-center gap-1.5 flex-wrap">
                             <button
                               type="button"
                               disabled={loadingInvoiceId === order.id}
@@ -723,6 +727,38 @@ export const CatalogOrdersPage: React.FC = () => {
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>{loadingInvoiceId === order.id ? 'Cargando...' : 'Ver Factura'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const orderItems = Array.isArray(order.items) ? order.items : [];
+                                openInvoiceWhatsApp(
+                                  {
+                                    id: order.sale_id || order.id,
+                                    invoice_number: order.order_number,
+                                    created_at: order.paid_at || order.created_at,
+                                    customer_name: order.customer_name || 'Consumidor Final',
+                                    customer_phone: order.customer_phone || null,
+                                    payment_method: order.payment_method,
+                                    subtotal: Number(order.total || 0),
+                                    tax: 0,
+                                    total: Number(order.total || 0),
+                                    items: orderItems.map((it) => ({
+                                      quantity: Number(it.quantity),
+                                      unit_price: Number(it.price),
+                                      total_price: Number(it.price) * Number(it.quantity),
+                                      product: { name: it.name },
+                                    })),
+                                  },
+                                  activeBusiness,
+                                  order.customer_phone
+                                );
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#25D366] hover:bg-[#1fb958] text-white text-[11px] font-black cursor-pointer whitespace-nowrap shadow-xs transition-colors"
+                              title="Enviar factura por WhatsApp al cliente"
+                            >
+                              <WhatsAppIcon className="w-3.5 h-3.5 fill-white" />
+                              <span>Enviar</span>
                             </button>
                           </div>
                         )}

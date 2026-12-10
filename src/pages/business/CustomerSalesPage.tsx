@@ -31,6 +31,8 @@ import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
+import { ShareInvoiceBar } from '@/components/sales/ShareInvoiceBar';
+import { openInvoiceWhatsApp } from '@/utils/invoiceShare';
 import type { Customer, Sale } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -1236,6 +1238,25 @@ export const CustomerSalesPage: React.FC = () => {
                             <span>Factura</span>
                           </button>
 
+                          {/* Botón Compartir Factura por WhatsApp */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openInvoiceWhatsApp(
+                                {
+                                  ...sale,
+                                  customer_phone: sale.customer?.phone || sale.customer_phone || null,
+                                  customer_email: sale.customer?.email || null,
+                                },
+                                activeBusiness
+                              )
+                            }
+                            className="p-1.5 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366] text-[#128C7E] hover:text-white border border-[#25D366]/30 transition-colors cursor-pointer"
+                            title="Enviar factura por WhatsApp"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5 fill-current" />
+                          </button>
+
                           {/* Botón Imprimir Ticket Rápido */}
                           <button
                             type="button"
@@ -1474,7 +1495,17 @@ export const CustomerSalesPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="px-5 pb-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <ShareInvoiceBar
+              sale={{
+                ...selectedSaleForInvoice,
+                customer_phone: selectedSaleForInvoice.customer?.phone || selectedSaleForInvoice.customer_phone || null,
+                customer_email: selectedSaleForInvoice.customer?.email || null,
+              }}
+              business={activeBusiness}
+              receiptFooter={settings?.receipt_footer}
+            />
+
+            <div className="px-5 pb-5 pt-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => setSelectedSaleForInvoice(null)}
