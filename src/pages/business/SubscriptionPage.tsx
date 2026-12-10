@@ -8,13 +8,28 @@ import { Badge } from '@/components/ui/Badge';
 import { formatCurrency, formatDateShort } from '@/utils/formatters';
 import type { Plan } from '@/types';
 import { PlanCheckoutModal } from '@/components/subscription/PlanCheckoutModal';
+import {
+  BOLIVIA_PLAN_PRICES,
+  isBoliviaBusiness,
+  isLifetimeSubscription,
+} from '@/utils/planLimits';
 
 export const SubscriptionPage: React.FC = () => {
   const { activeBusiness, subscription } = useBusiness();
+  const isBolivia = isBoliviaBusiness(activeBusiness);
+  const isLifetimeActive = isLifetimeSubscription(subscription?.current_period_end);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly' | 'lifetime'>('monthly');
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null);
+
+  useEffect(() => {
+    if (isBolivia && billingCycle === 'yearly') {
+      setBillingCycle('lifetime');
+    } else if (!isBolivia && billingCycle === 'lifetime') {
+      setBillingCycle('yearly');
+    }
+  }, [isBolivia, billingCycle]);
 
   useEffect(() => {
     const fetchPlans = async () => {
@@ -117,17 +132,33 @@ export const SubscriptionPage: React.FC = () => {
               {subscription?.plan?.name || 'Gratis / Prueba'}
             </h2>
             <p className="text-xs text-gray-500 dark:text-zinc-400 mt-1">
-              Vigente hasta el{' '}
-              <strong className="text-gray-700 dark:text-zinc-300">
-                {formatDateShort(subscription?.current_period_end)}
-              </strong>
+              {isLifetimeActive ? (
+                <strong className="text-emerald-600 dark:text-emerald-400">
+                  Acceso permanente: De por vida ♾️
+                </strong>
+              ) : (
+                <>
+                  Vigente hasta el{' '}
+                  <strong className="text-gray-700 dark:text-zinc-300">
+                    {formatDateShort(subscription?.current_period_end)}
+                  </strong>
+                </>
+              )}
             </p>
           </div>
 
           <div className="text-right sm:border-l sm:border-gray-200 dark:sm:border-zinc-800 sm:pl-6">
             <span className="text-xs text-gray-400">Precio del ciclo</span>
             <p className="text-xl font-extrabold text-gray-900 dark:text-zinc-100">
-              {subscription?.plan?.code === 'pro'
+              {isLifetimeActive
+                ? 'De por vida (Pago único)'
+                : isBolivia
+                ? subscription?.plan?.code === 'pro'
+                  ? `${BOLIVIA_PLAN_PRICES.pro.monthly.toFixed(2)} Bs / mes`
+                  : subscription?.plan?.code === 'enterprise'
+                  ? `${BOLIVIA_PLAN_PRICES.enterprise.monthly.toFixed(2)} Bs / mes`
+                  : '0.00 Bs / mes'
+                : subscription?.plan?.code === 'pro'
                 ? '$25.00 USD / mes'
                 : subscription?.plan?.code === 'enterprise'
                 ? '$75.00 USD / mes'
@@ -137,7 +168,7 @@ export const SubscriptionPage: React.FC = () => {
         </div>
       </Card>
 
-      {/* Switcher de Facturación: Mensual vs Anual (2 meses gratis) */}
+      {/* Switcher de Facturación: Mensual vs De por vida (Bolivia) o Anual (Otros países) */}
       <div className="flex flex-col items-center justify-center pt-2">
         <div className="inline-flex items-center p-1.5 rounded-2xl bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 shadow-inner">
           <button
@@ -152,24 +183,46 @@ export const SubscriptionPage: React.FC = () => {
             Facturación Mensual
           </button>
 
-          <button
-            type="button"
-            onClick={() => setBillingCycle('yearly')}
-            className={`px-5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
-              billingCycle === 'yearly'
-                ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-500/50'
-                : 'text-slate-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400'
-            }`}
-          >
-            <span>Facturación Anual</span>
-            <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs animate-pulse">
-              <Gift className="w-3 h-3" />
-              2 Meses Gratis
-            </span>
-          </button>
+          {isBolivia ? (
+            <button
+              type="button"
+              onClick={() => setBillingCycle('lifetime')}
+              className={`px-5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+                billingCycle === 'lifetime'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-500/50'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400'
+              }`}
+            >
+              <span>De por vida</span>
+              <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs">
+                <Sparkles className="w-3 h-3" />
+                Pago Único
+              </span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setBillingCycle('yearly')}
+              className={`px-5 py-2 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+                billingCycle === 'yearly'
+                  ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-md shadow-emerald-600/30 ring-2 ring-emerald-500/50'
+                  : 'text-slate-600 dark:text-zinc-400 hover:text-emerald-600 dark:hover:text-emerald-400'
+              }`}
+            >
+              <span>Facturación Anual</span>
+              <span className="bg-amber-400 text-slate-950 text-[10px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-xs animate-pulse">
+                <Gift className="w-3 h-3" />
+                2 Meses Gratis
+              </span>
+            </button>
+          )}
         </div>
-        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-2 font-medium">
-          {billingCycle === 'yearly'
+        <p className="text-xs text-slate-500 dark:text-zinc-400 mt-2 font-medium text-center">
+          {isBolivia
+            ? billingCycle === 'lifetime'
+              ? '♾️ ¡Pagas una sola vez y tienes acceso de por vida a tu plan sin volver a pagar suscripción!'
+              : '💡 También puedes elegir el acceso De por vida con un solo pago único.'
+            : billingCycle === 'yearly'
             ? '🎁 ¡Con el plan anual pagas solo 10 meses y disfrutas de 12 meses de servicio completo!'
             : '💡 Puedes cambiarte a facturación anual en cualquier momento para ahorrar 2 meses gratis.'}
         </p>
@@ -179,10 +232,23 @@ export const SubscriptionPage: React.FC = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {plans.map((p) => {
           const isCurrent = p.code === currentPlanCode;
-          const isYearly = billingCycle === 'yearly';
-          const price = isYearly ? p.price_yearly : p.price_monthly;
+          const isYearly = !isBolivia && billingCycle === 'yearly';
+          const isLifetime = isBolivia && billingCycle === 'lifetime';
           const isPro = p.code === 'pro';
           const isEnterprise = p.code === 'enterprise';
+          const boPrices =
+            p.code === 'pro'
+              ? BOLIVIA_PLAN_PRICES.pro
+              : p.code === 'enterprise'
+              ? BOLIVIA_PLAN_PRICES.enterprise
+              : BOLIVIA_PLAN_PRICES.free;
+          const price = isBolivia
+            ? isLifetime
+              ? boPrices.lifetime
+              : boPrices.monthly
+            : isYearly
+            ? p.price_yearly
+            : p.price_monthly;
 
           // Características base con terminología correcta
           const baseFeatures = [
@@ -242,27 +308,46 @@ export const SubscriptionPage: React.FC = () => {
                 <div className="my-5 pb-5 border-b border-gray-100 dark:border-zinc-800">
                   <div className="flex items-baseline gap-1.5">
                     <span className="text-4xl font-black text-gray-900 dark:text-zinc-100 font-mono tracking-tight">
-                      {formatCurrency(price, 'USD')}
+                      {isBolivia
+                        ? `${price.toLocaleString('en-US')} Bs`
+                        : formatCurrency(price, 'USD')}
                     </span>
                     <span className="text-xs font-black text-gray-500 uppercase">
-                      / {isYearly ? 'año' : 'mes'}
+                      {isBolivia
+                        ? isLifetime && (isPro || isEnterprise)
+                          ? '/ pago único'
+                          : '/ mes'
+                        : `/ ${isYearly ? 'año' : 'mes'}`}
                     </span>
                   </div>
 
-                  {/* Resumen de ahorro anual con 2 meses gratis */}
-                  {isYearly && isPro && (
+                  {/* Resumen Bolivia De por vida / Mensual */}
+                  {isBolivia && isLifetime && (isPro || isEnterprise) && (
+                    <div className="mt-2 p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] font-black text-emerald-800 dark:text-emerald-300">
+                      ♾️ Acceso de por vida a este plan — ¡Pagas una sola vez y nunca más pagas suscripción!
+                    </div>
+                  )}
+
+                  {isBolivia && !isLifetime && (isPro || isEnterprise) && (
+                    <p className="text-[11px] text-slate-400 mt-1 font-bold">
+                      Facturado mensualmente ({price.toLocaleString('en-US')} Bs / mes) · O {boPrices.lifetime.toLocaleString('en-US')} Bs de por vida
+                    </p>
+                  )}
+
+                  {/* Resumen de ahorro anual con 2 meses gratis (otros países) */}
+                  {!isBolivia && isYearly && isPro && (
                     <div className="mt-2 p-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-[11px] font-black text-emerald-800 dark:text-emerald-300">
                       🎁 Pagas $250 en vez de $300 (Ahorras $50 USD — ¡2 meses gratis!)
                     </div>
                   )}
 
-                  {isYearly && isEnterprise && (
+                  {!isBolivia && isYearly && isEnterprise && (
                     <div className="mt-2 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-[11px] font-black text-amber-800 dark:text-amber-300">
                       🎁 Pagas $750 en vez de $900 (Ahorras $150 USD — ¡2 meses gratis!)
                     </div>
                   )}
 
-                  {!isYearly && (isPro || isEnterprise) && (
+                  {!isBolivia && !isYearly && (isPro || isEnterprise) && (
                     <p className="text-[11px] text-slate-400 mt-1 font-bold">
                       Facturado mensualmente ($ {isPro ? '25' : '75'} USD / mes)
                     </p>

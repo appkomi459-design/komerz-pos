@@ -19,6 +19,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { supabase } from '@/integrations/supabase/client';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
+import { BOLIVIA_PLAN_PRICES, isBoliviaBusiness } from '@/utils/planLimits';
 
 const APP_WEB_URL = 'https://komerz-pos.vercel.app';
 const WHATSAPP_NUMBER = '59178652447';
@@ -33,13 +34,14 @@ const HOTMART_CHECKOUT_URLS: Record<string, string> = {
 };
 
 type PaymentMethod = 'hotmart' | 'binance' | 'qr' | null;
+type BillingCycle = 'monthly' | 'yearly' | 'lifetime';
 
 interface PlanCheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
   planCode: 'pro' | 'enterprise';
   planName: string;
-  billingCycle: 'monthly' | 'yearly';
+  billingCycle: BillingCycle;
   monthlyPrice: number;
   yearlyPrice: number;
   businessName?: string;
@@ -105,9 +107,16 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
   const { isTWA } = usePlatform();
   const { user } = useAuth();
   const { activeBusiness, refreshBusinesses } = useBusiness();
+  const isBolivia = isBoliviaBusiness(activeBusiness);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [cycle, setCycle] = useState<'monthly' | 'yearly'>(billingCycle);
+  const normalizeCycle = (c: BillingCycle): BillingCycle => {
+    if (isBolivia && c === 'yearly') return 'lifetime';
+    if (!isBolivia && c === 'lifetime') return 'yearly';
+    return c;
+  };
+
+  const [cycle, setCycle] = useState<BillingCycle>(normalizeCycle(billingCycle));
   const [method, setMethod] = useState<PaymentMethod>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [copiedWeb, setCopiedWeb] = useState(false);
@@ -119,7 +128,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setCycle(billingCycle);
+      setCycle(normalizeCycle(billingCycle));
       setMethod(null);
       setProofFile(null);
       setProofPreview(null);
@@ -129,7 +138,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
       setCopiedId(false);
       setCopiedWeb(false);
     }
-  }, [isOpen, billingCycle, planCode]);
+  }, [isOpen, billingCycle, planCode, isBolivia]);
 
   useEffect(() => {
     return () => {
@@ -139,9 +148,16 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
 
   if (!isOpen) return null;
 
-  const isAnnual = cycle === 'yearly';
+  const boPlan =
+    planCode === 'enterprise' ? BOLIVIA_PLAN_PRICES.enterprise : BOLIVIA_PLAN_PRICES.pro;
+  const isLifetime = isBolivia && cycle === 'lifetime';
+  const isAnnual = !isBolivia && cycle === 'yearly';
   const totalUsd = isAnnual ? yearlyPrice : monthlyPrice;
-  const totalBs = totalUsd * BOB_RATE;
+  const totalBs = isBolivia
+    ? isLifetime
+      ? boPlan.lifetime
+      : boPlan.monthly
+    : totalUsd * BOB_RATE;
   const checkoutKey = `${planCode}_${isAnnual ? 'yearly' : 'monthly'}`;
   const hotmartUrl = HOTMART_CHECKOUT_URLS[checkoutKey];
 
@@ -169,12 +185,19 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
     const methodLabels: Record<Exclude<PaymentMethod, null>, string> = {
       hotmart: 'Hotmart',
       binance: `Binance Pay (ID: ${BINANCE_PAY_ID})`,
-      qr: `QR Bolivia (Bs ${totalBs.toFixed(2)})`,
+      qr: `QR Bolivia (${totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs)`,
     };
     const bizText = (businessName || activeBusiness?.name) ? ` para *${businessName || activeBusiness?.name}*` : '';
-    const cycleText = isAnnual ? 'Anual (12 meses)' : 'Mensual (1 mes)';
+    const cycleText = isLifetime
+      ? 'De por vida (Pago único)'
+      : isAnnual
+      ? 'Anual (12 meses)'
+      : 'Mensual (1 mes)';
+    const amountText = isBolivia
+      ? `${totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`
+      : `$${totalUsd} USD`;
     const msg =
-      `¡Hola! Envié mi comprobante del *Plan ${planName}*${bizText} (${cycleText}) por *${method ? methodLabels[method] : ''}* ($${totalUsd} USD).`;
+      `¡Hola! Envié mi comprobante del *Plan ${planName}*${bizText} (${cycleText}) por *${method ? methodLabels[method] : ''}* (${amountText}).`;
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
   };
 
@@ -252,8 +275,19 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
             {!isTWA && !submitted && (
               <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
                 Plan <strong className="text-slate-900 dark:text-white font-bold">{planName}</strong> —{' '}
-                <strong className="text-slate-900 dark:text-white font-bold">${totalUsd} USD</strong>{' '}
-                {isAnnual ? 'por año' : 'por mes'}
+                {isBolivia ? (
+                  <>
+                    <strong className="text-slate-900 dark:text-white font-bold">
+                      {totalBs.toLocaleString('en-US')} Bs
+                    </strong>{' '}
+                    {isLifetime ? '· De por vida (pago único)' : 'por mes'}
+                  </>
+                ) : (
+                  <>
+                    <strong className="text-slate-900 dark:text-white font-bold">${totalUsd} USD</strong>{' '}
+                    {isAnnual ? 'por año' : 'por mes'}
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -287,7 +321,9 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                   </p>
                 </div>
                 <p className="text-[11px] text-slate-500 dark:text-zinc-500 leading-relaxed">
-                  Una vez en la web puedes pagar con Hotmart, Binance Pay o QR Bolivia.
+                  {isBolivia
+                    ? 'Una vez en la web puedes pagar con QR Bolivia en bolivianos.'
+                    : 'Una vez en la web puedes pagar con Hotmart o Binance Pay.'}
                 </p>
               </div>
               <button
@@ -344,84 +380,104 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                   type="button"
                   onClick={() => setCycle('monthly')}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    !isAnnual
+                    !isAnnual && !isLifetime
                       ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  Mensual (${monthlyPrice} USD)
+                  {isBolivia ? `Mensual (${boPlan.monthly} Bs)` : `Mensual ($${monthlyPrice} USD)`}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setCycle('yearly')}
-                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    isAnnual
-                      ? 'bg-emerald-600 text-white shadow-xs'
-                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  Anual (${yearlyPrice} USD · 2 gratis)
-                </button>
+                {isBolivia ? (
+                  <button
+                    type="button"
+                    onClick={() => setCycle('lifetime')}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      isLifetime
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    De por vida ({boPlan.lifetime.toLocaleString('en-US')} Bs)
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setCycle('yearly')}
+                    className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                      isAnnual
+                        ? 'bg-emerald-600 text-white shadow-xs'
+                        : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    Anual (${yearlyPrice} USD · 2 gratis)
+                  </button>
+                )}
               </div>
 
-              <button
-                type="button"
-                onClick={() => setMethod('hotmart')}
-                className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-orange-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-orange-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-orange-500/15 text-orange-500 flex items-center justify-center flex-shrink-0">
-                    <ShoppingBag className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-black text-slate-900 dark:text-white">Hotmart</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">
-                      Tarjeta de crédito, débito, PayPal, PIX
-                    </p>
-                  </div>
-                </div>
-                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-orange-500 transition-colors flex-shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMethod('binance')}
-                className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-amber-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-amber-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center flex-shrink-0 font-black text-lg">
-                    ₿
-                  </div>
-                  <div>
-                    <p className="text-sm font-black text-slate-900 dark:text-white">Binance Pay</p>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">
-                      USDT, BTC u otras criptomonedas
-                    </p>
-                  </div>
-                </div>
-                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-400 transition-colors flex-shrink-0" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMethod('qr')}
-                className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-emerald-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-emerald-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
-              >
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center flex-shrink-0">
-                    <QrCode className="w-5 h-5" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-1.5">
-                      <p className="text-sm font-black text-slate-900 dark:text-white">QR Bolivia</p>
-                      <span className="text-[10px] font-black text-emerald-500 uppercase">BO</span>
+              {!isBolivia && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setMethod('hotmart')}
+                    className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-orange-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-orange-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-xl bg-orange-500/15 text-orange-500 flex items-center justify-center flex-shrink-0">
+                        <ShoppingBag className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-black text-slate-900 dark:text-white">Hotmart</p>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          Tarjeta de crédito, débito, PayPal, PIX
+                        </p>
+                      </div>
                     </div>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400">
-                      Pago QR bancario en bolivianos (BOB)
-                    </p>
+                    <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-orange-500 transition-colors flex-shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setMethod('binance')}
+                    className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-amber-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-amber-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-400 flex items-center justify-center flex-shrink-0 font-black text-lg">
+                        ₿
+                      </div>
+                      <div>
+                        <p className="text-sm font-black text-slate-900 dark:text-white">Binance Pay</p>
+                        <p className="text-xs text-slate-500 dark:text-zinc-400">
+                          USDT, BTC u otras criptomonedas
+                        </p>
+                      </div>
+                    </div>
+                    <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-amber-400 transition-colors flex-shrink-0" />
+                  </button>
+                </>
+              )}
+
+              {isBolivia && (
+                <button
+                  type="button"
+                  onClick={() => setMethod('qr')}
+                  className="w-full p-4 rounded-2xl border border-slate-200 dark:border-zinc-800 hover:border-emerald-500/70 bg-slate-50/60 dark:bg-[#151a23] hover:bg-emerald-50/30 dark:hover:bg-[#191d26] flex items-center justify-between gap-3 transition-all cursor-pointer text-left group"
+                >
+                  <div className="flex items-center gap-3.5">
+                    <div className="w-11 h-11 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center flex-shrink-0">
+                      <QrCode className="w-5 h-5" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-sm font-black text-slate-900 dark:text-white">QR Bolivia</p>
+                        <span className="text-[10px] font-black text-emerald-500 uppercase">BO</span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-zinc-400">
+                        Pago QR bancario en bolivianos (BOB)
+                      </p>
+                    </div>
                   </div>
-                </div>
-              </button>
+                </button>
+              )}
             </div>
           ) : (
             /* ── PASO 2: Detalle del método elegido + adjuntar captura ── */
@@ -514,7 +570,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                           Bs {totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         <p className="text-xs text-slate-400 dark:text-zinc-500 mt-1">
-                          (~${totalUsd} USD)
+                          {isLifetime ? 'Pago único · Acceso de por vida ♾️' : 'Suscripción mensual (BOB)'}
                         </p>
                       </div>
                       <a
