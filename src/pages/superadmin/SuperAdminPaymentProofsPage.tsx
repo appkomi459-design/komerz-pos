@@ -78,6 +78,7 @@ export const SuperAdminPaymentProofsPage: React.FC = () => {
 
       if (error) throw error;
       setProofs((data || []) as PaymentProof[]);
+      window.dispatchEvent(new Event('komerz:payment-proofs-updated'));
     } catch (err: any) {
       console.error('Error cargando comprobantes:', err);
       setErrorMsg(err?.message || 'No se pudieron cargar los comprobantes.');

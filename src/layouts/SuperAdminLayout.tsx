@@ -45,6 +45,11 @@ export const SuperAdminLayout: React.FC = () => {
     };
     fetchPending();
 
+    const handleLocalUpdate = () => {
+      fetchPending();
+    };
+    window.addEventListener('komerz:payment-proofs-updated', handleLocalUpdate);
+
     const channel = supabase
       .channel('admin_suggestions_count')
       .on('postgres_changes', { event: '*', schema: 'public', table: 'suggestions' }, () => {
@@ -56,9 +61,10 @@ export const SuperAdminLayout: React.FC = () => {
       .subscribe();
 
     return () => {
+      window.removeEventListener('komerz:payment-proofs-updated', handleLocalUpdate);
       supabase.removeChannel(channel);
     };
-  }, [isSuperAdmin]);
+  }, [isSuperAdmin, location.pathname]);
 
   // Si no es super admin, bloquear acceso
   if (!isSuperAdmin) {
