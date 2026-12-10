@@ -53,9 +53,9 @@ export const ShareInvoiceBar: React.FC<ShareInvoiceBarProps> = ({
       <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
-          onClick={() => openInvoiceWhatsApp(sale, business)}
+          onClick={() => openInvoiceWhatsApp(sale, business, null, accentHex, receiptFooter)}
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#25D366] to-[#128C7E] hover:from-[#20ba59] hover:to-[#0f7a6e] text-white text-[11px] font-black shadow-xs cursor-pointer transition-all active:scale-95"
-          title="Enviar comprobante por WhatsApp"
+          title="Enviar imagen de factura por WhatsApp"
         >
           <WhatsAppIcon className="w-3.5 h-3.5 fill-white" />
           <span>WhatsApp</span>
