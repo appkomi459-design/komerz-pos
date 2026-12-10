@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   MessageCircle,
   Clock,
@@ -14,6 +15,9 @@ import {
   ShoppingBag,
   X,
   Eye,
+  User,
+  Copy,
+  Check,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -85,6 +89,8 @@ export const CatalogOrdersPage: React.FC = () => {
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer' | 'card'>('cash');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [invoiceSale, setInvoiceSale] = useState<InvoiceModalSale | null>(null);
+  const [customerModalOrder, setCustomerModalOrder] = useState<CatalogOrder | null>(null);
+  const [copiedPhone, setCopiedPhone] = useState(false);
   const [loadingInvoiceId, setLoadingInvoiceId] = useState<string | null>(null);
 
   const currency = activeBusiness?.currency || 'BOB';
@@ -558,7 +564,20 @@ export const CatalogOrdersPage: React.FC = () => {
                         {new Date(order.created_at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-black text-slate-900 dark:text-white">{order.customer_name}</div>
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-black text-slate-900 dark:text-white">{order.customer_name}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCopiedPhone(false);
+                              setCustomerModalOrder(order);
+                            }}
+                            title="Ver datos del cliente"
+                            className="p-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 dark:text-blue-400 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                         {cleanWa && (
                           <a href={`https://wa.me/${cleanWa}`} target="_blank" rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-500 hover:underline mt-0.5">
@@ -726,6 +745,163 @@ export const CatalogOrdersPage: React.FC = () => {
         receiptFooter={settings?.receipt_footer}
         onClose={() => setInvoiceSale(null)}
       />
+
+      {/* Modal: Datos del Cliente */}
+      {customerModalOrder &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fade-in"
+            onClick={() => setCustomerModalOrder(null)}
+          >
+            <div
+              className="w-full max-w-md bg-white dark:bg-[#181615] rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+                    <User className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-black leading-tight">Datos del Cliente</h3>
+                    <p className="text-[11px] text-slate-400 font-mono">
+                      Pedido #{customerModalOrder.order_number}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCustomerModalOrder(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4 text-xs">
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-2.5">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      Nombre completo
+                    </p>
+                    <p className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
+                      {customerModalOrder.customer_name}
+                    </p>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-zinc-800">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      Teléfono / WhatsApp
+                    </p>
+                    <div className="flex items-center justify-between gap-2 mt-1">
+                      <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">
+                        {customerModalOrder.customer_phone || 'No especificado'}
+                      </span>
+                      {customerModalOrder.customer_phone && (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard
+                                ?.writeText(customerModalOrder.customer_phone || '')
+                                .catch(() => {});
+                              setCopiedPhone(true);
+                              setTimeout(() => setCopiedPhone(false), 1800);
+                            }}
+                            className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-zinc-700 text-[11px] font-bold text-slate-700 dark:text-zinc-200 hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center gap-1 cursor-pointer"
+                          >
+                            {copiedPhone ? (
+                              <>
+                                <Check className="w-3 h-3 text-emerald-500" />
+                                <span>Copiado</span>
+                              </>
+                            ) : (
+                              <>
+                                <Copy className="w-3 h-3" />
+                                <span>Copiar</span>
+                              </>
+                            )}
+                          </button>
+                          <a
+                            href={`https://wa.me/${customerModalOrder.customer_phone.replace(/[^0-9]/g, '')}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center gap-1"
+                          >
+                            <Phone className="w-3 h-3" />
+                            <span>Chat</span>
+                          </a>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-zinc-800">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      Nota / Correo / Referencia
+                    </p>
+                    <p className="text-xs font-semibold text-slate-700 dark:text-zinc-300 mt-0.5 break-words">
+                      {customerModalOrder.customer_note || 'Sin notas adicionales'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      Resumen del pedido
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-zinc-400 font-semibold">
+                      {new Date(customerModalOrder.created_at).toLocaleString('es-ES', {
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
+                    </span>
+                  </div>
+                  <div className="space-y-1 max-h-32 overflow-y-auto pr-1">
+                    {(Array.isArray(customerModalOrder.items) ? customerModalOrder.items : []).map(
+                      (it, idx) => (
+                        <div key={idx} className="flex items-center justify-between text-xs">
+                          <span className="text-slate-700 dark:text-zinc-300 font-semibold truncate pr-2">
+                            {it.quantity}x {it.name}
+                          </span>
+                          <span className="font-mono font-bold text-slate-900 dark:text-white flex-shrink-0">
+                            {formatCurrency(
+                              Number(it.price) * Number(it.quantity),
+                              customerModalOrder.currency || currency
+                            )}
+                          </span>
+                        </div>
+                      )
+                    )}
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 dark:border-zinc-800 flex items-center justify-between">
+                    <span className="font-black text-slate-700 dark:text-zinc-300">Total</span>
+                    <span className="text-base font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                      {formatCurrency(
+                        customerModalOrder.total,
+                        customerModalOrder.currency || currency
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setCustomerModalOrder(null)}
+                  className="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white font-black text-xs cursor-pointer transition-colors"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
