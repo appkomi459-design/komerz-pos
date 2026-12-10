@@ -24,6 +24,8 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
 import { formatCurrency } from '@/utils/formatters';
+import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
+import { appNotify } from '@/utils/appNotify';
 
 interface OrderItem {
   product_id: string;
@@ -205,7 +207,7 @@ export const CatalogOrdersPage: React.FC = () => {
       if (error) throw error;
       await fetchOrders();
     } catch (err: any) {
-      alert(err?.message || 'Error al confirmar pedido');
+      appNotify(err?.message || 'Error al confirmar pedido', 'error');
     } finally {
       setProcessingId(null);
     }
@@ -228,7 +230,7 @@ export const CatalogOrdersPage: React.FC = () => {
       if (error) throw error;
       await fetchOrders();
     } catch (err: any) {
-      alert(err?.message || 'Error al cancelar pedido');
+      appNotify(err?.message || 'Error al cancelar pedido', 'error');
     } finally {
       setProcessingId(null);
     }
@@ -241,6 +243,60 @@ export const CatalogOrdersPage: React.FC = () => {
       const invoiceNumber = `${settings?.invoice_prefix || 'FAC-'}${Date.now().toString().slice(-6)}`;
       const total = Number(payTarget.total || 0);
 
+      // 0. Buscar o registrar al cliente en Clientes (para que aparezca en Clientes y Ventas a Clientes)
+      let resolvedCustomerId: string | null = null;
+      const cName = (payTarget.customer_name || '').trim();
+      const cPhone = (payTarget.customer_phone || '').trim() || null;
+      const rawNote = (payTarget.customer_note || '').trim();
+      const emailMatch = rawNote.match(/[\w.+-]+@[\w-]+\.[\w.-]+/);
+      const extractedEmail = emailMatch ? emailMatch[0] : null;
+
+      if (cName) {
+        try {
+          let existingCust: { id: string } | null = null;
+          if (cPhone) {
+            const { data: byPhone } = await supabase
+              .from('customers')
+              .select('id')
+              .eq('business_id', activeBusiness.id)
+              .eq('phone', cPhone)
+              .limit(1)
+              .maybeSingle();
+            if (byPhone?.id) existingCust = byPhone;
+          }
+          if (!existingCust) {
+            const { data: byName } = await supabase
+              .from('customers')
+              .select('id')
+              .eq('business_id', activeBusiness.id)
+              .ilike('name', cName)
+              .limit(1)
+              .maybeSingle();
+            if (byName?.id) existingCust = byName;
+          }
+
+          if (existingCust?.id) {
+            resolvedCustomerId = existingCust.id;
+          } else {
+            const { data: newCust } = await supabase
+              .from('customers')
+              .insert({
+                business_id: activeBusiness.id,
+                name: cName,
+                phone: cPhone,
+                email: extractedEmail,
+                address: rawNote && rawNote !== extractedEmail ? rawNote : null,
+                is_active: true,
+              })
+              .select('id')
+              .single();
+            if (newCust?.id) resolvedCustomerId = newCust.id;
+          }
+        } catch (custErr) {
+          console.warn('No se pudo vincular cliente automáticamente:', custErr);
+        }
+      }
+
       // 1. Registrar venta real en sales
       const { data: saleData, error: saleErr } = await supabase
         .from('sales')
@@ -248,6 +304,7 @@ export const CatalogOrdersPage: React.FC = () => {
           business_id: activeBusiness.id,
           branch_id: activeMembership?.branch_id || mainBranch?.id || null,
           user_id: user?.id || null,
+          customer_id: resolvedCustomerId,
           invoice_number: invoiceNumber,
           subtotal: total,
           tax: 0,
@@ -305,8 +362,9 @@ export const CatalogOrdersPage: React.FC = () => {
 
       setPayTarget(null);
       await fetchOrders();
+      appNotify('Pedido cobrado y registrado en Ventas y Clientes.', 'success');
     } catch (err: any) {
-      alert(err?.message || 'Error al procesar el cobro del pedido');
+      appNotify(err?.message || 'Error al procesar el cobro del pedido', 'error');
     } finally {
       setProcessingId(null);
     }
@@ -581,7 +639,8 @@ export const CatalogOrdersPage: React.FC = () => {
                         {cleanWa && (
                           <a href={`https://wa.me/${cleanWa}`} target="_blank" rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-500 hover:underline mt-0.5">
-                            <Phone className="w-3 h-3" />WhatsApp
+                            <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />
+                            <span>WhatsApp</span>
                           </a>
                         )}
                         {order.customer_note && <div className="text-[11px] text-slate-400 mt-0.5">Nota: {order.customer_note}</div>}
@@ -827,9 +886,9 @@ export const CatalogOrdersPage: React.FC = () => {
                             href={`https://wa.me/${customerModalOrder.customer_phone.replace(/[^0-9]/g, '')}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center gap-1"
+                            className="px-2.5 py-1 rounded-lg bg-[#25D366] hover:bg-[#20bd5a] text-white text-[11px] font-black flex items-center gap-1"
                           >
-                            <Phone className="w-3 h-3" />
+                            <WhatsAppIcon className="w-3.5 h-3.5 text-white" />
                             <span>Chat</span>
                           </a>
                         </div>
