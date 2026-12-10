@@ -547,91 +547,115 @@ export const PublicCatalogPage: React.FC = () => {
           </div>
         )}
 
-        {/* SECCIÓN DE OFERTAS Y PROMOCIONES */}
-        {products.some(isProductPromo) && !search.trim() && selectedCategory === 'all' && (
-          <div className="mb-7">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 text-white flex items-center justify-center shadow-sm">
-                  <Flame className="w-4 h-4" />
+        {/* SECCIÓN DE OFERTAS Y PROMOCIONES (Carrusel continuo hacia la izquierda) */}
+        {products.some(isProductPromo) && !search.trim() && selectedCategory === 'all' && (() => {
+          const promoProducts = products.filter(isProductPromo);
+          const marqueeItems = promoProducts.length > 1 ? [...promoProducts, ...promoProducts] : promoProducts;
+          const durationSec = Math.max(12, promoProducts.length * 5);
+
+          return (
+            <div className="mb-7">
+              <style>{`
+                @keyframes komerzPromoMarquee {
+                  0% { transform: translateX(0); }
+                  100% { transform: translateX(-50%); }
+                }
+                .komerz-promo-track {
+                  display: flex;
+                  width: max-content;
+                  gap: 0.75rem;
+                  animation: komerzPromoMarquee ${durationSec}s linear infinite;
+                }
+                .komerz-promo-wrap:hover .komerz-promo-track,
+                .komerz-promo-wrap:active .komerz-promo-track {
+                  animation-play-state: paused;
+                }
+              `}</style>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-7 h-7 rounded-xl bg-gradient-to-br from-orange-500 to-rose-600 text-white flex items-center justify-center shadow-sm">
+                    <Flame className="w-4 h-4" />
+                  </span>
+                  <h3 className={`text-base sm:text-lg font-black tracking-tight ${theme.navText}`}>
+                    Ofertas Especiales
+                  </h3>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-500 text-[10px] font-black uppercase">
+                  Promociones
                 </span>
-                <h3 className={`text-base sm:text-lg font-black tracking-tight ${theme.navText}`}>
-                  Ofertas Especiales
-                </h3>
               </div>
-              <span className="px-2.5 py-0.5 rounded-full bg-orange-500/15 text-orange-500 text-[10px] font-black uppercase">
-                Promociones
-              </span>
-            </div>
 
-            <div className="flex gap-3 overflow-x-auto pb-2 scrollbar-none">
-              {products.filter(isProductPromo).map((p) => {
-                const qtyInCart = getCartQuantity(p.id);
-                const stockAvailable = Number(p.stock);
-                const isOutOfStock = stockAvailable <= 0;
-                const isDiscount = (p.promo_type || 'discount') === 'discount';
-                const promoVal = getEffectiveUnitPrice(p);
-                const pct =
-                  isDiscount && Number(p.sale_price) > 0
-                    ? Math.round(((Number(p.sale_price) - promoVal) / Number(p.sale_price)) * 100)
-                    : 0;
-                const detailText = getPromoDetailText(p);
+              <div className="komerz-promo-wrap overflow-hidden pb-2">
+                <div className={promoProducts.length > 1 ? 'komerz-promo-track' : 'flex gap-3 overflow-x-auto scrollbar-none'}>
+                  {marqueeItems.map((p, idx) => {
+                    const qtyInCart = getCartQuantity(p.id);
+                    const stockAvailable = Number(p.stock);
+                    const isOutOfStock = stockAvailable <= 0;
+                    const isDiscount = (p.promo_type || 'discount') === 'discount';
+                    const promoVal = getEffectiveUnitPrice(p);
+                    const pct =
+                      isDiscount && Number(p.sale_price) > 0
+                        ? Math.round(((Number(p.sale_price) - promoVal) / Number(p.sale_price)) * 100)
+                        : 0;
+                    const detailText = getPromoDetailText(p);
 
-                return (
-                  <div
-                    key={`promo-${p.id}`}
-                    className={`w-44 sm:w-48 flex-shrink-0 border-2 border-orange-500/40 rounded-2xl p-2.5 flex flex-col justify-between gap-2 transition-all group ${theme.cardBg}`}
-                  >
-                    <div>
-                      <div className="w-full aspect-square rounded-xl overflow-hidden relative mb-2 bg-slate-100 dark:bg-zinc-900">
-                        {p.image_url ? (
-                          <img src={p.image_url} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center"><Package className="w-7 h-7 opacity-30" /></div>
-                        )}
-                        <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
-                          {p.promo_label || 'OFERTA'} {pct > 0 ? `-${pct}%` : ''}
-                        </span>
+                    return (
+                      <div
+                        key={`promo-${p.id}-${idx}`}
+                        className={`w-40 sm:w-48 flex-shrink-0 border-2 border-orange-500/40 rounded-2xl p-2.5 flex flex-col justify-between gap-2 transition-all group ${theme.cardBg}`}
+                      >
+                        <div>
+                          <div className="w-full aspect-square rounded-xl overflow-hidden relative mb-2 bg-slate-100 dark:bg-zinc-900">
+                            {p.image_url ? (
+                              <img src={p.image_url} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
+                            ) : (
+                              <div className="w-full h-full flex items-center justify-center"><Package className="w-7 h-7 opacity-30" /></div>
+                            )}
+                            <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
+                              {p.promo_label || 'OFERTA'} {pct > 0 ? `-${pct}%` : ''}
+                            </span>
+                          </div>
+                          <h4 className={`font-bold text-xs line-clamp-2 leading-snug ${theme.cardTitle}`}>
+                            {p.name}
+                          </h4>
+                          <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                            <span className={`text-sm font-black ${isDiscount ? 'text-orange-500' : theme.cardPrice}`}>
+                              {formatMoney(promoVal)}
+                            </span>
+                            {isDiscount && (
+                              <span className="text-[11px] line-through opacity-55">
+                                {formatMoney(p.sale_price)}
+                              </span>
+                            )}
+                          </div>
+                          {detailText && (
+                            <p className="text-[10px] font-bold text-orange-500 mt-0.5 leading-tight">
+                              {detailText}
+                            </p>
+                          )}
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={isOutOfStock || qtyInCart >= stockAvailable}
+                          onClick={() => addToCart(p)}
+                          className={`w-full py-1.5 px-2 rounded-xl text-[11px] font-black uppercase flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
+                            isOutOfStock
+                              ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                              : 'bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white shadow-sm active:scale-95'
+                          }`}
+                        >
+                          <ShoppingCart className="w-3 h-3" />
+                          <span>{qtyInCart > 0 ? `En carrito (${qtyInCart})` : isOutOfStock ? 'Agotado' : 'Aprovechar'}</span>
+                        </button>
                       </div>
-                      <h4 className={`font-bold text-xs line-clamp-2 leading-snug ${theme.cardTitle}`}>
-                        {p.name}
-                      </h4>
-                      <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
-                        <span className={`text-sm font-black ${isDiscount ? 'text-orange-500' : theme.cardPrice}`}>
-                          {formatMoney(promoVal)}
-                        </span>
-                        {isDiscount && (
-                          <span className="text-[11px] line-through opacity-55">
-                            {formatMoney(p.sale_price)}
-                          </span>
-                        )}
-                      </div>
-                      {detailText && (
-                        <p className="text-[10px] font-bold text-orange-500 mt-0.5 leading-tight">
-                          {detailText}
-                        </p>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      disabled={isOutOfStock || qtyInCart >= stockAvailable}
-                      onClick={() => addToCart(p)}
-                      className={`w-full py-1.5 px-2 rounded-xl text-[11px] font-black uppercase flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
-                        isOutOfStock
-                          ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
-                          : 'bg-gradient-to-r from-orange-500 to-rose-600 hover:from-orange-400 hover:to-rose-500 text-white shadow-sm active:scale-95'
-                      }`}
-                    >
-                      <ShoppingCart className="w-3 h-3" />
-                      <span>{qtyInCart > 0 ? `En carrito (${qtyInCart})` : isOutOfStock ? 'Agotado' : 'Aprovechar'}</span>
-                    </button>
-                  </div>
-                );
-              })}
+                    );
+                  })}
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* TÍTULO DE SECCIÓN PRODUCTOS */}
         <div className="flex items-center justify-between mb-3.5">
@@ -643,7 +667,7 @@ export const PublicCatalogPage: React.FC = () => {
           </span>
         </div>
 
-        {/* LISTADO DE PRODUCTOS (2 COLS MÓVIL / 4 COLS PC) */}
+        {/* LISTADO DE PRODUCTOS (3 COLS CUADRADAS MÓVIL / 4 COLS PC) */}
         {filteredProducts.length === 0 ? (
           <div className={`py-20 text-center rounded-3xl border ${theme.cardBg}`}>
             <Package className="w-12 h-12 mx-auto mb-2 opacity-30" />
@@ -651,7 +675,7 @@ export const PublicCatalogPage: React.FC = () => {
             <p className={`text-xs mt-1 ${theme.navSubtext}`}>Prueba con otra palabra en el buscador</p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 sm:gap-4">
+          <div className="grid grid-cols-3 md:grid-cols-4 gap-2 sm:gap-4">
             {filteredProducts.map((p) => {
               const qtyInCart = getCartQuantity(p.id);
               const stockAvailable = Number(p.stock);
@@ -660,12 +684,12 @@ export const PublicCatalogPage: React.FC = () => {
               return (
                 <div
                   key={p.id}
-                  className={`border rounded-2xl p-2.5 sm:p-3 flex flex-col justify-between gap-2.5 transition-all group overflow-hidden min-w-0 ${theme.cardBg}`}
+                  className={`border rounded-xl sm:rounded-2xl p-1.5 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 transition-all group overflow-hidden min-w-0 ${theme.cardBg}`}
                 >
                   <div className="min-w-0">
                     {/* FOTO */}
                     <div
-                      className={`w-full aspect-square rounded-xl overflow-hidden flex items-center justify-center relative mb-2.5 border ${
+                      className={`w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden flex items-center justify-center relative mb-1.5 sm:mb-2.5 border ${
                         theme.isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-slate-100 border-slate-200/70'
                       }`}
                     >
@@ -708,23 +732,23 @@ export const PublicCatalogPage: React.FC = () => {
 
                     {/* INFO */}
                     <h4
-                      className={`font-bold text-xs sm:text-sm line-clamp-2 leading-snug break-words ${theme.cardTitle}`}
+                      className={`font-bold text-[11px] sm:text-sm line-clamp-2 leading-snug break-words ${theme.cardTitle}`}
                       title={p.name}
                     >
                       {p.name}
                     </h4>
-                    <div className="mt-1 flex items-baseline gap-1.5 flex-wrap">
+                    <div className="mt-1 flex items-baseline gap-1 sm:gap-1.5 flex-wrap">
                       {isProductPromo(p) && (p.promo_type || 'discount') === 'discount' ? (
                         <>
-                          <span className="text-sm sm:text-base font-black text-orange-500 tracking-tight">
+                          <span className="text-xs sm:text-base font-black text-orange-500 tracking-tight">
                             {formatMoney(getEffectiveUnitPrice(p))}
                           </span>
-                          <span className="text-[11px] line-through opacity-55">
+                          <span className="text-[10px] sm:text-[11px] line-through opacity-55">
                             {formatMoney(p.sale_price)}
                           </span>
                         </>
                       ) : (
-                        <span className={`text-sm sm:text-base font-black tracking-tight block truncate ${theme.cardPrice}`}>
+                        <span className={`text-xs sm:text-base font-black tracking-tight block truncate ${theme.cardPrice}`}>
                           {formatMoney(p.sale_price)}
                         </span>
                       )}
@@ -737,13 +761,13 @@ export const PublicCatalogPage: React.FC = () => {
                   </div>
 
                   {/* CONTROLES DE CARRITO */}
-                  <div className={`pt-2 border-t min-w-0 ${theme.isDark ? 'border-zinc-800' : 'border-slate-100'}`}>
+                  <div className={`pt-1.5 sm:pt-2 border-t min-w-0 ${theme.isDark ? 'border-zinc-800' : 'border-slate-100'}`}>
                     {qtyInCart === 0 ? (
                       <button
                         type="button"
                         disabled={isOutOfStock}
                         onClick={() => addToCart(p)}
-                        className={`w-full py-2 px-2 rounded-xl text-xs font-black uppercase tracking-tight flex items-center justify-center gap-1.5 transition-all overflow-hidden ${
+                        className={`w-full py-1.5 sm:py-2 px-1.5 sm:px-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-tight flex items-center justify-center gap-1 sm:gap-1.5 transition-all overflow-hidden ${
                           isOutOfStock
                             ? theme.isDark
                               ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
