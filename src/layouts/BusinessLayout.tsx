@@ -211,6 +211,7 @@ export const BusinessLayout: React.FC = () => {
           { name: t('nav.pos', 'Venta (Caja)'), path: '/app/pos', icon: ShoppingCart, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
           { name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
           { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
+          { name: t('nav.categories', 'Categorías'), path: '/app/categories', icon: Tags, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
           { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
           { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
           { name: t('nav.promotions', 'Promociones'), path: '/app/promotions', icon: Flame, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' },
@@ -231,7 +232,6 @@ export const BusinessLayout: React.FC = () => {
         title: t('nav.purchases_catalog', 'COMPRAS, GASTOS Y CATÁLOGO'),
         collapsible: true,
         items: [
-          { name: t('nav.categories', 'Categorías'), path: '/app/categories', icon: Tags, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
           { name: t('nav.suppliers', 'Proveedores'), path: '/app/suppliers', icon: Truck, activeGradient: 'bg-gradient-to-r from-[#2980b9] to-[#2c3e50] shadow-blue-600/30 text-white' },
           { name: t('nav.purchases', 'Compras'), path: '/app/purchases', icon: ShoppingBag, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
           { name: t('nav.expenses', 'Gastos'), path: '/app/expenses', icon: TrendingDown, activeGradient: 'bg-gradient-to-r from-rose-600 to-rose-700 shadow-rose-600/30 text-white' },
