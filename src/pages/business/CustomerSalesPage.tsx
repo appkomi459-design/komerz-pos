@@ -1079,8 +1079,95 @@ export const CustomerSalesPage: React.FC = () => {
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
+          <>
+            {/* Vista Móvil */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+              {filteredSales.map((sale) => (
+                <div key={sale.id} className="p-4 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-zinc-800 font-mono font-black text-xs text-slate-900 dark:text-zinc-100 border border-slate-200/80 dark:border-zinc-700">
+                      {sale.invoice_number}
+                    </span>
+                    <span className="text-[11px] font-bold text-slate-500">
+                      {formatDayAndDate(sale.created_at)} · {formatTimeOnly(sale.created_at)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-black text-sm text-slate-900 dark:text-zinc-100 truncate">
+                        {sale.customer_name}
+                      </p>
+                      <p className="text-[11px] font-mono text-slate-400">
+                        NIT/CI: {sale.customer_nit} · {sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'transfer' ? 'QR/Trans.' : 'Tarjeta'}
+                      </p>
+                    </div>
+                    <span className="font-mono font-black text-base text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                      {formatCurrency(sale.total, currency)}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap gap-1">
+                    {(sale.items || []).slice(0, 3).map((item, idx) => (
+                      <span
+                        key={idx}
+                        className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-[11px] font-bold text-slate-700 dark:text-zinc-300"
+                      >
+                        {item.product?.name || 'Producto'} x{item.quantity}
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center justify-end gap-1.5 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSaleForInvoice(sale)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-white text-xs font-black cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Factura</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openInvoiceWhatsApp(
+                          {
+                            ...sale,
+                            customer_phone: sale.customer?.phone || sale.customer_phone || null,
+                            customer_email: sale.customer?.email || null,
+                          },
+                          activeBusiness
+                        )
+                      }
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#25D366] text-white text-xs font-black cursor-pointer"
+                    >
+                      <WhatsAppIcon className="w-3.5 h-3.5 fill-white" />
+                      <span>WhatsApp</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePrintThermalTicket(sale, '80mm')}
+                      className="p-1.5 rounded-xl border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 cursor-pointer"
+                      title="Imprimir Ticket"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSaleToDelete(sale)}
+                      className="p-1.5 rounded-xl border border-rose-200 dark:border-rose-900/60 text-rose-600 cursor-pointer"
+                      title="Eliminar"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Vista Escritorio */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-xs">
               <thead className="bg-slate-50 dark:bg-zinc-800/60 uppercase tracking-wider text-slate-500 dark:text-zinc-400 border-b border-slate-200/80 dark:border-zinc-800 font-black text-[10px]">
                 <tr>
                   <th className="py-3.5 pl-4 pr-2 w-10 text-center">
@@ -1283,7 +1370,8 @@ export const CustomerSalesPage: React.FC = () => {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </Card>
 

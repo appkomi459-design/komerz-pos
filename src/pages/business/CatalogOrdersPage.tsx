@@ -623,8 +623,150 @@ export const CatalogOrdersPage: React.FC = () => {
         </div>
       ) : (
         <div className="bg-white dark:bg-[#181615] rounded-2xl border border-slate-200 dark:border-zinc-800 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+          {/* Vista Móvil (Tarjetas ordenadas) */}
+          <div className="md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+            {filteredOrders.map((order) => {
+              const meta = STATUS_META[order.status];
+              const items = Array.isArray(order.items) ? order.items : [];
+              const cleanWa = (order.customer_phone || '').replace(/[^0-9]/g, '');
+              return (
+                <div key={order.id} className="p-4 space-y-2.5 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono font-black text-slate-900 dark:text-white">
+                      #{order.order_number}
+                    </span>
+                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border ${meta.badgeCls}`}>
+                      {meta.label}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-black text-slate-900 dark:text-white truncate">
+                          {order.customer_name}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCopiedPhone(false);
+                            setCustomerModalOrder(order);
+                          }}
+                          title="Ver datos del cliente"
+                          className="p-1 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/50 dark:text-blue-400 cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+                        {cleanWa && (
+                          <a
+                            href={`https://wa.me/${cleanWa}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-500"
+                          >
+                            <WhatsAppIcon className="w-3.5 h-3.5 text-[#25D366]" />
+                          </a>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        {new Date(order.created_at).toLocaleString('es-ES', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                    <span className="font-mono font-black text-sm text-emerald-500 whitespace-nowrap">
+                      {formatCurrency(Number(order.total || 0), order.currency || currency)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-0.5 text-[11px] text-slate-600 dark:text-zinc-300">
+                    {items.map((it, idx) => (
+                      <div key={idx}>
+                        {it.quantity}x {it.name} — {formatCurrency(Number(it.price) * Number(it.quantity), order.currency || currency)}
+                      </div>
+                    ))}
+                  </div>
+
+                  {(order.status === 'pending' || order.status === 'confirmed') && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {order.status === 'pending' && (
+                        <button
+                          type="button"
+                          disabled={processingId === order.id}
+                          onClick={() => handleConfirmOrder(order)}
+                          className="flex-1 py-1.5 px-2.5 rounded-lg bg-blue-600 text-white text-[11px] font-black cursor-pointer disabled:opacity-50"
+                        >
+                          Confirmar
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={processingId === order.id}
+                        onClick={() => { setPayTarget(order); setPaymentMethod('cash'); }}
+                        className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-black cursor-pointer disabled:opacity-50"
+                      >
+                        Completado y Pagado
+                      </button>
+                      <button
+                        type="button"
+                        disabled={processingId === order.id}
+                        onClick={() => handleCancelOrder(order)}
+                        className="py-1.5 px-2.5 rounded-lg bg-rose-500/15 text-rose-500 text-[11px] font-black cursor-pointer disabled:opacity-50"
+                      >
+                        Cancelar
+                      </button>
+                    </div>
+                  )}
+
+                  {order.status === 'paid' && (
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        disabled={loadingInvoiceId === order.id}
+                        onClick={() => handleOpenInvoice(order)}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 text-[11px] font-black cursor-pointer disabled:opacity-50"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{loadingInvoiceId === order.id ? 'Cargando...' : 'Ver Factura'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openInvoiceWhatsApp(
+                            {
+                              id: order.sale_id || order.id,
+                              invoice_number: order.order_number,
+                              created_at: order.paid_at || order.created_at,
+                              customer_name: order.customer_name || 'Consumidor Final',
+                              customer_phone: order.customer_phone || null,
+                              payment_method: order.payment_method,
+                              subtotal: Number(order.total || 0),
+                              tax: 0,
+                              total: Number(order.total || 0),
+                              items: items.map((it) => ({
+                                quantity: Number(it.quantity),
+                                unit_price: Number(it.price),
+                                total_price: Number(it.price) * Number(it.quantity),
+                                product: { name: it.name },
+                              })),
+                            },
+                            activeBusiness,
+                            order.customer_phone
+                          );
+                        }}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-[#25D366] text-white text-[11px] font-black cursor-pointer"
+                      >
+                        <WhatsAppIcon className="w-3.5 h-3.5 fill-white" />
+                        <span>Enviar</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Vista Escritorio (Tabla) */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full min-w-[820px] text-xs">
               <thead className="bg-slate-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800">
                 <tr>
                   <th className="px-4 py-3 text-left font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Pedido</th>
