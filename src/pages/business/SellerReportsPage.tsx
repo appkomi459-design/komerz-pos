@@ -1,4 +1,5 @@
 ﻿import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Store,
   DollarSign,
@@ -12,6 +13,11 @@ import {
   Calendar,
   Percent,
   Printer,
+  Eye,
+  X,
+  Clock,
+  Package,
+  Receipt,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -22,14 +28,27 @@ import { useLanguage } from '@/contexts/LanguageContext';
 
 type TimeRange = 'today' | 'week' | 'month' | 'all' | 'custom';
 
+interface DetailedSaleItem {
+  productId: string;
+  name: string;
+  imageUrl?: string | null;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  costPrice: number;
+}
+
 interface DetailedSale {
   id: string;
+  invoice_number: string;
+  payment_method: string | null;
   user_id: string | null;
   branch_id: string | null;
   total: number;
   cost: number;
   profit: number;
   created_at: string;
+  items: DetailedSaleItem[];
 }
 
 interface SellerInfo {
@@ -88,6 +107,15 @@ export const SellerReportsPage: React.FC = () => {
   const [branches, setBranches] = useState<{ id: string; name: string; is_main: boolean }[]>([]);
   const [sellers, setSellers] = useState<SellerInfo[]>([]);
   const [detailedSales, setDetailedSales] = useState<DetailedSale[]>([]);
+  const [detailTarget, setDetailTarget] = useState<{
+    sellerName: string;
+    sellerEmail: string;
+    sellerRole: string;
+    branchName: string;
+    sales: DetailedSale[];
+    totalSold: number;
+    totalProfit: number;
+  } | null>(null);
 
   /* ─────────────────────────── Carga de datos ─────────────────────────── */
   const fetchData = useCallback(async () => {
@@ -110,13 +138,13 @@ export const SellerReportsPage: React.FC = () => {
           .order('created_at', { ascending: false }),
         supabase
           .from('sales')
-          .select('id, user_id, branch_id, total, status, created_at')
+          .select('id, invoice_number, payment_method, user_id, branch_id, total, status, created_at')
           .eq('business_id', activeBusiness.id)
           .eq('status', 'completed')
           .order('created_at', { ascending: false }),
         supabase
           .from('products')
-          .select('id, cost_price, sale_price')
+          .select('id, name, image_url, cost_price, sale_price')
           .eq('business_id', activeBusiness.id),
       ]);
 
@@ -126,49 +154,68 @@ export const SellerReportsPage: React.FC = () => {
       const membersData = membersRes.data || [];
       const rawSales = salesRes.data || [];
 
-      // 2. Obtener items de ventas para calcular costos reales y ganancias
+      // 2. Obtener items de ventas para calcular costos reales, ganancias y detalle de productos
       const saleIds = rawSales.map((s) => s.id);
-      let saleItemsBySale: Record<string, { product_id: string; quantity: number }[]> = {};
+      let saleItemsBySale: Record<string, { product_id: string; quantity: number; unit_price: number; total_price: number }[]> = {};
       if (saleIds.length > 0) {
         const { data: itemsData } = await supabase
           .from('sale_items')
-          .select('sale_id, product_id, quantity')
+          .select('sale_id, product_id, quantity, unit_price, total_price')
           .in('sale_id', saleIds.slice(0, 500));
         (itemsData || []).forEach((it: any) => {
           if (!saleItemsBySale[it.sale_id]) saleItemsBySale[it.sale_id] = [];
+          const qty = Number(it.quantity) || 1;
+          const unitP = Number(it.unit_price) || 0;
           saleItemsBySale[it.sale_id].push({
             product_id: it.product_id,
-            quantity: Number(it.quantity) || 1,
+            quantity: qty,
+            unit_price: unitP,
+            total_price: Number(it.total_price) || qty * unitP,
           });
         });
       }
 
-      // Mapa de costo de productos
-      const productCostMap: Record<string, number> = {};
+      // Mapa de info y costo de productos
+      const productInfoMap: Record<string, { name: string; imageUrl?: string | null; costPrice: number }> = {};
       (productsRes.data || []).forEach((p: any) => {
-        productCostMap[p.id] = Number(p.cost_price) || 0;
+        productInfoMap[p.id] = {
+          name: p.name || 'Producto',
+          imageUrl: p.image_url || null,
+          costPrice: Number(p.cost_price) || 0,
+        };
       });
 
-      // 3. Procesar ventas con ganancia
+      // 3. Procesar ventas con ganancia y detalle de ítems
       const processedSales: DetailedSale[] = rawSales.map((s: any) => {
-        const items = saleItemsBySale[s.id] || [];
+        const rawItems = saleItemsBySale[s.id] || [];
         let totalCost = 0;
-        if (items.length > 0) {
-          items.forEach((it) => {
-            const cost = productCostMap[it.product_id] || 0;
-            totalCost += cost * it.quantity;
-          });
-        }
+        const detailedItems: DetailedSaleItem[] = rawItems.map((it) => {
+          const pInfo = productInfoMap[it.product_id];
+          const costPrice = pInfo?.costPrice || 0;
+          totalCost += costPrice * it.quantity;
+          return {
+            productId: it.product_id,
+            name: pInfo?.name || 'Producto',
+            imageUrl: pInfo?.imageUrl || null,
+            quantity: it.quantity,
+            unitPrice: it.unit_price,
+            totalPrice: it.total_price,
+            costPrice,
+          };
+        });
         const total = Number(s.total) || 0;
-        const profit = items.length > 0 && totalCost > 0 ? Math.max(0, total - totalCost) : Math.max(0, total * 0.4);
+        const profit = detailedItems.length > 0 && totalCost > 0 ? Math.max(0, total - totalCost) : Math.max(0, total * 0.4);
         return {
           id: s.id,
+          invoice_number: s.invoice_number || s.id.slice(0, 8),
+          payment_method: s.payment_method || null,
           user_id: s.user_id,
           branch_id: s.branch_id,
           total,
           cost: totalCost,
           profit,
           created_at: s.created_at,
+          items: detailedItems,
         };
       });
       setDetailedSales(processedSales);
@@ -263,6 +310,7 @@ export const SellerReportsPage: React.FC = () => {
       totalSold: number;
       cost: number;
       profit: number;
+      sales: DetailedSale[];
     };
 
     type BranchBlock = {
@@ -337,6 +385,7 @@ export const SellerReportsPage: React.FC = () => {
           totalSold: 0,
           cost: 0,
           profit: 0,
+          sales: [],
         };
       }
 
@@ -344,6 +393,7 @@ export const SellerReportsPage: React.FC = () => {
       bBlock.sellers[uid].totalSold += sale.total;
       bBlock.sellers[uid].cost += sale.cost;
       bBlock.sellers[uid].profit += sale.profit;
+      bBlock.sellers[uid].sales.push(sale);
     });
 
     const branchList = Object.values(branchMap).sort((a, b) => b.totalSales - a.totalSales);
@@ -915,102 +965,412 @@ export const SellerReportsPage: React.FC = () => {
 
                 {/* Tabla de Vendedores */}
                 {sellerEntries.length === 0 ? (
-                  <div className="p-6 text-center text-slate-400 text-xs">
+                  <div className="p-8 text-center text-slate-400 text-xs">
                     Sin ventas registradas en esta sucursal para el período seleccionado.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left table-fixed text-xs">
-                      <thead className="bg-white dark:bg-zinc-900 text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100 dark:border-zinc-800">
-                        <tr>
-                          <th className="py-2.5 px-3 w-[26%]">{t('seller_report.seller', 'Vendedor')}</th>
-                          <th className="py-2.5 px-2 text-center w-[10%]">{t('common.tickets', 'Tickets')}</th>
-                          <th className="py-2.5 px-2 text-right w-[17%]">{t('seller_report.sales', 'Total Vendido')}</th>
-                          <th className="py-2.5 px-2 text-right w-[15%]">{t('seller_report.cost', 'Costo')}</th>
-                          <th className="py-2.5 px-2 text-right w-[16%]">{t('seller_report.profit', 'Ganancia Neta')}</th>
-                          <th className="py-2.5 px-2 text-center w-[8%]">{t('seller_report.margin_col', 'Margen %')}</th>
-                          <th className="py-2.5 px-3 text-right w-[8%]">Aporte</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-zinc-800 font-bold">
-                        {sellerEntries.map((seller) => {
-                          const sellerMargin = seller.totalSold > 0 ? (seller.profit / seller.totalSold) * 100 : 0;
-                          const shareOfBranch = b.totalSales > 0 ? (seller.totalSold / b.totalSales) * 100 : 0;
+                  <>
+                    {/* Vista Móvil (Tarjetas ordenadas) */}
+                    <div className="md:hidden divide-y divide-slate-100 dark:divide-zinc-800">
+                      {sellerEntries.map((seller) => {
+                        const sellerMargin = seller.totalSold > 0 ? (seller.profit / seller.totalSold) * 100 : 0;
+                        const shareOfBranch = b.totalSales > 0 ? (seller.totalSold / b.totalSales) * 100 : 0;
+                        const roleLabel =
+                          seller.role === 'owner' ? 'Propietario' : seller.role === 'admin' ? 'Admin' : 'Vendedor';
 
-                          return (
-                            <tr key={seller.userId} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/40">
-                              {/* Vendedor */}
-                              <td className="py-2.5 px-3">
-                                <div className="flex items-center gap-2 min-w-0">
-                                  <div className="w-7 h-7 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-[11px] shrink-0 shadow-xs">
-                                    {seller.fullName.slice(0, 2).toUpperCase()}
-                                  </div>
-                                  <div className="min-w-0 flex-1">
-                                    <div className="text-slate-900 dark:text-zinc-100 font-black text-xs truncate" title={seller.fullName}>
+                        return (
+                          <div key={seller.userId} className="p-4 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-xs">
+                                  {seller.fullName.slice(0, 2).toUpperCase()}
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-slate-900 dark:text-zinc-100 font-black text-xs truncate">
                                       {seller.fullName}
-                                    </div>
-                                    {seller.email && (
-                                      <div className="text-[10px] text-slate-400 font-mono truncate" title={seller.email}>
-                                        {seller.email}
-                                      </div>
-                                    )}
+                                    </span>
+                                    <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-[9px] font-bold text-slate-500">
+                                      {roleLabel}
+                                    </span>
                                   </div>
+                                  {seller.email && (
+                                    <p className="text-[10px] text-slate-400 font-mono truncate">{seller.email}</p>
+                                  )}
                                 </div>
-                              </td>
+                              </div>
 
-                              {/* Tickets */}
-                              <td className="py-2.5 px-2 text-center font-mono text-slate-700 dark:text-zinc-300 text-xs">
-                                {seller.salesCount}
-                              </td>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setDetailTarget({
+                                    sellerName: seller.fullName,
+                                    sellerEmail: seller.email,
+                                    sellerRole: roleLabel,
+                                    branchName: b.branchName,
+                                    sales: seller.sales,
+                                    totalSold: seller.totalSold,
+                                    totalProfit: seller.profit,
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 border border-blue-200/80 dark:border-blue-800/80 text-[11px] font-black cursor-pointer shrink-0 transition-colors"
+                              >
+                                <Eye className="w-3.5 h-3.5" />
+                                <span>Detalle</span>
+                              </button>
+                            </div>
 
-                              {/* Facturado */}
-                              <td className="py-2.5 px-2 text-right font-mono font-black text-slate-900 dark:text-zinc-100 text-xs truncate">
-                                {formatCurrency(seller.totalSold, activeBusiness?.currency || 'BOB')}
-                              </td>
-
-                              {/* Costo */}
-                              <td className="py-2.5 px-2 text-right font-mono text-slate-500 dark:text-zinc-400 text-xs truncate">
-                                {formatCurrency(seller.cost, activeBusiness?.currency || 'BOB')}
-                              </td>
-
-                              {/* Ganancia */}
-                              <td className="py-2.5 px-2 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs truncate">
-                                + {formatCurrency(seller.profit, activeBusiness?.currency || 'BOB')}
-                              </td>
-
-                              {/* Margen */}
-                              <td className="py-2.5 px-2 text-center">
-                                <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[9px] font-black bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                  {sellerMargin.toFixed(1)}%
+                            <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 text-center">
+                              <div>
+                                <span className="text-[9px] uppercase font-black text-slate-400 block">Tickets</span>
+                                <span className="font-mono font-black text-xs text-slate-800 dark:text-zinc-200">
+                                  {seller.salesCount}
                                 </span>
-                              </td>
+                              </div>
+                              <div>
+                                <span className="text-[9px] uppercase font-black text-slate-400 block">Ventas</span>
+                                <span className="font-mono font-black text-xs text-slate-900 dark:text-white">
+                                  {formatCurrency(seller.totalSold, activeBusiness?.currency || 'BOB')}
+                                </span>
+                              </div>
+                              <div>
+                                <span className="text-[9px] uppercase font-black text-emerald-600 dark:text-emerald-400 block">Ganancia</span>
+                                <span className="font-mono font-black text-xs text-emerald-600 dark:text-emerald-400">
+                                  +{formatCurrency(seller.profit, activeBusiness?.currency || 'BOB')}
+                                </span>
+                              </div>
+                            </div>
 
-                              {/* Aporte */}
-                              <td className="py-2.5 px-3 text-right">
-                                <div className="flex items-center justify-end gap-1.5">
-                                  <div className="w-12 bg-slate-100 dark:bg-zinc-800 rounded-full h-1.5 overflow-hidden">
-                                    <div
-                                      className="bg-emerald-500 h-full rounded-full transition-all"
-                                      style={{ width: `${Math.min(100, Math.max(0, shareOfBranch))}%` }}
-                                    />
+                            <div className="flex items-center justify-between text-[10px] text-slate-500">
+                              <span>
+                                Margen:{' '}
+                                <strong className="text-emerald-600 dark:text-emerald-400">
+                                  {sellerMargin.toFixed(1)}%
+                                </strong>
+                              </span>
+                              <span>
+                                Aporte sucursal: <strong className="font-mono">{shareOfBranch.toFixed(0)}%</strong>
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Vista Escritorio (Tabla Mejorada) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full min-w-[780px] text-left text-xs">
+                        <thead className="bg-slate-50/90 dark:bg-zinc-900/90 text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 border-b border-slate-200/80 dark:border-zinc-800">
+                          <tr>
+                            <th className="py-3 px-4">{t('seller_report.seller', 'Vendedor')}</th>
+                            <th className="py-3 px-3 text-center">{t('common.tickets', 'Tickets')}</th>
+                            <th className="py-3 px-3 text-right">{t('seller_report.sales', 'Ventas')}</th>
+                            <th className="py-3 px-3 text-right">{t('seller_report.cost', 'Costo Mercadería')}</th>
+                            <th className="py-3 px-3 text-right">{t('seller_report.profit', 'Ganancia')}</th>
+                            <th className="py-3 px-3 text-center">{t('seller_report.margin_col', 'Margen')}</th>
+                            <th className="py-3 px-3 text-right">Aporte</th>
+                            <th className="py-3 px-4 text-center">Detalle</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100 dark:divide-zinc-800/80 font-bold">
+                          {sellerEntries.map((seller, idx) => {
+                            const sellerMargin = seller.totalSold > 0 ? (seller.profit / seller.totalSold) * 100 : 0;
+                            const shareOfBranch = b.totalSales > 0 ? (seller.totalSold / b.totalSales) * 100 : 0;
+                            const roleLabel =
+                              seller.role === 'owner' ? 'Propietario' : seller.role === 'admin' ? 'Admin' : 'Vendedor';
+
+                            return (
+                              <tr
+                                key={seller.userId}
+                                className={`transition-colors hover:bg-emerald-50/40 dark:hover:bg-emerald-950/15 ${
+                                  idx % 2 === 1 ? 'bg-slate-50/35 dark:bg-zinc-900/30' : ''
+                                }`}
+                              >
+                                {/* Vendedor */}
+                                <td className="py-3.5 px-4">
+                                  <div className="flex items-center gap-3 min-w-0">
+                                    <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-xs shrink-0 shadow-xs">
+                                      {seller.fullName.slice(0, 2).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-slate-900 dark:text-zinc-100 font-black text-xs truncate" title={seller.fullName}>
+                                          {seller.fullName}
+                                        </span>
+                                        <span className="px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-zinc-800 text-[9px] font-extrabold text-slate-500 dark:text-zinc-400">
+                                          {roleLabel}
+                                        </span>
+                                      </div>
+                                      {seller.email && (
+                                        <div className="text-[10px] text-slate-400 font-mono truncate mt-0.5" title={seller.email}>
+                                          {seller.email}
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
-                                  <span className="font-mono text-[10px] text-slate-500 font-bold shrink-0">
-                                    {shareOfBranch.toFixed(0)}%
+                                </td>
+
+                                {/* Tickets */}
+                                <td className="py-3.5 px-3 text-center">
+                                  <span className="inline-flex items-center justify-center min-w-[28px] px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-zinc-800 font-mono font-black text-slate-800 dark:text-zinc-200 text-xs">
+                                    {seller.salesCount}
                                   </span>
-                                </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
+                                </td>
+
+                                {/* Ventas */}
+                                <td className="py-3.5 px-3 text-right font-mono font-black text-slate-900 dark:text-zinc-100 text-xs whitespace-nowrap">
+                                  {formatCurrency(seller.totalSold, activeBusiness?.currency || 'BOB')}
+                                </td>
+
+                                {/* Costo */}
+                                <td className="py-3.5 px-3 text-right font-mono text-slate-500 dark:text-zinc-400 text-xs whitespace-nowrap">
+                                  {formatCurrency(seller.cost, activeBusiness?.currency || 'BOB')}
+                                </td>
+
+                                {/* Ganancia */}
+                                <td className="py-3.5 px-3 text-right font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs whitespace-nowrap">
+                                  + {formatCurrency(seller.profit, activeBusiness?.currency || 'BOB')}
+                                </td>
+
+                                {/* Margen */}
+                                <td className="py-3.5 px-3 text-center">
+                                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-50 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800">
+                                    {sellerMargin.toFixed(1)}%
+                                  </span>
+                                </td>
+
+                                {/* Aporte */}
+                                <td className="py-3.5 px-3 text-right">
+                                  <div className="flex items-center justify-end gap-2">
+                                    <div className="w-16 bg-slate-100 dark:bg-zinc-800 rounded-full h-2 overflow-hidden">
+                                      <div
+                                        className="bg-gradient-to-r from-emerald-500 to-teal-500 h-full rounded-full transition-all"
+                                        style={{ width: `${Math.min(100, Math.max(0, shareOfBranch))}%` }}
+                                      />
+                                    </div>
+                                    <span className="font-mono text-[11px] text-slate-600 dark:text-zinc-300 font-black shrink-0 w-9 text-right">
+                                      {shareOfBranch.toFixed(0)}%
+                                    </span>
+                                  </div>
+                                </td>
+
+                                {/* Detalle (Ojito) */}
+                                <td className="py-3.5 px-4 text-center">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDetailTarget({
+                                        sellerName: seller.fullName,
+                                        sellerEmail: seller.email,
+                                        sellerRole: roleLabel,
+                                        branchName: b.branchName,
+                                        sales: seller.sales,
+                                        totalSold: seller.totalSold,
+                                        totalProfit: seller.profit,
+                                      })
+                                    }
+                                    title="Ver productos vendidos, fecha y hora"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-600 text-blue-600 hover:text-white dark:bg-blue-950/50 dark:hover:bg-blue-600 dark:text-blue-400 dark:hover:text-white border border-blue-200/80 dark:border-blue-800/80 text-[11px] font-black transition-all cursor-pointer active:scale-95"
+                                  >
+                                    <Eye className="w-3.5 h-3.5" />
+                                    <span>Ver</span>
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
                 )}
               </Card>
             );
           })}
         </div>
       )}
+
+      {/* Modal: Detalle de Productos Vendidos por Vendedor */}
+      {detailTarget &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-fade-in"
+            onClick={() => setDetailTarget(null)}
+          >
+            <div
+              className="w-full max-w-2xl bg-white dark:bg-[#181615] rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-[88vh] animate-scale-in"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white flex items-center justify-center font-black text-sm shrink-0">
+                    {detailTarget.sellerName.slice(0, 2).toUpperCase()}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-sm font-black truncate">{detailTarget.sellerName}</h3>
+                      <span className="px-2 py-0.5 rounded-full bg-white/15 text-[10px] font-bold">
+                        {detailTarget.sellerRole}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-400 truncate">
+                      {detailTarget.branchName} · {detailTarget.sales.length} ticket{detailTarget.sales.length === 1 ? '' : 's'} en el período
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailTarget(null)}
+                  className="p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Resumen */}
+              <div className="px-5 py-3 bg-slate-50 dark:bg-zinc-900 border-b border-slate-200 dark:border-zinc-800 grid grid-cols-3 gap-3 text-center shrink-0">
+                <div>
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Tickets</span>
+                  <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                    {detailTarget.sales.length}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-black uppercase text-slate-400 block">Total Vendido</span>
+                  <span className="font-mono font-black text-sm text-slate-900 dark:text-white">
+                    {formatCurrency(detailTarget.totalSold, activeBusiness?.currency || 'BOB')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 block">Ganancia Neta</span>
+                  <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
+                    + {formatCurrency(detailTarget.totalProfit, activeBusiness?.currency || 'BOB')}
+                  </span>
+                </div>
+              </div>
+
+              {/* Lista cronológica de ventas y productos */}
+              <div className="p-5 overflow-y-auto space-y-3">
+                {detailTarget.sales.length === 0 ? (
+                  <p className="text-center text-xs text-slate-400 py-8">
+                    No hay ventas registradas para este vendedor en el período seleccionado.
+                  </p>
+                ) : (
+                  detailTarget.sales.map((sale) => {
+                    const saleDate = new Date(sale.created_at);
+                    const dateLabel = saleDate.toLocaleDateString('es-ES', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                    });
+                    const timeLabel = saleDate.toLocaleTimeString('es-ES', {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                      second: '2-digit',
+                    });
+                    const payLabel =
+                      sale.payment_method === 'cash'
+                        ? 'Efectivo'
+                        : sale.payment_method === 'transfer'
+                        ? 'QR / Trans.'
+                        : 'Tarjeta';
+
+                    return (
+                      <div
+                        key={sale.id}
+                        className="rounded-2xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/70 overflow-hidden"
+                      >
+                        {/* Cabecera del ticket */}
+                        <div className="px-4 py-2.5 bg-slate-50 dark:bg-zinc-800/70 border-b border-slate-200/70 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-900 dark:bg-zinc-700 text-white font-mono font-black text-[11px]">
+                              <Receipt className="w-3 h-3 text-emerald-400" />
+                              #{sale.invoice_number}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 dark:text-zinc-300">
+                              <Calendar className="w-3 h-3 text-slate-400" />
+                              {dateLabel}
+                            </span>
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-blue-600 dark:text-blue-400">
+                              <Clock className="w-3 h-3" />
+                              {timeLabel}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-zinc-700 text-[10px] font-bold text-slate-700 dark:text-zinc-300">
+                              {payLabel}
+                            </span>
+                          </div>
+
+                          <div className="text-right">
+                            <span className="font-mono font-black text-emerald-600 dark:text-emerald-400 text-xs">
+                              {formatCurrency(sale.total, activeBusiness?.currency || 'BOB')}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Productos vendidos en ese ticket */}
+                        <div className="divide-y divide-slate-100 dark:divide-zinc-800/80">
+                          {sale.items.length === 0 ? (
+                            <div className="px-4 py-2.5 text-[11px] text-slate-400 italic">
+                              Sin detalle de productos registrado
+                            </div>
+                          ) : (
+                            sale.items.map((item, idx) => (
+                              <div
+                                key={`${sale.id}-${item.productId}-${idx}`}
+                                className="px-4 py-2.5 flex items-center justify-between gap-3 text-xs"
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 rounded-lg bg-slate-100 dark:bg-zinc-800 border border-slate-200/70 dark:border-zinc-700 flex items-center justify-center overflow-hidden shrink-0">
+                                    {item.imageUrl ? (
+                                      <img
+                                        src={item.imageUrl}
+                                        alt={item.name}
+                                        className="w-full h-full object-cover"
+                                      />
+                                    ) : (
+                                      <Package className="w-4 h-4 text-slate-400" />
+                                    )}
+                                  </div>
+                                  <div className="min-w-0">
+                                    <p className="font-bold text-slate-900 dark:text-zinc-100 truncate">
+                                      {item.name}
+                                    </p>
+                                    <p className="text-[10px] text-slate-400 font-mono">
+                                      Vendedor: {detailTarget.sellerName} · {item.quantity} x{' '}
+                                      {formatCurrency(item.unitPrice, activeBusiness?.currency || 'BOB')}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <span className="font-mono font-black text-slate-800 dark:text-zinc-200 whitespace-nowrap">
+                                  {formatCurrency(item.totalPrice, activeBusiness?.currency || 'BOB')}
+                                </span>
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* Footer */}
+              <div className="px-5 py-3 border-t border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-900 flex justify-end shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setDetailTarget(null)}
+                  className="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-white text-xs font-black cursor-pointer transition-colors"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 };
