@@ -404,7 +404,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-emerald-500 flex-shrink-0" />
-                    1,500 Productos & Cajas Ilimitadas
+                    800 Productos & Cajas Ilimitadas
                   </p>
                 </div>
               </button>
@@ -448,7 +448,7 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                   </p>
                   <p className="flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                    5,000 Productos & Auditoría 24/7
+                    2,500 Productos & Auditoría 24/7
                   </p>
                 </div>
               </button>

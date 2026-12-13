@@ -179,7 +179,7 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                       </li>
                       <li className="flex items-center gap-2">
                         <Package className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
-                        <span>1,500 productos en stock</span>
+                        <span>800 productos en stock</span>
                       </li>
                       <li className="flex items-center gap-2">
                         <QrCode className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
@@ -242,7 +242,7 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                       </li>
                       <li className="flex items-center gap-2">
                         <Package className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                        <span>5,000 productos en stock</span>
+                        <span>2,500 productos en stock</span>
                       </li>
                       <li className="flex items-center gap-2">
                         <QrCode className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
