@@ -34,7 +34,7 @@ const HOTMART_CHECKOUT_URLS: Record<string, string> = {
 };
 
 type PaymentMethod = 'hotmart' | 'binance' | 'qr' | null;
-type BillingCycle = 'monthly' | 'yearly' | 'lifetime';
+type BillingCycle = 'monthly' | 'yearly';
 
 interface PlanCheckoutModalProps {
   isOpen: boolean;
@@ -110,13 +110,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
   const isBolivia = isBoliviaBusiness(activeBusiness);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const normalizeCycle = (c: BillingCycle): BillingCycle => {
-    if (isBolivia && c === 'yearly') return 'lifetime';
-    if (!isBolivia && c === 'lifetime') return 'yearly';
-    return c;
-  };
-
-  const [cycle, setCycle] = useState<BillingCycle>(normalizeCycle(billingCycle));
+  const [cycle, setCycle] = useState<BillingCycle>(billingCycle);
   const [method, setMethod] = useState<PaymentMethod>(null);
   const [copiedId, setCopiedId] = useState(false);
   const [copiedWeb, setCopiedWeb] = useState(false);
@@ -128,7 +122,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setCycle(normalizeCycle(billingCycle));
+      setCycle(billingCycle);
       setMethod(null);
       setProofFile(null);
       setProofPreview(null);
@@ -150,12 +144,11 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
 
   const boPlan =
     planCode === 'enterprise' ? BOLIVIA_PLAN_PRICES.enterprise : BOLIVIA_PLAN_PRICES.pro;
-  const isLifetime = isBolivia && cycle === 'lifetime';
-  const isAnnual = !isBolivia && cycle === 'yearly';
+  const isAnnual = cycle === 'yearly';
   const totalUsd = isAnnual ? yearlyPrice : monthlyPrice;
   const totalBs = isBolivia
-    ? isLifetime
-      ? boPlan.lifetime
+    ? isAnnual
+      ? boPlan.yearly
       : boPlan.monthly
     : totalUsd * BOB_RATE;
   const checkoutKey = `${planCode}_${isAnnual ? 'yearly' : 'monthly'}`;
@@ -188,11 +181,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
       qr: `QR Bolivia (${totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs)`,
     };
     const bizText = (businessName || activeBusiness?.name) ? ` para *${businessName || activeBusiness?.name}*` : '';
-    const cycleText = isLifetime
-      ? 'De por vida (Pago único)'
-      : isAnnual
-      ? 'Anual (12 meses)'
-      : 'Mensual (1 mes)';
+    const cycleText = isAnnual ? 'Anual (12 meses)' : 'Mensual (1 mes)';
     const amountText = isBolivia
       ? `${totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Bs`
       : `$${totalUsd} USD`;
@@ -280,7 +269,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                     <strong className="text-slate-900 dark:text-white font-bold">
                       {totalBs.toLocaleString('en-US')} Bs
                     </strong>{' '}
-                    {isLifetime ? '· De por vida (pago único)' : 'por mes'}
+                    {isAnnual ? 'por año' : 'por mes'}
                   </>
                 ) : (
                   <>
@@ -380,38 +369,26 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                   type="button"
                   onClick={() => setCycle('monthly')}
                   className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    !isAnnual && !isLifetime
+                    !isAnnual
                       ? 'bg-white dark:bg-zinc-800 text-slate-900 dark:text-white shadow-xs'
                       : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
                   {isBolivia ? `Mensual (${boPlan.monthly} Bs)` : `Mensual ($${monthlyPrice} USD)`}
                 </button>
-                {isBolivia ? (
-                  <button
-                    type="button"
-                    onClick={() => setCycle('lifetime')}
-                    className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isLifetime
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    De por vida ({boPlan.lifetime.toLocaleString('en-US')} Bs)
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setCycle('yearly')}
-                    className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                      isAnnual
-                        ? 'bg-emerald-600 text-white shadow-xs'
-                        : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    Anual (${yearlyPrice} USD · 2 gratis)
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setCycle('yearly')}
+                  className={`py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    isAnnual
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {isBolivia
+                    ? `Anual (${boPlan.yearly.toLocaleString('en-US')} Bs · 2 gratis)`
+                    : `Anual ($${yearlyPrice} USD · 2 gratis)`}
+                </button>
               </div>
 
               {!isBolivia && (
@@ -570,7 +547,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                           Bs {totalBs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </p>
                         <p className="text-xs text-slate-400 dark:text-zinc-500 mt-1">
-                          {isLifetime ? 'Pago único · Acceso de por vida ♾️' : 'Suscripción mensual (BOB)'}
+                          {isAnnual ? 'Suscripción anual · 12 meses (BOB)' : 'Suscripción mensual (BOB)'}
                         </p>
                       </div>
                       <a

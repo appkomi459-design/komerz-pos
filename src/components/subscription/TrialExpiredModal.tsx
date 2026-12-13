@@ -168,7 +168,7 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                         {isBolivia ? `${BOLIVIA_PLAN_PRICES.pro.monthly} Bs` : '$25'}
                       </span>
                       <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">
-                        {isBolivia ? '/ mes · o 850 Bs De por vida' : 'USD / mes'}
+                        {isBolivia ? '/ mes · o 800 Bs / año' : 'USD / mes'}
                       </span>
                     </div>
 
@@ -231,7 +231,7 @@ export const TrialExpiredModal: React.FC<TrialExpiredModalProps> = ({
                         {isBolivia ? `${BOLIVIA_PLAN_PRICES.enterprise.monthly} Bs` : '$75'}
                       </span>
                       <span className="text-xs font-bold text-slate-500 dark:text-zinc-400">
-                        {isBolivia ? '/ mes · o 4,500 Bs De por vida' : 'USD / mes'}
+                        {isBolivia ? '/ mes · o 2,500 Bs / año' : 'USD / mes'}
                       </span>
                     </div>
 

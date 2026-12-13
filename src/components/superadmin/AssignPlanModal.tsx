@@ -487,8 +487,8 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                 </span>
               </div>
 
-              {/* Botones de Selección Rápida de Meses + De por vida */}
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {/* Botones de Selección Rápida de Meses */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                 {[
                   { value: 1, label: '1 Mes', desc: 'Mensual' },
                   { value: 3, label: '3 Meses', desc: 'Trimestral' },
@@ -512,19 +512,6 @@ export const AssignPlanModal: React.FC<AssignPlanModalProps> = ({
                     <p className="text-[10px] opacity-75 font-semibold mt-0.5">{item.desc}</p>
                   </button>
                 ))}
-
-                <button
-                  type="button"
-                  onClick={() => setIsLifetime(true)}
-                  className={`p-3 rounded-2xl text-center border-2 transition-all cursor-pointer col-span-2 sm:col-span-1 ${
-                    isLifetime
-                      ? 'border-amber-500 bg-amber-500/15 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 font-black shadow-xs'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-bold hover:border-amber-400 bg-white dark:bg-slate-800/40'
-                  }`}
-                >
-                  <p className="text-sm font-black">De por vida</p>
-                  <p className="text-[10px] opacity-75 font-semibold mt-0.5">Siempre ♾️</p>
-                </button>
               </div>
 
               {/* Selector de Meses Personalizados con +/- */}

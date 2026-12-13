@@ -49,9 +49,9 @@ export function getPlanLimits(subscription: Subscription | null): PlanLimits {
 }
 
 export const BOLIVIA_PLAN_PRICES = {
-  free: { monthly: 0, lifetime: 0 },
-  pro: { monthly: 80, lifetime: 850 },
-  enterprise: { monthly: 250, lifetime: 4500 },
+  free: { monthly: 0, yearly: 0 },
+  pro: { monthly: 80, yearly: 800 },
+  enterprise: { monthly: 250, yearly: 2500 },
 } as const;
 
 export function isBoliviaBusiness(
