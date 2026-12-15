@@ -1,3 +1,5 @@
+import { normalizeBusinessKind } from '@/utils/businessUnits';
+
 export interface BusinessShippingConfig {
   label: string;
   methods: string[];
@@ -10,22 +12,8 @@ export interface BusinessShippingConfig {
   cargoPlaceholder: string;
 }
 
-function normalizeBusinessType(raw?: string | null): string {
-  const s = (raw || '').toLowerCase();
-  if (s.includes('ferreter') || s.includes('construc') || s.includes('hardware')) return 'hardware';
-  if (s.includes('restaur') || s.includes('caf') || s.includes('comida') || s.includes('food')) return 'restaurant';
-  if (s.includes('farmac') || s.includes('botica') || s.includes('salud')) return 'pharmacy';
-  if (s.includes('mini') || s.includes('tienda') || s.includes('abarrote') || s.includes('super')) return 'minimarket';
-  if (s.includes('carnic') || s.includes('frigorif') || s.includes('butcher')) return 'butchery';
-  if (s.includes('panad') || s.includes('pastel') || s.includes('baker')) return 'bakery';
-  if (s.includes('helad') || s.includes('postre') || s.includes('ice')) return 'icecream';
-  if (s.includes('ropa') || s.includes('boutique') || s.includes('calzado') || s.includes('moda')) return 'clothing';
-  if (s.includes('licor') || s.includes('bebida')) return 'liquor';
-  return 'retail';
-}
-
 export function getBusinessShippingConfig(businessType?: string | null): BusinessShippingConfig {
-  const kind = normalizeBusinessType(businessType);
+  const kind = normalizeBusinessKind(businessType);
   switch (kind) {
     case 'hardware':
       return {
