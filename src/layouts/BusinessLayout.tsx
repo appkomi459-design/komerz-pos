@@ -56,6 +56,7 @@ export const BusinessLayout: React.FC = () => {
   const { user, profile, isSuperAdmin, signOut } = useAuth();
   const {
     activeBusiness,
+    activeMembership,
     businesses,
     currentRole,
     mainBranch,
@@ -203,6 +204,12 @@ export const BusinessLayout: React.FC = () => {
     }
 
     // Menú completo para el Propietario / Administrador
+    const canUseCash =
+      isSuperAdmin ||
+      currentRole === 'owner' ||
+      currentRole === 'admin' ||
+      activeMembership?.can_access_cash !== false;
+
     return [
       {
         id: 'operations',
@@ -211,7 +218,9 @@ export const BusinessLayout: React.FC = () => {
         items: [
           { name: t('nav.panel', 'Panel'), path: '/app', icon: LayoutDashboard, exact: true, activeGradient: 'bg-gradient-to-r from-[#eb3349] to-[#f45c43] shadow-rose-600/30 text-white' },
           { name: t('nav.pos', 'Venta (Caja)'), path: '/app/pos', icon: ShoppingCart, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
-          { name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
+          ...(canUseCash
+            ? [{ name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' }]
+            : []),
           { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
           { name: t('nav.categories', 'Categorías'), path: '/app/categories', icon: Tags, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
           { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
@@ -271,7 +280,7 @@ export const BusinessLayout: React.FC = () => {
         ],
       },
     ];
-  }, [currentRole, language, t, pendingOrdersCount]);
+  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount]);
 
   // Abrir automáticamente la sección si el usuario navega a una de sus rutas
   useEffect(() => {

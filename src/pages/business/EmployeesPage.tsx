@@ -32,7 +32,9 @@ import {
   PieChart,
   Building2,
   Percent,
+  Wallet,
 } from 'lucide-react';
+import { appNotify } from '@/utils/appNotify';
 import { supabase } from '@/integrations/supabase/client';
 import { createClient } from '@supabase/supabase-js';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -55,6 +57,7 @@ interface SellerWithStats {
   phone?: string | null;
   role: 'owner' | 'admin' | 'manager' | 'cashier';
   isActive: boolean;
+  canAccessCash: boolean;
   createdAt: string;
   branchId?: string | null;
   branchName?: string | null;
@@ -264,6 +267,7 @@ export const EmployeesPage: React.FC = () => {
           phone: null,
           role: m.role,
           isActive: m.is_active,
+          canAccessCash: m.can_access_cash !== false,
           createdAt: m.created_at,
           branchId: m.branch_id,
           branchName: m.branch_id ? branchById[m.branch_id] || null : null,
@@ -462,6 +466,38 @@ export const EmployeesPage: React.FC = () => {
       setError(err?.message || 'Error al crear la cuenta del vendedor.');
     } finally {
       setSaving(false);
+    }
+  };
+
+  /* ────────────────────────── Alternar Acceso a Caja ────────────────────────── */
+  const handleToggleCashAccess = async (memberId: string, currentAccess: boolean) => {
+    try {
+      setUpdatingMemberId(memberId);
+      const nextAccess = !currentAccess;
+
+      const { error: updErr } = await supabase
+        .from('business_members')
+        .update({ can_access_cash: nextAccess })
+        .eq('id', memberId);
+
+      if (updErr) throw updErr;
+
+      setSellers((prev) =>
+        prev.map((s) => (s.memberId === memberId ? { ...s, canAccessCash: nextAccess } : s))
+      );
+      appNotify(
+        nextAccess ? 'El vendedor ahora puede abrir y usar Caja.' : 'Acceso a Caja bloqueado para este vendedor.',
+        nextAccess ? 'success' : 'warning',
+        'Permiso de Caja actualizado'
+      );
+    } catch (err: any) {
+      appNotify(
+        err?.message || 'Ejecuta la migración SQL de Caja en Supabase para guardar permisos por vendedor.',
+        'error',
+        'No se pudo actualizar'
+      );
+    } finally {
+      setUpdatingMemberId(null);
     }
   };
 
@@ -948,37 +984,54 @@ export const EmployeesPage: React.FC = () => {
                         </div>
                       </td>
 
-                      {/* Estado de Acceso con interruptor */}
+                      {/* Estado de Acceso con interruptor + Permiso de Caja */}
                       <td className="py-2.5 px-2 sm:px-3 text-center">
                         {seller.role !== 'owner' ? (
-                          <button
-                            type="button"
-                            disabled={updatingMemberId === seller.memberId}
-                            onClick={() => handleToggleStatus(seller.memberId, seller.isActive)}
-                            className="inline-flex flex-col items-center gap-0.5 group cursor-pointer focus:outline-none"
-                            title={seller.isActive ? t('employees.deactivate', 'Desactivar Acceso') : t('employees.activate', 'Activar Acceso')}
-                          >
-                            <div
-                              className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
-                                seller.isActive ? 'bg-emerald-500' : 'bg-rose-500'
-                              }`}
+                          <div className="inline-flex flex-col items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={updatingMemberId === seller.memberId}
+                              onClick={() => handleToggleStatus(seller.memberId, seller.isActive)}
+                              className="inline-flex flex-col items-center gap-0.5 group cursor-pointer focus:outline-none"
+                              title={seller.isActive ? t('employees.deactivate', 'Desactivar Acceso') : t('employees.activate', 'Activar Acceso')}
                             >
-                              <span
-                                className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
-                                  seller.isActive ? 'translate-x-4' : 'translate-x-0.5'
+                              <div
+                                className={`relative inline-flex h-4.5 w-8 shrink-0 items-center rounded-full transition-colors duration-200 ease-in-out ${
+                                  seller.isActive ? 'bg-emerald-500' : 'bg-rose-500'
                                 }`}
-                              />
-                            </div>
-                            <span
-                              className={`text-[9px] font-black ${
-                                seller.isActive
-                                  ? 'text-emerald-600 dark:text-emerald-400'
-                                  : 'text-rose-600 dark:text-rose-400'
+                              >
+                                <span
+                                  className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
+                                    seller.isActive ? 'translate-x-4' : 'translate-x-0.5'
+                                  }`}
+                                />
+                              </div>
+                              <span
+                                className={`text-[9px] font-black ${
+                                  seller.isActive
+                                    ? 'text-emerald-600 dark:text-emerald-400'
+                                    : 'text-rose-600 dark:text-rose-400'
+                                }`}
+                              >
+                                {seller.isActive ? t('employees.can_enter', 'Activo') : t('employees.no_access', 'Inactivo')}
+                              </span>
+                            </button>
+
+                            <button
+                              type="button"
+                              disabled={updatingMemberId === seller.memberId}
+                              onClick={() => handleToggleCashAccess(seller.memberId, seller.canAccessCash)}
+                              title={seller.canAccessCash ? 'Clic para bloquear Caja a este vendedor' : 'Clic para habilitar Caja a este vendedor'}
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black border transition-colors cursor-pointer ${
+                                seller.canAccessCash
+                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-100'
+                                  : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700 hover:bg-slate-200'
                               }`}
                             >
-                              {seller.isActive ? t('employees.can_enter', 'Activo') : t('employees.no_access', 'Inactivo')}
-                            </span>
-                          </button>
+                              <Wallet className="w-2.5 h-2.5" />
+                              <span>{seller.canAccessCash ? 'Caja: Sí' : 'Caja: No'}</span>
+                            </button>
+                          </div>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
                             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />

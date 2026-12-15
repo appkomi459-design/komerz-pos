@@ -19,6 +19,9 @@ import {
   Check,
   Banknote,
   Smartphone,
+  Building2,
+  User,
+  Lock,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -26,24 +29,46 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { formatDate } from '@/utils/formatters';
+import { appNotify } from '@/utils/appNotify';
 import type { CashSession, CashMovement, Sale } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 
+interface CashSellerOption {
+  memberId: string;
+  userId: string;
+  fullName: string;
+  role: string;
+  branchId: string | null;
+  canAccessCash: boolean;
+}
+
 export const CashPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
-  const { profile } = useAuth();
+  const { activeBusiness, activeMembership, currentRole } = useBusiness();
+  const { user, profile } = useAuth();
   const { t } = useLanguage();
 
+  const isManager = currentRole === 'owner' || currentRole === 'admin';
+  const canUseCash = isManager || activeMembership?.can_access_cash !== false;
+
   const [loading, setLoading] = useState(true);
-  const [activeSession, setActiveSession] = useState<CashSession | null>(null);
+  const [branches, setBranches] = useState<{ id: string; name: string; is_main: boolean }[]>([]);
+  const [sellers, setSellers] = useState<CashSellerOption[]>([]);
+  const [openSessions, setOpenSessions] = useState<CashSession[]>([]);
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [pastSessions, setPastSessions] = useState<CashSession[]>([]);
   const [todaySales, setTodaySales] = useState<Sale[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
+
+  // Filtros (para dueño/admin)
+  const [filterBranchId, setFilterBranchId] = useState<string>('all');
+  const [filterUserId, setFilterUserId] = useState<string>('all');
 
   // Modal: Abrir Turno
   const [isOpenSessionModal, setIsOpenSessionModal] = useState(false);
   const [openingBalance, setOpeningBalance] = useState('');
   const [openingNotes, setOpeningNotes] = useState('');
+  const [modalBranchId, setModalBranchId] = useState<string>('');
+  const [modalUserId, setModalUserId] = useState<string>('');
   const [savingOpen, setSavingOpen] = useState(false);
 
   // Modal: Cerrar Turno
@@ -69,65 +94,181 @@ export const CashPage: React.FC = () => {
       const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
       const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
 
-      const [sessionsRes, salesRes] = await Promise.all([
-        supabase.from('cash_sessions').select('*').eq('business_id', activeBusiness.id).order('opened_at', { ascending: false }).limit(10),
+      const [sessionsRes, salesRes, branchesRes, membersRes] = await Promise.all([
+        supabase.from('cash_sessions').select('*').eq('business_id', activeBusiness.id).order('opened_at', { ascending: false }).limit(30),
         supabase.from('sales').select('*').eq('business_id', activeBusiness.id).eq('status', 'completed')
           .gte('created_at', todayStart.toISOString()).lte('created_at', todayEnd.toISOString()).order('created_at', { ascending: false }),
+        supabase.from('branches').select('id, name, is_main').eq('business_id', activeBusiness.id).eq('is_active', true).order('is_main', { ascending: false }),
+        supabase.from('business_members').select('id, user_id, role, branch_id, is_active, can_access_cash').eq('business_id', activeBusiness.id).eq('is_active', true),
       ]);
 
+      const branchList = (branchesRes.data || []) as { id: string; name: string; is_main: boolean }[];
+      setBranches(branchList);
+
+      const membersData = (membersRes.data || []) as any[];
+      const userIds = membersData.map((m) => m.user_id).filter(Boolean);
+      const profileNames: Record<string, string> = {};
+      if (userIds.length > 0) {
+        const { data: profData } = await supabase.from('profiles').select('id, full_name, email').in('id', userIds);
+        (profData || []).forEach((p: any) => {
+          profileNames[p.id] = p.full_name || p.email || 'Vendedor';
+        });
+      }
+
+      const sellerOpts: CashSellerOption[] = membersData.map((m) => ({
+        memberId: m.id,
+        userId: m.user_id,
+        fullName: profileNames[m.user_id] || 'Vendedor',
+        role: m.role,
+        branchId: m.branch_id || null,
+        canAccessCash: m.can_access_cash !== false,
+      }));
+      setSellers(sellerOpts);
+
       const allSessions = (sessionsRes.data || []) as CashSession[];
-      const openSession = allSessions.find((s) => s.status === 'open') || null;
-      setActiveSession(openSession);
-      setPastSessions(allSessions.filter((s) => s.status === 'closed'));
+      let openList = allSessions.filter((s) => s.status === 'open');
+      let closedList = allSessions.filter((s) => s.status === 'closed');
+
+      if (!isManager && user?.id) {
+        openList = openList.filter((s) => !s.user_id || s.user_id === user.id);
+        closedList = closedList.filter((s) => !s.user_id || s.user_id === user.id);
+      }
+
+      setOpenSessions(openList);
+      setPastSessions(closedList);
       setTodaySales((salesRes.data || []) as Sale[]);
 
-      if (openSession) {
-        const { data: movData } = await supabase.from('cash_movements').select('*').eq('session_id', openSession.id).order('created_at', { ascending: false });
+      const defaultOpen = openList[0] || null;
+      const targetId = selectedSessionId && openList.some((s) => s.id === selectedSessionId)
+        ? selectedSessionId
+        : defaultOpen?.id || null;
+      setSelectedSessionId(targetId);
+
+      if (targetId) {
+        const { data: movData } = await supabase.from('cash_movements').select('*').eq('session_id', targetId).order('created_at', { ascending: false });
         setMovements((movData || []) as CashMovement[]);
       } else {
         setMovements([]);
       }
+
+      const mainB = branchList.find((b) => b.is_main) || branchList[0];
+      setModalBranchId((prev) => prev || mainB?.id || '');
+      setModalUserId((prev) => prev || user?.id || sellerOpts[0]?.userId || '');
     } catch (err) {
       console.error('Error cargando caja:', err);
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, isManager, user?.id, selectedSessionId]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  const filteredOpenSessions = useMemo(() => {
+    return openSessions.filter((s) => {
+      if (filterBranchId !== 'all' && s.branch_id && s.branch_id !== filterBranchId) return false;
+      if (filterUserId !== 'all' && s.user_id && s.user_id !== filterUserId) return false;
+      return true;
+    });
+  }, [openSessions, filterBranchId, filterUserId]);
+
+  const activeSession = useMemo(() => {
+    return (
+      filteredOpenSessions.find((s) => s.id === selectedSessionId) ||
+      filteredOpenSessions[0] ||
+      null
+    );
+  }, [filteredOpenSessions, selectedSessionId]);
+
+  const visibleSales = useMemo(() => {
+    return todaySales.filter((s: any) => {
+      if (activeSession?.branch_id && s.branch_id && s.branch_id !== activeSession.branch_id) return false;
+      if (activeSession?.user_id && s.user_id && s.user_id !== activeSession.user_id) return false;
+      if (!activeSession && filterBranchId !== 'all' && s.branch_id && s.branch_id !== filterBranchId) return false;
+      if (!activeSession && filterUserId !== 'all' && s.user_id && s.user_id !== filterUserId) return false;
+      return true;
+    });
+  }, [todaySales, activeSession, filterBranchId, filterUserId]);
+
   /* ─── Métricas ─── */
   const metrics = useMemo(() => {
-    const cashSales     = todaySales.filter((s) => s.payment_method === 'cash');
-    const transferSales = todaySales.filter((s) => s.payment_method !== 'cash');
-    const totalSales    = todaySales.reduce((a, s) => a + Number(s.total), 0);
+    const cashSales     = visibleSales.filter((s) => s.payment_method === 'cash');
+    const transferSales = visibleSales.filter((s) => s.payment_method !== 'cash');
+    const totalSales    = visibleSales.reduce((a, s) => a + Number(s.total), 0);
     const totalCash     = cashSales.reduce((a, s) => a + Number(s.total), 0);
     const totalTransfer = transferSales.reduce((a, s) => a + Number(s.total), 0);
-    const totalChange   = todaySales.reduce((a, s) => a + Number(s.change_given || 0), 0);
+    const totalChange   = visibleSales.reduce((a, s) => a + Number(s.change_given || 0), 0);
     const movIncome     = movements.filter((m) => m.type === 'income').reduce((a, m) => a + Number(m.amount), 0);
     const movExpense    = movements.filter((m) => m.type === 'expense').reduce((a, m) => a + Number(m.amount), 0);
     const openBal       = Number(activeSession?.opening_balance || 0);
     const expectedCash  = openBal + totalCash + movIncome - movExpense;
-    return { totalSales, totalCash, totalTransfer, totalChange, movIncome, movExpense, expectedCash, salesCount: todaySales.length, cashSalesCount: cashSales.length, transferSalesCount: transferSales.length };
-  }, [todaySales, movements, activeSession]);
+    return { totalSales, totalCash, totalTransfer, totalChange, movIncome, movExpense, expectedCash, salesCount: visibleSales.length, cashSalesCount: cashSales.length, transferSalesCount: transferSales.length };
+  }, [visibleSales, movements, activeSession]);
+
+  const getBranchName = (bId?: string | null) =>
+    branches.find((b) => b.id === bId)?.name || 'Sucursal Principal';
 
   /* ─── Abrir turno ─── */
   const handleOpenSession = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBusiness?.id) return;
+    if (!canUseCash) {
+      appNotify('No tienes permiso para abrir caja.', 'error', 'Acceso restringido');
+      return;
+    }
+
+    const targetUserId = isManager ? (modalUserId || user?.id || null) : (user?.id || null);
+    const targetBranchId = isManager
+      ? (modalBranchId || branches.find((b) => b.is_main)?.id || null)
+      : (activeMembership?.branch_id || branches.find((b) => b.is_main)?.id || null);
+
+    const assignedSeller = sellers.find((s) => s.userId === targetUserId);
+    if (assignedSeller && !assignedSeller.canAccessCash) {
+      appNotify(
+        `${assignedSeller.fullName} tiene el acceso a Caja bloqueado. Habilítalo primero en Vendedores.`,
+        'warning',
+        'Vendedor sin permiso de Caja'
+      );
+      return;
+    }
+
+    const alreadyOpen = openSessions.find(
+      (s) =>
+        (s.user_id || null) === targetUserId &&
+        (s.branch_id || null) === targetBranchId
+    );
+    if (alreadyOpen) {
+      appNotify(
+        'Ese vendedor ya tiene una caja abierta en esa sucursal.',
+        'warning',
+        'Caja ya abierta'
+      );
+      return;
+    }
+
+    const assignedName = assignedSeller?.fullName || cashierName;
+
     try {
       setSavingOpen(true);
       const { error } = await supabase.from('cash_sessions').insert({
-        business_id: activeBusiness.id, opened_by: cashierName,
-        opening_balance: parseFloat(openingBalance) || 0, status: 'open',
+        business_id: activeBusiness.id,
+        branch_id: targetBranchId,
+        user_id: targetUserId,
+        opened_by: assignedName,
+        opening_balance: parseFloat(openingBalance) || 0,
+        status: 'open',
         total_sales: 0, total_cash_sales: 0, total_transfer_sales: 0,
         total_change_given: 0, total_expenses: 0, sales_count: 0,
         notes: openingNotes.trim() || null, opened_at: new Date().toISOString(),
       });
       if (error) throw error;
       setIsOpenSessionModal(false); setOpeningBalance(''); setOpeningNotes('');
+      appNotify(`Caja abierta para ${assignedName} (${getBranchName(targetBranchId)}).`, 'success', 'Turno iniciado');
       await fetchData();
-    } catch (err: any) { alert(err.message); } finally { setSavingOpen(false); }
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al abrir turno', 'error', 'Error');
+    } finally {
+      setSavingOpen(false);
+    }
   };
 
   /* ─── Cerrar turno ─── */
@@ -205,6 +346,22 @@ export const CashPage: React.FC = () => {
     </div>
   );
 
+  if (!canUseCash) {
+    return (
+      <div className="max-w-md mx-auto my-12 p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 shadow-lg text-center space-y-3">
+        <div className="w-14 h-14 rounded-2xl bg-amber-100 dark:bg-amber-950/50 text-amber-600 flex items-center justify-center mx-auto">
+          <Lock className="w-7 h-7" />
+        </div>
+        <h2 className="text-lg font-black text-slate-900 dark:text-white">
+          Caja restringida por el propietario
+        </h2>
+        <p className="text-xs text-slate-500 dark:text-zinc-400 leading-relaxed">
+          Tu usuario tiene permiso para vender y usar el catálogo, pero el administrador cerró o deshabilitó el acceso al módulo de Caja para tu cuenta.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-5 pb-12">
 
@@ -229,7 +386,7 @@ export const CashPage: React.FC = () => {
           <button type="button" onClick={handlePrintReport} className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
             <Printer className="w-3.5 h-3.5" /><span>Reporte Z</span>
           </button>
-          {activeSession ? (
+          {activeSession && (
             <>
               <button type="button" onClick={() => { setMovementType('income'); setIsMovementModal(true); }} className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-blue-200 dark:border-blue-800">
                 <Plus className="w-3.5 h-3.5" /><span>Entrada</span>
@@ -241,13 +398,80 @@ export const CashPage: React.FC = () => {
                 <StopCircle className="w-3.5 h-3.5" /><span>{t('cash.close', 'Cerrar Turno')}</span>
               </button>
             </>
-          ) : (
+          )}
+          {(!activeSession || isManager) && (
             <button type="button" onClick={() => setIsOpenSessionModal(true)} className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs">
-              <PlayCircle className="w-3.5 h-3.5" /><span>{t('cash.open', 'Abrir Turno')}</span>
+              <PlayCircle className="w-3.5 h-3.5" /><span>{isManager ? 'Asignar / Abrir Caja' : t('cash.open', 'Abrir Turno')}</span>
             </button>
           )}
         </div>
       </div>
+
+      {/* FILTROS Y CAJAS ABIERTAS POR SUCURSAL / VENDEDOR (SOLO DUEÑO/ADMIN) */}
+      {isManager && (branches.length > 0 || sellers.length > 0) && (
+        <div className="p-3.5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 space-y-3 shadow-xs">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-zinc-300">
+              <Building2 className="w-3.5 h-3.5 text-emerald-600" />
+              <select
+                value={filterBranchId}
+                onChange={(e) => setFilterBranchId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-800 dark:text-zinc-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="all">Todas las sucursales</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-zinc-300">
+              <User className="w-3.5 h-3.5 text-blue-600" />
+              <select
+                value={filterUserId}
+                onChange={(e) => setFilterUserId(e.target.value)}
+                className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-800 dark:text-zinc-200 focus:outline-none focus:border-emerald-500"
+              >
+                <option value="all">Todos los vendedores</option>
+                {sellers.map((s) => (
+                  <option key={s.userId} value={s.userId}>
+                    {s.fullName} {!s.canAccessCash ? '(Caja bloqueada)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {filteredOpenSessions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-zinc-800">
+              <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
+                Cajas abiertas ({filteredOpenSessions.length}):
+              </span>
+              {filteredOpenSessions.map((sess) => {
+                const isSelected = activeSession?.id === sess.id;
+                return (
+                  <button
+                    key={sess.id}
+                    type="button"
+                    onClick={() => setSelectedSessionId(sess.id)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-2 border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                        : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-emerald-400'
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full ${isSelected ? 'bg-white' : 'bg-emerald-500'}`} />
+                    <span>{sess.opened_by || 'Cajero'}</span>
+                    <span className={`text-[10px] ${isSelected ? 'text-emerald-100' : 'text-slate-400'}`}>
+                      · {getBranchName(sess.branch_id)} · Bs {Number(sess.opening_balance).toFixed(0)}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* BANNER ESTADO TURNO */}
       {activeSession ? (
@@ -255,9 +479,14 @@ export const CashPage: React.FC = () => {
           <div className="flex items-center gap-3">
             <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse" />
             <div>
-              <span className="text-sm font-black text-emerald-800 dark:text-emerald-300">{t('cash.open_now', 'Turno Abierto')}</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-black text-emerald-800 dark:text-emerald-300">{t('cash.open_now', 'Turno Abierto')}</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-black">
+                  {getBranchName(activeSession.branch_id)}
+                </span>
+              </div>
               <p className="text-[11px] text-slate-500 dark:text-zinc-400">
-                Abierto por <strong>{activeSession.opened_by}</strong> · Desde las {new Date(activeSession.opened_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+                Asignado a <strong>{activeSession.opened_by}</strong> · Desde las {new Date(activeSession.opened_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
               </p>
             </div>
           </div>
@@ -434,11 +663,11 @@ export const CashPage: React.FC = () => {
       <Card className="overflow-hidden rounded-2xl border border-slate-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs">
         <div className="px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-zinc-200 flex items-center gap-2">
-            <ShoppingCart className="w-4 h-4 text-emerald-600" />Ventas del Día ({todaySales.length})
+            <ShoppingCart className="w-4 h-4 text-emerald-600" />Ventas del Día ({visibleSales.length})
           </h3>
           <span className="text-xs font-black text-emerald-600 font-mono">Bs {metrics.totalSales.toFixed(2)} total</span>
         </div>
-        {todaySales.length === 0 ? (
+        {visibleSales.length === 0 ? (
           <div className="py-10 text-center">
             <ShoppingCart className="w-8 h-8 text-slate-200 mx-auto mb-2" />
             <p className="text-xs font-bold text-slate-400">No hay ventas registradas hoy</p>
@@ -457,7 +686,7 @@ export const CashPage: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-zinc-800 font-bold">
-                {todaySales.map((sale) => (
+                {visibleSales.map((sale) => (
                   <tr key={sale.id} className="hover:bg-slate-50/50 dark:hover:bg-zinc-800/30 transition-colors">
                     <td className="py-2.5 px-4 text-slate-500 font-mono text-[11px]">{new Date(sale.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</td>
                     <td className="py-2.5 px-4 font-mono text-slate-700 dark:text-zinc-300 text-[11px]">{sale.invoice_number}</td>
@@ -547,10 +776,54 @@ export const CashPage: React.FC = () => {
               </div>
               <p className="text-[10px] text-slate-400 mt-1">Dinero en billetes y monedas para dar cambio a clientes.</p>
             </div>
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1.5">Cajero</label>
-              <input type="text" value={cashierName} readOnly className="w-full px-3 py-2 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 text-xs font-bold rounded-xl border border-slate-200 dark:border-zinc-700" />
-            </div>
+            {isManager ? (
+              <>
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Sucursal <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={modalBranchId}
+                    onChange={(e) => {
+                      const bId = e.target.value;
+                      setModalBranchId(bId);
+                      const sellerInBranch = sellers.find((s) => s.branchId === bId && s.canAccessCash);
+                      if (sellerInBranch) setModalUserId(sellerInBranch.userId);
+                    }}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 focus:outline-none focus:border-emerald-500"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} {b.is_main ? '(Principal)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1.5">
+                    Asignar a Vendedor / Cajero <span className="text-rose-500">*</span>
+                  </label>
+                  <select
+                    value={modalUserId}
+                    onChange={(e) => setModalUserId(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 focus:outline-none focus:border-emerald-500"
+                  >
+                    {sellers.map((s) => (
+                      <option key={s.userId} value={s.userId} disabled={!s.canAccessCash}>
+                        {s.fullName} ({s.role === 'owner' ? 'Propietario' : s.role === 'admin' ? 'Admin' : 'Vendedor'})
+                        {!s.canAccessCash ? ' — Caja Bloqueada' : ''}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </>
+            ) : (
+              <div>
+                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1.5">Cajero</label>
+                <input type="text" value={cashierName} readOnly className="w-full px-3 py-2 bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 text-xs font-bold rounded-xl border border-slate-200 dark:border-zinc-700" />
+              </div>
+            )}
             <div>
               <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1.5">Observación (Opcional)</label>
               <input type="text" value={openingNotes} onChange={(e) => setOpeningNotes(e.target.value)} placeholder="Ej. Turno de mañana, fondo correcto"
