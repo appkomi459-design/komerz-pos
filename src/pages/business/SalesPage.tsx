@@ -17,6 +17,7 @@ import {
   RefreshCw,
   TrendingUp,
   Filter,
+  Printer,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { recordTrashItem } from '@/utils/trash';
@@ -62,7 +63,8 @@ export const SalesPage: React.FC = () => {
   const [sales, setSales] = useState<SaleWithItems[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
-  const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'custom' | 'all'>('all');
+  const [period, setPeriod] = useState<'today' | 'yesterday' | 'days_ago' | 'week' | 'month' | 'custom' | 'all'>('all');
+  const [daysAgo, setDaysAgo] = useState<number>(2);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
 
@@ -901,10 +903,21 @@ export const SalesPage: React.FC = () => {
 
   // ── Period helpers ──────────────────────────────────────────────
   const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+  const startOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 0, 0, 0, 0);
+  const endOfYesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1, 23, 59, 59, 999);
+  const startOfDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 0, 0, 0, 0);
+  const endOfDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, 23, 59, 59, 999);
   const startOfWeek = new Date(startOfDay);
   startOfWeek.setDate(startOfDay.getDate() - startOfDay.getDay()); // Sunday
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const parseLocalDate = (str: string, endOfDay = false) => {
+    const [y, m, d] = str.split('-').map(Number);
+    return endOfDay
+      ? new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999)
+      : new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+  };
 
   const filteredSales = sales.filter((s) => {
     // Text search
@@ -919,19 +932,223 @@ export const SalesPage: React.FC = () => {
     // Period filter
     const saleDate = new Date(s.created_at);
     if (period === 'today') return saleDate >= startOfDay;
+    if (period === 'yesterday') return saleDate >= startOfYesterday && saleDate <= endOfYesterday;
+    if (period === 'days_ago') return saleDate >= startOfDaysAgo && saleDate <= endOfDaysAgo;
     if (period === 'week') return saleDate >= startOfWeek;
     if (period === 'month') return saleDate >= startOfMonth;
     if (period === 'custom') {
-      if (dateFrom && saleDate < new Date(dateFrom)) return false;
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setDate(to.getDate() + 1); // inclusive
-        if (saleDate >= to) return false;
-      }
+      if (dateFrom && saleDate < parseLocalDate(dateFrom, false)) return false;
+      if (dateTo && saleDate > parseLocalDate(dateTo, true)) return false;
       return true;
     }
     return true; // 'all'
   });
+
+  const getPeriodLabel = () => {
+    const fmt = (d: Date) => d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    if (period === 'today') return `Hoy (${fmt(startOfDay)})`;
+    if (period === 'yesterday') return `Ayer (${fmt(startOfYesterday)})`;
+    if (period === 'days_ago') return `Hace ${daysAgo} ${daysAgo === 1 ? 'día' : 'días'} (${fmt(startOfDaysAgo)})`;
+    if (period === 'week') return `Esta semana (desde ${fmt(startOfWeek)})`;
+    if (period === 'month') return `Este mes (${now.toLocaleDateString('es-BO', { month: 'long', year: 'numeric' })})`;
+    if (period === 'custom') {
+      if (dateFrom && dateTo) return `Del ${fmt(parseLocalDate(dateFrom))} al ${fmt(parseLocalDate(dateTo))}`;
+      if (dateFrom) return `Desde ${fmt(parseLocalDate(dateFrom))}`;
+      if (dateTo) return `Hasta ${fmt(parseLocalDate(dateTo))}`;
+      return 'Rango personalizado';
+    }
+    return 'Todas las fechas';
+  };
+
+  const handlePrintSalesReportPDF = () => {
+    const escapeHtml = (str: string) =>
+      String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const periodLabel = getPeriodLabel();
+    const docTitle = `Reporte_Ventas_${(activeBusiness?.name || 'Komerz').replace(/\s+/g, '_')}`;
+
+    const rowsHtml =
+      filteredSales.length === 0
+        ? `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">No hay ventas registradas para el período seleccionado.</td></tr>`
+        : filteredSales
+            .map((sale, idx) => {
+              const d = new Date(sale.created_at);
+              const dtStr = `${d.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${d.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}`;
+              const prodsText = (sale.items || [])
+                .map((i) => `${i.product?.name || 'Producto'} x${i.quantity}`)
+                .join(', ') || '—';
+              const payLabel =
+                (sale.payment_method || '').toLowerCase() === 'cash' || (sale.payment_method || '').toLowerCase() === 'efectivo'
+                  ? 'Efectivo'
+                  : 'Transf. / QR';
+              const statusLabel = sale.status === 'completed' ? 'OK' : sale.status || 'OK';
+
+              return `
+                <tr>
+                  <td style="color:#64748b;">${idx + 1}</td>
+                  <td style="font-family:monospace;font-weight:700;">${escapeHtml(sale.invoice_number || '—')}</td>
+                  <td style="font-family:monospace;font-size:10px;white-space:nowrap;">${dtStr}</td>
+                  <td>${escapeHtml(prodsText)}</td>
+                  <td>${escapeHtml(sale.customer_name || 'Consumidor Final')}</td>
+                  <td><span class="badge ${payLabel === 'Efectivo' ? 'badge-cash' : 'badge-qr'}">${payLabel}</span></td>
+                  <td class="num bold">${escapeHtml(formatCurrency(sale.total || 0, currency))}</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(docTitle)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      font-size: 11px;
+      line-height: 1.45;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #059669;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 800; color: #064e3b; }
+    .brand p { margin: 3px 0 0; color: #475569; font-size: 11px; font-weight: 600; }
+    .meta { text-align: right; font-size: 10.5px; color: #334155; }
+    .pill {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      font-weight: 800;
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #ffffff;
+    }
+    .kpi.emerald { background: #ecfdf5; border-color: #a7f3d0; }
+    .kpi label { display: block; font-size: 9px; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+    .kpi .val { font-size: 14px; font-weight: 800; font-family: monospace; color: #0f172a; }
+    .kpi.emerald .val { color: #047857; }
+    table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    th {
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-weight: 800;
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+    .num { text-align: right; font-family: monospace; white-space: nowrap; }
+    .bold { font-weight: 800; }
+    .badge { display: inline-block; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 800; white-space: nowrap; }
+    .badge-cash { background: #dcfce7; color: #166534; }
+    .badge-qr { background: #dbeafe; color: #1d4ed8; }
+    .footer-note { margin-top: 18px; text-align: center; font-size: 9.5px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <h1>${escapeHtml(activeBusiness?.name || 'Mi Negocio')}</h1>
+      <p>Historial de Ventas · Todas las Ventas</p>
+    </div>
+    <div class="meta">
+      <div class="pill">Reporte de Ventas (PDF)</div>
+      <div><strong>Período:</strong> ${escapeHtml(periodLabel)}</div>
+      ${search ? `<div><strong>Filtro búsqueda:</strong> "${escapeHtml(search)}"</div>` : ''}
+      <div><strong>Impreso:</strong> ${new Date().toLocaleDateString('es-BO')} ${new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi emerald">
+      <label>Total Facturado</label>
+      <div class="val">${escapeHtml(formatCurrency(totalFiltered, currency))}</div>
+    </div>
+    <div class="kpi">
+      <label>Total Ventas</label>
+      <div class="val">${filteredSales.length} tickets</div>
+    </div>
+    <div class="kpi">
+      <label>En Efectivo</label>
+      <div class="val">${escapeHtml(formatCurrency(totalCash, currency))}</div>
+    </div>
+    <div class="kpi">
+      <label>Transferencia / QR</label>
+      <div class="val">${escapeHtml(formatCurrency(totalDigital, currency))}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:26px;">#</th>
+        <th style="width:92px;">Ticket</th>
+        <th style="width:98px;">Fecha y Hora</th>
+        <th>Productos</th>
+        <th style="width:110px;">Cliente</th>
+        <th style="width:76px;">Pago</th>
+        <th style="width:82px;text-align:right;">Total</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+    ${filteredSales.length > 0 ? `
+    <tfoot>
+      <tr style="background:#ecfdf5;font-weight:800;">
+        <td colspan="6" style="text-align:right;padding:8px;color:#065f46;">TOTAL DEL PERÍODO (${filteredSales.length} ventas):</td>
+        <td class="num" style="padding:8px;color:#047857;font-size:12px;">${escapeHtml(formatCurrency(totalFiltered, currency))}</td>
+      </tr>
+    </tfoot>` : ''}
+  </table>
+
+  <div class="footer-note">Documento generado por Komerz POS · Puedes guardarlo como PDF desde el diálogo de impresión</div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=950,height=780');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { win.print(); }, 250);
+    }
+  };
 
   const totalFiltered = filteredSales.reduce((sum, s) => sum + (s.total || 0), 0);
   const totalCash = filteredSales
@@ -1004,6 +1221,16 @@ export const SalesPage: React.FC = () => {
               </div>
             )}
           </div>
+
+          <button
+            type="button"
+            onClick={handlePrintSalesReportPDF}
+            className="px-3.5 py-2.5 rounded-2xl border-2 border-emerald-500/30 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 text-emerald-700 dark:text-emerald-300 font-black text-xs uppercase tracking-wider flex items-center gap-2 shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95"
+            title="Imprimir o guardar en PDF las ventas del período seleccionado"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Imprimir PDF</span>
+          </button>
 
           <button
             onClick={fetchSales}
@@ -1122,9 +1349,52 @@ export const SalesPage: React.FC = () => {
           </div>
 
           {/* Separador + Botones de periodo */}
-          <div className="flex items-center gap-1 px-3 py-2 flex-shrink-0">
+          <div className="flex items-center gap-1 px-3 py-2 flex-wrap">
             {([
-              { key: 'today',  label: t('sales.filter_today',  'Hoy') },
+              { key: 'today',     label: t('sales.filter_today',  'Hoy') },
+              { key: 'yesterday', label: 'Ayer' },
+            ] as const).map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setPeriod(key)}
+                className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer whitespace-nowrap ${
+                  period === key
+                    ? 'bg-emerald-500 text-white shadow-sm'
+                    : 'text-slate-500 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-800'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+
+            <select
+              aria-label="Filtrar por días anteriores"
+              value={period === 'days_ago' ? String(daysAgo) : ''}
+              onChange={(e) => {
+                const val = Number(e.target.value);
+                if (val >= 1 && val <= 7) {
+                  setDaysAgo(val);
+                  setPeriod('days_ago');
+                }
+              }}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer focus:outline-none ${
+                period === 'days_ago'
+                  ? 'bg-emerald-500 text-white shadow-sm'
+                  : 'bg-slate-50 dark:bg-zinc-800/80 text-slate-600 dark:text-zinc-300 border border-slate-200 dark:border-zinc-700'
+              }`}
+            >
+              <option value="" className="bg-white text-slate-800">Hace días...</option>
+              <option value="1" className="bg-white text-slate-800">Hace 1 día</option>
+              <option value="2" className="bg-white text-slate-800">Hace 2 días</option>
+              <option value="3" className="bg-white text-slate-800">Hace 3 días</option>
+              <option value="4" className="bg-white text-slate-800">Hace 4 días</option>
+              <option value="5" className="bg-white text-slate-800">Hace 5 días</option>
+              <option value="6" className="bg-white text-slate-800">Hace 6 días</option>
+              <option value="7" className="bg-white text-slate-800">Hace 7 días</option>
+            </select>
+
+            {([
               { key: 'week',   label: t('sales.filter_week',   'Semana') },
               { key: 'month',  label: t('sales.filter_month',  'Mes') },
               { key: 'all',    label: t('sales.filter_all',    'Todos') },
@@ -1132,6 +1402,7 @@ export const SalesPage: React.FC = () => {
             ] as const).map(({ key, label }) => (
               <button
                 key={key}
+                type="button"
                 onClick={() => setPeriod(key)}
                 className={`px-3 py-1.5 rounded-xl text-[11px] font-black transition-all cursor-pointer whitespace-nowrap ${
                   period === key
