@@ -389,7 +389,7 @@ export const PosPage: React.FC = () => {
     }
 
     // Modo Restaurante: Asignar a la mesa actual
-    if (businessType === 'restaurant') {
+    if (isRestaurantMode) {
       addWithCustomProps(product, { tableNumber: selectedTable });
       return;
     }
@@ -413,7 +413,7 @@ export const PosPage: React.FC = () => {
         quantity: 1,
         weightKg: props.weightKg,
         variant: props.variant,
-        tableNumber: props.tableNumber || selectedTable,
+        tableNumber: props.tableNumber || (isRestaurantMode ? selectedTable : undefined),
         notes: props.notes,
       },
     ]);
@@ -576,7 +576,7 @@ export const PosPage: React.FC = () => {
             : item
         );
       }
-      return [...prev, { product, quantity: 1, tableNumber: selectedTable }];
+      return [...prev, { product, quantity: 1, tableNumber: isRestaurantMode ? selectedTable : undefined }];
     });
   };
 
