@@ -939,9 +939,9 @@ export const CatalogOrdersPage: React.FC = () => {
                               Completado y Pagado
                             </button>
                             <button type="button" onClick={() => handleSendToDelivery(order)}
-                              className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 text-[11px] font-black cursor-pointer whitespace-nowrap text-center inline-flex items-center justify-center gap-1"
-                              title="Programar envío / despacho para este pedido">
-                              <Truck className="w-3.5 h-3.5" /><span>Enviar a Despacho</span>
+                              className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 text-[11px] font-black cursor-pointer whitespace-nowrap text-center inline-flex items-center justify-center gap-1"
+                              title="Enviar a despacho con cobro al entregar (Contraentrega)">
+                              <Truck className="w-3.5 h-3.5" /><span>Envío (Contraentrega)</span>
                             </button>
                             <button type="button" disabled={processingId === order.id}
                               onClick={() => handleCancelOrder(order)}
@@ -966,10 +966,10 @@ export const CatalogOrdersPage: React.FC = () => {
                               type="button"
                               onClick={() => handleSendToDelivery(order)}
                               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-[11px] font-black cursor-pointer whitespace-nowrap transition-colors"
-                              title="Programar envío / despacho"
+                              title="Programar envío / despacho (Ya Pagado)"
                             >
                               <Truck className="w-3.5 h-3.5" />
-                              <span>Envío</span>
+                              <span>Envío (Pagado)</span>
                             </button>
                             <button
                               type="button"
