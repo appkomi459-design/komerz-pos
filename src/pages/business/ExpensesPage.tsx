@@ -80,9 +80,8 @@ export const ExpensesPage: React.FC = () => {
   const [dateTo, setDateTo] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
 
-  // Cajas abiertas para sincronizar gastos de Caja Chica
-  const [openCashSessions, setOpenCashSessions] = useState<CashSession[]>([]);
-  const [selectedCashSessionId, setSelectedCashSessionId] = useState<string>('');
+  // Caja abierta del propietario para sincronizar gastos de Caja Chica
+  const [ownerOpenSession, setOwnerOpenSession] = useState<CashSession | null>(null);
 
   // Modal Detalle de Gasto
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
@@ -129,21 +128,8 @@ export const ExpensesPage: React.FC = () => {
       setExpenses((expRes.data || []) as Expense[]);
 
       const openList = (sessRes.data || []) as CashSession[];
-      setOpenCashSessions(openList);
-
-      let savedSessionId = '';
-      try {
-        savedSessionId = localStorage.getItem(`komerz_cash_session_${activeBusiness.id}`) || '';
-      } catch {}
-
-      const preferred =
-        openList.find((s) => s.user_id === profile?.id)?.id ||
-        openList.find((s) => s.id === savedSessionId)?.id ||
-        openList[0]?.id ||
-        '';
-      setSelectedCashSessionId((prev) =>
-        prev && openList.some((s) => s.id === prev) ? prev : preferred
-      );
+      const ownerSess = openList.find((s) => s.user_id === profile?.id) || null;
+      setOwnerOpenSession(ownerSess);
     } catch (err) {
       console.error('Error al cargar gastos:', err);
     } finally {
@@ -193,33 +179,25 @@ export const ExpensesPage: React.FC = () => {
 
       if (expError) throw expError;
 
-      // 2. Si se pagó con la caja del día, sincronizar con un movimiento de caja
+      // 2. Si se pagó con Caja Chica, sincronizar exclusivamente con la caja abierta del propietario
       let syncedCashName: string | null = null;
-      if (paymentSource === 'cash_register') {
-        const targetSession =
-          openCashSessions.find((s) => s.id === selectedCashSessionId) ||
-          openCashSessions.find((s) => s.user_id === profile?.id) ||
-          openCashSessions[0] ||
-          null;
+      if (paymentSource === 'cash_register' && ownerOpenSession) {
+        const detailParts = [
+          `Gasto: ${description.trim()} (${category})`,
+          paidTo.trim() ? `Pagado a: ${paidTo.trim()}` : '',
+          receiptNumber.trim() ? `Recibo: ${receiptNumber.trim()}` : '',
+        ].filter(Boolean);
 
-        if (targetSession) {
-          const detailParts = [
-            `Gasto: ${description.trim()} (${category})`,
-            paidTo.trim() ? `Pagado a: ${paidTo.trim()}` : '',
-            receiptNumber.trim() ? `Recibo: ${receiptNumber.trim()}` : '',
-          ].filter(Boolean);
-
-          const { error: movErr } = await supabase.from('cash_movements').insert({
-            business_id: activeBusiness.id,
-            session_id: targetSession.id,
-            type: 'expense',
-            amount: numAmount,
-            description: detailParts.join(' · '),
-            created_by: profile?.full_name || profile?.email || 'Sistema',
-          });
-          if (!movErr) {
-            syncedCashName = targetSession.opened_by || 'Caja';
-          }
+        const { error: movErr } = await supabase.from('cash_movements').insert({
+          business_id: activeBusiness.id,
+          session_id: ownerOpenSession.id,
+          type: 'expense',
+          amount: numAmount,
+          description: detailParts.join(' · '),
+          created_by: profile?.full_name || profile?.email || 'Propietario',
+        });
+        if (!movErr) {
+          syncedCashName = ownerOpenSession.opened_by || 'Propietario';
         }
       }
 
@@ -1327,36 +1305,18 @@ export const ExpensesPage: React.FC = () => {
               </div>
 
               {paymentSource === 'cash_register' ? (
-                <div className="mt-2 space-y-2">
-                  {openCashSessions.length > 0 ? (
-                    <>
-                      <div>
-                        <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1">
-                          Caja abierta de donde sale el dinero
-                        </label>
-                        <select
-                          value={selectedCashSessionId}
-                          onChange={(e) => setSelectedCashSessionId(e.target.value)}
-                          className="w-full px-3 py-1.5 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-lg border border-emerald-300 dark:border-emerald-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
-                        >
-                          {openCashSessions.map((sess) => (
-                            <option key={sess.id} value={sess.id}>
-                              {sess.opened_by || 'Cajero'} · Fondo Bs {Number(sess.opening_balance).toFixed(2)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
-                        <Check className="w-3 h-3 flex-shrink-0" />
-                        <span>
-                          Se registrará automáticamente una <strong>Salida</strong> en la caja seleccionada y se descontará del Efectivo Esperado.
-                        </span>
-                      </p>
-                    </>
+                <div className="mt-2">
+                  {ownerOpenSession ? (
+                    <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1.5 bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/50 rounded-lg px-2.5 py-1.5">
+                      <Check className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>
+                        Se registrará automáticamente una <strong>Salida</strong> en tu caja de propietario (<strong>{ownerOpenSession.opened_by || 'Propietario'}</strong>) y se descontará del Efectivo Esperado.
+                      </span>
+                    </p>
                   ) : (
-                    <p className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
-                      <AlertTriangle className="w-3 h-3 flex-shrink-0" />
-                      <span>No hay ninguna caja abierta ahora. El gasto se guardará aquí, pero NO afectará el arqueo de caja.</span>
+                    <p className="text-[10px] text-amber-700 dark:text-amber-400 font-bold flex items-center gap-1.5 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 rounded-lg px-2.5 py-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span>Tu caja de propietario no está abierta ahora. El gasto se guardará aquí, pero NO afectará las cajas de tus vendedores.</span>
                     </p>
                   )}
                 </div>
