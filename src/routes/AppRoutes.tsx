@@ -43,6 +43,7 @@ import { SettingsPage }          from '@/pages/business/SettingsPage';
 import { SubscriptionPage }      from '@/pages/business/SubscriptionPage';
 import { KomerzWebPage }         from '@/pages/business/KomerzWebPage';
 import { SuggestionsPage }       from '@/pages/business/SuggestionsPage';
+import { TutorialsPage }         from '@/pages/business/TutorialsPage';
 import { CatalogQRPage }         from '@/pages/business/CatalogQRPage';
 import { CatalogOrdersPage }     from '@/pages/business/CatalogOrdersPage';
 import { PromotionsPage }        from '@/pages/business/PromotionsPage';
@@ -226,6 +227,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="subscription" element={<SubscriptionPage />} />
       <Route path="komerz-web"   element={<KomerzWebPage />} />
       <Route path="suggestions"  element={<SuggestionsPage />} />
+      <Route path="tutorials"    element={<TutorialsPage />} />
     </Route>
 
     {/* 5. Panel Super Admin */}

@@ -40,6 +40,7 @@ import {
   Globe,
   Flame,
   Lock,
+  PlayCircle,
 } from 'lucide-react';
 import { appNotify } from '@/utils/appNotify';
 import { useAuth } from '@/contexts/AuthContext';
@@ -117,7 +118,8 @@ export const BusinessLayout: React.FC = () => {
   const onAllowedWhileExpired =
     location.pathname.startsWith('/app/subscription') ||
     location.pathname.startsWith('/app/komerz-web') ||
-    location.pathname.startsWith('/app/suggestions');
+    location.pathname.startsWith('/app/suggestions') ||
+    location.pathname.startsWith('/app/tutorials');
   const isBlockedByExpiration = !isSuperAdmin && planStatus.isExpired && !onAllowedWhileExpired;
 
   // Abrir notificación automáticamente cada vez que intente usar una función con el plan vencido
@@ -265,6 +267,7 @@ export const BusinessLayout: React.FC = () => {
           { name: t('nav.subscription', 'Suscripción'), path: '/app/subscription', icon: CreditCard, activeGradient: 'bg-gradient-to-r from-[#f2994a] to-[#f2c94c] shadow-amber-600/30 text-white' },
           { name: t('nav.komerz_web', 'Komerz Web'), path: '/app/komerz-web', icon: Globe, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#0575e6] shadow-emerald-600/30 text-white' },
           { name: t('nav.suggestions', 'Sugerencias'), path: '/app/suggestions', icon: MessageSquare, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' },
+          { name: t('nav.tutorials', 'Tutorial'), path: '/app/tutorials', icon: PlayCircle, activeGradient: 'bg-gradient-to-r from-rose-500 to-red-600 shadow-rose-600/30 text-white' },
         ],
       },
     ];
@@ -498,7 +501,8 @@ export const BusinessLayout: React.FC = () => {
                             const isAllowed =
                               item.path === '/app/subscription' ||
                               item.path === '/app/komerz-web' ||
-                              item.path === '/app/suggestions';
+                              item.path === '/app/suggestions' ||
+                              item.path === '/app/tutorials';
                             if (!isSuperAdmin && planStatus.isExpired && !isAllowed) {
                               e.preventDefault();
                               appNotify(
