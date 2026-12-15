@@ -46,6 +46,7 @@ import { SuggestionsPage }       from '@/pages/business/SuggestionsPage';
 import { TutorialsPage }         from '@/pages/business/TutorialsPage';
 import { CatalogQRPage }         from '@/pages/business/CatalogQRPage';
 import { CatalogOrdersPage }     from '@/pages/business/CatalogOrdersPage';
+import { DeliveriesPage }        from '@/pages/business/DeliveriesPage';
 import { PromotionsPage }        from '@/pages/business/PromotionsPage';
 import { TrashPage }             from '@/pages/business/TrashPage';
 
@@ -209,6 +210,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="categories"   element={<CategoriesPage />} />
       <Route path="catalog-qr"   element={<CatalogQRPage />} />
       <Route path="catalog-orders" element={<CatalogOrdersPage />} />
+      <Route path="deliveries"     element={<DeliveriesPage />} />
       <Route path="promotions"     element={<PromotionsPage />} />
       <Route path="inventory"    element={<Navigate to="/app/products" replace />} />
       <Route path="sales"        element={<SalesPage />} />

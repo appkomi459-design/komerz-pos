@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Receipt,
   Search,
@@ -18,6 +19,7 @@ import {
   TrendingUp,
   Filter,
   Printer,
+  Truck,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { recordTrashItem } from '@/utils/trash';
@@ -58,6 +60,7 @@ interface SaleWithItems extends Sale {
 }
 
 export const SalesPage: React.FC = () => {
+  const navigate = useNavigate();
   const { activeBusiness, settings } = useBusiness();
   const { t } = useLanguage();
   const [sales, setSales] = useState<SaleWithItems[]>([]);
@@ -1158,6 +1161,28 @@ export const SalesPage: React.FC = () => {
     .filter((s) => (s.payment_method || '').toLowerCase() !== 'cash' && (s.payment_method || '').toLowerCase() !== 'efectivo')
     .reduce((sum, s) => sum + (s.total || 0), 0);
 
+  const handleSendSaleToDelivery = (sale: SaleWithItems) => {
+    const summary = (sale.items || [])
+      .map((it) => `${it.quantity}x ${it.product?.name || 'Producto'}`)
+      .join(', ');
+    try {
+      sessionStorage.setItem(
+        'komerz_pending_delivery',
+        JSON.stringify({
+          saleId: sale.id,
+          customerName: sale.customer_name || 'Consumidor Final',
+          customerPhone: '',
+          deliveryAddress: '',
+          itemsSummary: summary,
+          orderTotal: Number(sale.total || 0),
+          paymentStatus: 'paid',
+          notes: `Venta ${sale.invoice_number}`,
+        })
+      );
+    } catch {}
+    navigate('/app/deliveries');
+  };
+
   return (
     <div className="space-y-6">
       {/* ── Cabecera ── */}
@@ -1526,6 +1551,15 @@ export const SalesPage: React.FC = () => {
                     </button>
                     <button
                       type="button"
+                      onClick={() => handleSendSaleToDelivery(sale)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[11px] font-black cursor-pointer"
+                      title="Programar envío / despacho"
+                    >
+                      <Truck className="w-3.5 h-3.5" />
+                      <span>Envío</span>
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => setSelectedSale(sale)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-black cursor-pointer"
                     >
@@ -1670,6 +1704,15 @@ export const SalesPage: React.FC = () => {
                           title="Enviar factura por WhatsApp"
                         >
                           <WhatsAppIcon className="w-3 h-3 fill-current" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleSendSaleToDelivery(sale)}
+                          className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-800 text-[9px] font-black transition-all cursor-pointer active:scale-95"
+                          title="Programar envío"
+                        >
+                          <Truck className="w-3 h-3" />
+                          <span>Envío</span>
                         </button>
                         <button
                           type="button"

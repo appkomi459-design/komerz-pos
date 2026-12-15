@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { createPortal } from 'react-dom';
+import { useNavigate } from 'react-router-dom';
 import {
   MessageCircle,
   Clock,
@@ -18,6 +19,7 @@ import {
   User,
   Copy,
   Check,
+  Truck,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -83,6 +85,7 @@ export const CatalogOrdersPage: React.FC = () => {
   const { activeBusiness, activeMembership, mainBranch, settings } = useBusiness();
   const { user } = useAuth();
 
+  const navigate = useNavigate();
   const [orders, setOrders] = useState<CatalogOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState<'all' | CatalogOrder['status']>('all');
@@ -168,7 +171,28 @@ export const CatalogOrdersPage: React.FC = () => {
       )
       .subscribe();
 
-    return () => {
+    const handleSendToDelivery = (order: CatalogOrder) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const summary = items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+    try {
+      sessionStorage.setItem(
+        'komerz_pending_delivery',
+        JSON.stringify({
+          orderId: order.id,
+          customerName: order.customer_name || '',
+          customerPhone: order.customer_phone || '',
+          deliveryAddress: '',
+          itemsSummary: summary,
+          orderTotal: Number(order.total || 0),
+          paymentStatus: order.status === 'paid' ? 'paid' : 'cod',
+          notes: order.customer_note ? `Pedido WhatsApp: ${order.customer_note}` : `Pedido #${order.order_number}`,
+        })
+      );
+    } catch {}
+    navigate('/app/deliveries');
+  };
+
+  return () => {
       supabase.removeChannel(channel);
     };
   }, [activeBusiness?.id]);
@@ -464,6 +488,27 @@ export const CatalogOrdersPage: React.FC = () => {
     }
   };
 
+  const handleSendToDelivery = (order: CatalogOrder) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const summary = items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+    try {
+      sessionStorage.setItem(
+        'komerz_pending_delivery',
+        JSON.stringify({
+          orderId: order.id,
+          customerName: order.customer_name || '',
+          customerPhone: order.customer_phone || '',
+          deliveryAddress: '',
+          itemsSummary: summary,
+          orderTotal: Number(order.total || 0),
+          paymentStatus: order.status === 'paid' ? 'paid' : 'cod',
+          notes: order.customer_note ? `Pedido WhatsApp: ${order.customer_note}` : `Pedido #${order.order_number}`,
+        })
+      );
+    } catch {}
+    navigate('/app/deliveries');
+  };
+
   return (
     <div className="space-y-5 animate-fadeIn">
       {/* Cabecera */}
@@ -629,7 +674,28 @@ export const CatalogOrdersPage: React.FC = () => {
               const meta = STATUS_META[order.status];
               const items = Array.isArray(order.items) ? order.items : [];
               const cleanWa = (order.customer_phone || '').replace(/[^0-9]/g, '');
-              return (
+              const handleSendToDelivery = (order: CatalogOrder) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const summary = items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+    try {
+      sessionStorage.setItem(
+        'komerz_pending_delivery',
+        JSON.stringify({
+          orderId: order.id,
+          customerName: order.customer_name || '',
+          customerPhone: order.customer_phone || '',
+          deliveryAddress: '',
+          itemsSummary: summary,
+          orderTotal: Number(order.total || 0),
+          paymentStatus: order.status === 'paid' ? 'paid' : 'cod',
+          notes: order.customer_note ? `Pedido WhatsApp: ${order.customer_note}` : `Pedido #${order.order_number}`,
+        })
+      );
+    } catch {}
+    navigate('/app/deliveries');
+  };
+
+  return (
                 <div key={order.id} className="p-4 space-y-2.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-mono font-black text-slate-900 dark:text-white">
@@ -783,7 +849,28 @@ export const CatalogOrdersPage: React.FC = () => {
                   const meta = STATUS_META[order.status];
                   const items = Array.isArray(order.items) ? order.items : [];
                   const cleanWa = (order.customer_phone || '').replace(/[^0-9]/g, '');
-                  return (
+                  const handleSendToDelivery = (order: CatalogOrder) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const summary = items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+    try {
+      sessionStorage.setItem(
+        'komerz_pending_delivery',
+        JSON.stringify({
+          orderId: order.id,
+          customerName: order.customer_name || '',
+          customerPhone: order.customer_phone || '',
+          deliveryAddress: '',
+          itemsSummary: summary,
+          orderTotal: Number(order.total || 0),
+          paymentStatus: order.status === 'paid' ? 'paid' : 'cod',
+          notes: order.customer_note ? `Pedido WhatsApp: ${order.customer_note}` : `Pedido #${order.order_number}`,
+        })
+      );
+    } catch {}
+    navigate('/app/deliveries');
+  };
+
+  return (
                     <tr key={order.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors">
                       <td className="px-4 py-3 font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
                         #{order.order_number}
@@ -851,6 +938,11 @@ export const CatalogOrdersPage: React.FC = () => {
                               className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap text-center">
                               Completado y Pagado
                             </button>
+                            <button type="button" onClick={() => handleSendToDelivery(order)}
+                              className="px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 text-[11px] font-black cursor-pointer whitespace-nowrap text-center inline-flex items-center justify-center gap-1"
+                              title="Programar envío / despacho para este pedido">
+                              <Truck className="w-3.5 h-3.5" /><span>Enviar a Despacho</span>
+                            </button>
                             <button type="button" disabled={processingId === order.id}
                               onClick={() => handleCancelOrder(order)}
                               className="px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/25 text-rose-500 text-[11px] font-black cursor-pointer disabled:opacity-50 whitespace-nowrap text-center">
@@ -869,6 +961,15 @@ export const CatalogOrdersPage: React.FC = () => {
                             >
                               <Eye className="w-3.5 h-3.5" />
                               <span>{loadingInvoiceId === order.id ? 'Cargando...' : 'Ver Factura'}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleSendToDelivery(order)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-600 dark:text-sky-400 border border-sky-500/30 text-[11px] font-black cursor-pointer whitespace-nowrap transition-colors"
+                              title="Programar envío / despacho"
+                            >
+                              <Truck className="w-3.5 h-3.5" />
+                              <span>Envío</span>
                             </button>
                             <button
                               type="button"
@@ -956,7 +1057,28 @@ export const CatalogOrdersPage: React.FC = () => {
                   { id: 'card' as const, label: 'Tarjeta', icon: CreditCard },
                 ].map((m) => {
                   const Icon = m.icon;
-                  return (
+                  const handleSendToDelivery = (order: CatalogOrder) => {
+    const items = Array.isArray(order.items) ? order.items : [];
+    const summary = items.map((it) => `${it.quantity}x ${it.name}`).join(', ');
+    try {
+      sessionStorage.setItem(
+        'komerz_pending_delivery',
+        JSON.stringify({
+          orderId: order.id,
+          customerName: order.customer_name || '',
+          customerPhone: order.customer_phone || '',
+          deliveryAddress: '',
+          itemsSummary: summary,
+          orderTotal: Number(order.total || 0),
+          paymentStatus: order.status === 'paid' ? 'paid' : 'cod',
+          notes: order.customer_note ? `Pedido WhatsApp: ${order.customer_note}` : `Pedido #${order.order_number}`,
+        })
+      );
+    } catch {}
+    navigate('/app/deliveries');
+  };
+
+  return (
                     <button
                       key={m.id}
                       type="button"
