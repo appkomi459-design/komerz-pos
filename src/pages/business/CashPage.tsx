@@ -216,7 +216,7 @@ export const CashPage: React.FC = () => {
 
       let allSessions = (sessionsRes.data || []) as CashSession[];
       if (!isManager && user?.id) {
-        allSessions = allSessions.filter((s) => !s.user_id || s.user_id === user.id);
+        allSessions = allSessions.filter((s) => s.user_id === user.id);
       }
       const openList = allSessions.filter((s) => s.status === 'open');
       const closedList = allSessions.filter((s) => s.status === 'closed');
@@ -328,6 +328,8 @@ export const CashPage: React.FC = () => {
 
         if (activeSession?.id) {
           query = query.eq('session_id', activeSession.id);
+        } else if (!isManager) {
+          return;
         }
         const { data: movData, error } = await query;
         if (!cancelled && !error) {
@@ -341,13 +343,15 @@ export const CashPage: React.FC = () => {
 
   const visibleSales = useMemo(() => {
     return todaySales.filter((s: any) => {
+      // Vendedores/cajeros solo ven sus propias ventas
+      if (!isManager && user?.id && s.user_id !== user.id) return false;
       if (activeSession?.branch_id && s.branch_id && s.branch_id !== activeSession.branch_id) return false;
-      if (activeSession?.user_id && s.user_id && s.user_id !== activeSession.user_id) return false;
+      if (activeSession?.user_id && s.user_id !== activeSession.user_id) return false;
       if (!activeSession && filterBranchId !== 'all' && s.branch_id && s.branch_id !== filterBranchId) return false;
-      if (!activeSession && filterUserId !== 'all' && s.user_id && s.user_id !== filterUserId) return false;
+      if (!activeSession && filterUserId !== 'all' && s.user_id !== filterUserId) return false;
       return true;
     });
-  }, [todaySales, activeSession, filterBranchId, filterUserId]);
+  }, [todaySales, isManager, user?.id, activeSession, filterBranchId, filterUserId]);
 
   /* ─── Métricas ─── */
   const metrics = useMemo(() => {
