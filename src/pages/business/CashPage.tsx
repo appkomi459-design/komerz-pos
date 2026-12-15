@@ -59,9 +59,48 @@ export const CashPage: React.FC = () => {
   const [todaySales, setTodaySales] = useState<Sale[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
 
-  // Filtros (para dueño/admin)
+  // Filtros (para dueño/admin) — persistidos por negocio
   const [filterBranchId, setFilterBranchId] = useState<string>('all');
   const [filterUserId, setFilterUserId] = useState<string>('all');
+
+  // Restaurar filtros y caja seleccionada al cargar o cambiar de negocio
+  useEffect(() => {
+    if (!activeBusiness?.id) return;
+    try {
+      const savedBranch = localStorage.getItem(`komerz_cash_branch_${activeBusiness.id}`);
+      const savedUser = localStorage.getItem(`komerz_cash_user_${activeBusiness.id}`);
+      const savedSession = localStorage.getItem(`komerz_cash_session_${activeBusiness.id}`);
+      setFilterBranchId(savedBranch || 'all');
+      setFilterUserId(savedUser || 'all');
+      setSelectedSessionId(savedSession || null);
+    } catch {
+      // ignore storage errors
+    }
+  }, [activeBusiness?.id]);
+
+  const updateFilterBranch = (val: string) => {
+    setFilterBranchId(val);
+    if (activeBusiness?.id) {
+      try { localStorage.setItem(`komerz_cash_branch_${activeBusiness.id}`, val); } catch {}
+    }
+  };
+
+  const updateFilterUser = (val: string) => {
+    setFilterUserId(val);
+    if (activeBusiness?.id) {
+      try { localStorage.setItem(`komerz_cash_user_${activeBusiness.id}`, val); } catch {}
+    }
+  };
+
+  const selectSession = useCallback((id: string | null) => {
+    setSelectedSessionId(id);
+    if (activeBusiness?.id) {
+      try {
+        if (id) localStorage.setItem(`komerz_cash_session_${activeBusiness.id}`, id);
+        else localStorage.removeItem(`komerz_cash_session_${activeBusiness.id}`);
+      } catch {}
+    }
+  }, [activeBusiness?.id]);
 
   // Modal: Abrir Turno
   const [isOpenSessionModal, setIsOpenSessionModal] = useState(false);
@@ -138,18 +177,23 @@ export const CashPage: React.FC = () => {
       setPastSessions(closedList);
       setTodaySales((salesRes.data || []) as Sale[]);
 
-      const defaultOpen = openList[0] || null;
-      const targetId = selectedSessionId && openList.some((s) => s.id === selectedSessionId)
-        ? selectedSessionId
-        : defaultOpen?.id || null;
-      setSelectedSessionId(targetId);
+      let savedId: string | null = null;
+      try {
+        savedId = localStorage.getItem(`komerz_cash_session_${activeBusiness.id}`);
+      } catch {}
 
-      if (targetId) {
-        const { data: movData } = await supabase.from('cash_movements').select('*').eq('session_id', targetId).order('created_at', { ascending: false });
-        setMovements((movData || []) as CashMovement[]);
-      } else {
-        setMovements([]);
-      }
+      setSelectedSessionId((prev) => {
+        const preferred = prev || savedId;
+        if (preferred && openList.some((s) => s.id === preferred)) {
+          return preferred;
+        }
+        const fallbackId = openList[0]?.id || null;
+        try {
+          if (fallbackId) localStorage.setItem(`komerz_cash_session_${activeBusiness.id}`, fallbackId);
+          else localStorage.removeItem(`komerz_cash_session_${activeBusiness.id}`);
+        } catch {}
+        return fallbackId;
+      });
 
       const mainB = branchList.find((b) => b.is_main) || branchList[0];
       setModalBranchId((prev) => prev || mainB?.id || '');
@@ -159,9 +203,24 @@ export const CashPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id, isManager, user?.id, selectedSessionId]);
+  }, [activeBusiness?.id, isManager, user?.id]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
+
+  const loadMovementsForSession = useCallback(async (sessionId: string | null) => {
+    if (!sessionId) {
+      setMovements([]);
+      return;
+    }
+    const { data: movData, error } = await supabase
+      .from('cash_movements')
+      .select('*')
+      .eq('session_id', sessionId)
+      .order('created_at', { ascending: false });
+    if (!error) {
+      setMovements((movData || []) as CashMovement[]);
+    }
+  }, []);
 
   const filteredOpenSessions = useMemo(() => {
     return openSessions.filter((s) => {
@@ -178,6 +237,26 @@ export const CashPage: React.FC = () => {
       null
     );
   }, [filteredOpenSessions, selectedSessionId]);
+
+  // Cargar movimientos exclusivamente de la caja activa seleccionada (evita mezclar movimientos entre cajas)
+  useEffect(() => {
+    let cancelled = false;
+    setMovements([]);
+    if (!activeSession?.id) return;
+
+    (async () => {
+      const { data: movData, error } = await supabase
+        .from('cash_movements')
+        .select('*')
+        .eq('session_id', activeSession.id)
+        .order('created_at', { ascending: false });
+      if (!cancelled && !error) {
+        setMovements((movData || []) as CashMovement[]);
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [activeSession?.id]);
 
   const visibleSales = useMemo(() => {
     return todaySales.filter((s: any) => {
@@ -249,7 +328,7 @@ export const CashPage: React.FC = () => {
 
     try {
       setSavingOpen(true);
-      const { error } = await supabase.from('cash_sessions').insert({
+      const { data: inserted, error } = await supabase.from('cash_sessions').insert({
         business_id: activeBusiness.id,
         branch_id: targetBranchId,
         user_id: targetUserId,
@@ -259,8 +338,11 @@ export const CashPage: React.FC = () => {
         total_sales: 0, total_cash_sales: 0, total_transfer_sales: 0,
         total_change_given: 0, total_expenses: 0, sales_count: 0,
         notes: openingNotes.trim() || null, opened_at: new Date().toISOString(),
-      });
+      }).select('id').single();
       if (error) throw error;
+      if (inserted?.id) {
+        selectSession(inserted.id);
+      }
       setIsOpenSessionModal(false); setOpeningBalance(''); setOpeningNotes('');
       appNotify(`Caja abierta para ${assignedName} (${getBranchName(targetBranchId)}).`, 'success', 'Turno iniciado');
       await fetchData();
@@ -289,26 +371,58 @@ export const CashPage: React.FC = () => {
       }).eq('id', activeSession.id);
       if (error) throw error;
       setIsCloseSessionModal(false); setClosingBalance(''); setClosingNotes('');
+      selectSession(null);
+      appNotify('Turno cerrado correctamente.', 'success', 'Caja cerrada');
       await fetchData();
-    } catch (err: any) { alert(err.message); } finally { setSavingClose(false); }
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al cerrar turno', 'error', 'Error');
+    } finally { setSavingClose(false); }
   };
 
   /* ─── Movimiento manual ─── */
+  const openMovementModal = (type: 'income' | 'expense') => {
+    if (!activeSession?.id) {
+      appNotify(
+        'Primero abre o selecciona una caja abierta para registrar entradas o salidas.',
+        'warning',
+        'Sin caja abierta'
+      );
+      return;
+    }
+    setMovementType(type);
+    setIsMovementModal(true);
+  };
+
   const handleSaveMovement = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBusiness?.id) return;
+    if (!activeSession?.id) {
+      appNotify('No hay una caja abierta seleccionada.', 'warning', 'Sin caja abierta');
+      return;
+    }
     const amount = parseFloat(movementAmount);
     if (!amount || amount <= 0) return;
     try {
       setSavingMovement(true);
       const { error } = await supabase.from('cash_movements').insert({
-        business_id: activeBusiness.id, session_id: activeSession?.id || null,
-        type: movementType, amount, description: movementDesc.trim() || null, created_by: cashierName,
+        business_id: activeBusiness.id,
+        session_id: activeSession.id,
+        type: movementType,
+        amount,
+        description: movementDesc.trim() || null,
+        created_by: cashierName,
       });
       if (error) throw error;
       setIsMovementModal(false); setMovementAmount(''); setMovementDesc('');
-      await fetchData();
-    } catch (err: any) { alert(err.message); } finally { setSavingMovement(false); }
+      appNotify(
+        `${movementType === 'income' ? 'Entrada' : 'Salida'} de Bs ${amount.toFixed(2)} registrada en ${activeSession.opened_by || 'Caja'}.`,
+        'success',
+        movementType === 'income' ? 'Entrada registrada' : 'Salida registrada'
+      );
+      await loadMovementsForSession(activeSession.id);
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al registrar movimiento', 'error', 'Error');
+    } finally { setSavingMovement(false); }
   };
 
   /* ─── Imprimir Reporte Z ─── */
@@ -388,10 +502,10 @@ export const CashPage: React.FC = () => {
           </button>
           {activeSession && (
             <>
-              <button type="button" onClick={() => { setMovementType('income'); setIsMovementModal(true); }} className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-blue-200 dark:border-blue-800">
+              <button type="button" onClick={() => openMovementModal('income')} className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-blue-200 dark:border-blue-800">
                 <Plus className="w-3.5 h-3.5" /><span>Entrada</span>
               </button>
-              <button type="button" onClick={() => { setMovementType('expense'); setIsMovementModal(true); }} className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-rose-200 dark:border-rose-800">
+              <button type="button" onClick={() => openMovementModal('expense')} className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-rose-200 dark:border-rose-800">
                 <Minus className="w-3.5 h-3.5" /><span>Salida</span>
               </button>
               <button type="button" onClick={() => setIsCloseSessionModal(true)} className="px-4 py-2 rounded-xl bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs">
@@ -415,7 +529,7 @@ export const CashPage: React.FC = () => {
               <Building2 className="w-3.5 h-3.5 text-emerald-600" />
               <select
                 value={filterBranchId}
-                onChange={(e) => setFilterBranchId(e.target.value)}
+                onChange={(e) => updateFilterBranch(e.target.value)}
                 className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-800 dark:text-zinc-200 focus:outline-none focus:border-emerald-500"
               >
                 <option value="all">Todas las sucursales</option>
@@ -429,7 +543,7 @@ export const CashPage: React.FC = () => {
               <User className="w-3.5 h-3.5 text-blue-600" />
               <select
                 value={filterUserId}
-                onChange={(e) => setFilterUserId(e.target.value)}
+                onChange={(e) => updateFilterUser(e.target.value)}
                 className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-800 dark:text-zinc-200 focus:outline-none focus:border-emerald-500"
               >
                 <option value="all">Todos los vendedores</option>
@@ -453,7 +567,7 @@ export const CashPage: React.FC = () => {
                   <button
                     key={sess.id}
                     type="button"
-                    onClick={() => setSelectedSessionId(sess.id)}
+                    onClick={() => selectSession(sess.id)}
                     className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-2 border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
@@ -623,10 +737,10 @@ export const CashPage: React.FC = () => {
               <ArrowUpCircle className="w-4 h-4 text-blue-600" />Movimientos Manuales
             </h3>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => { setMovementType('income'); setIsMovementModal(true); }} className="px-2 py-1 text-[10px] font-black bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 cursor-pointer flex items-center gap-1">
+              <button type="button" onClick={() => openMovementModal('income')} className="px-2 py-1 text-[10px] font-black bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 cursor-pointer flex items-center gap-1">
                 <Plus className="w-3 h-3" />Entrada
               </button>
-              <button type="button" onClick={() => { setMovementType('expense'); setIsMovementModal(true); }} className="px-2 py-1 text-[10px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 cursor-pointer flex items-center gap-1">
+              <button type="button" onClick={() => openMovementModal('expense')} className="px-2 py-1 text-[10px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 cursor-pointer flex items-center gap-1">
                 <Minus className="w-3 h-3" />Salida
               </button>
             </div>
@@ -922,6 +1036,12 @@ export const CashPage: React.FC = () => {
             <button type="button" onClick={() => setIsMovementModal(false)} className="text-white/70 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
           </div>
           <form onSubmit={handleSaveMovement} className="p-5 space-y-3 bg-white dark:bg-zinc-900">
+            {activeSession && (
+              <div className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200 dark:border-zinc-700 text-[11px] font-bold text-slate-600 dark:text-zinc-300 flex items-center justify-between">
+                <span>Caja: <strong className="text-slate-900 dark:text-white">{activeSession.opened_by || 'Cajero'}</strong></span>
+                <span className="text-[10px] text-slate-400">{getBranchName(activeSession.branch_id)}</span>
+              </div>
+            )}
             <div className="flex gap-2">
               {(['income', 'expense'] as const).map((t) => (
                 <button key={t} type="button" onClick={() => setMovementType(t)}
