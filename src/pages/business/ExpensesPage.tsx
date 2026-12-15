@@ -34,6 +34,7 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { Badge } from '@/components/ui/Badge';
 import { formatDate } from '@/utils/formatters';
+import { appNotify } from '@/utils/appNotify';
 import type { Expense, CashSession } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 
@@ -79,6 +80,10 @@ export const ExpensesPage: React.FC = () => {
   const [dateTo, setDateTo] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
 
+  // Cajas abiertas para sincronizar gastos de Caja Chica
+  const [openCashSessions, setOpenCashSessions] = useState<CashSession[]>([]);
+  const [selectedCashSessionId, setSelectedCashSessionId] = useState<string>('');
+
   // Modal Detalle de Gasto
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
 
@@ -94,7 +99,7 @@ export const ExpensesPage: React.FC = () => {
   const [paymentSource, setPaymentSource] = useState<'cash_register' | 'bank_account' | 'owner_funds'>('cash_register');
   const [receiptNumber, setReceiptNumber] = useState('');
   const [paidTo, setPaidTo] = useState('');
-  const [expenseDate, setExpenseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [expenseDate, setExpenseDate] = useState(() => getLocalDateStr());
 
   // Modal Confirmar Eliminar
   const [expenseToDelete, setExpenseToDelete] = useState<Expense | null>(null);
@@ -105,21 +110,46 @@ export const ExpensesPage: React.FC = () => {
     if (!activeBusiness?.id) return;
     try {
       setLoading(true);
-      const { data, error: err } = await supabase
-        .from('expenses')
-        .select('*')
-        .eq('business_id', activeBusiness.id)
-        .order('expense_date', { ascending: false })
-        .order('created_at', { ascending: false });
+      const [expRes, sessRes] = await Promise.all([
+        supabase
+          .from('expenses')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .order('expense_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('cash_sessions')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .eq('status', 'open')
+          .order('opened_at', { ascending: false }),
+      ]);
 
-      if (err) throw err;
-      setExpenses((data || []) as Expense[]);
+      if (expRes.error) throw expRes.error;
+      setExpenses((expRes.data || []) as Expense[]);
+
+      const openList = (sessRes.data || []) as CashSession[];
+      setOpenCashSessions(openList);
+
+      let savedSessionId = '';
+      try {
+        savedSessionId = localStorage.getItem(`komerz_cash_session_${activeBusiness.id}`) || '';
+      } catch {}
+
+      const preferred =
+        openList.find((s) => s.user_id === profile?.id)?.id ||
+        openList.find((s) => s.id === savedSessionId)?.id ||
+        openList[0]?.id ||
+        '';
+      setSelectedCashSessionId((prev) =>
+        prev && openList.some((s) => s.id === prev) ? prev : preferred
+      );
     } catch (err) {
       console.error('Error al cargar gastos:', err);
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, profile?.id]);
 
   useEffect(() => {
     fetchExpenses();
@@ -164,29 +194,44 @@ export const ExpensesPage: React.FC = () => {
       if (expError) throw expError;
 
       // 2. Si se pagó con la caja del día, sincronizar con un movimiento de caja
+      let syncedCashName: string | null = null;
       if (paymentSource === 'cash_register') {
-        // Buscar si hay turno de caja abierto
-        const { data: activeSession } = await supabase
-          .from('cash_sessions')
-          .select('id')
-          .eq('business_id', activeBusiness.id)
-          .eq('status', 'open')
-          .maybeSingle();
+        const targetSession =
+          openCashSessions.find((s) => s.id === selectedCashSessionId) ||
+          openCashSessions.find((s) => s.user_id === profile?.id) ||
+          openCashSessions[0] ||
+          null;
 
-        if (activeSession) {
-          await supabase.from('cash_movements').insert({
+        if (targetSession) {
+          const detailParts = [
+            `Gasto: ${description.trim()} (${category})`,
+            paidTo.trim() ? `Pagado a: ${paidTo.trim()}` : '',
+            receiptNumber.trim() ? `Recibo: ${receiptNumber.trim()}` : '',
+          ].filter(Boolean);
+
+          const { error: movErr } = await supabase.from('cash_movements').insert({
             business_id: activeBusiness.id,
-            session_id: activeSession.id,
+            session_id: targetSession.id,
             type: 'expense',
             amount: numAmount,
-            description: `Gasto: ${description.trim()} (${category})`,
+            description: detailParts.join(' · '),
             created_by: profile?.full_name || profile?.email || 'Sistema',
           });
+          if (!movErr) {
+            syncedCashName = targetSession.opened_by || 'Caja';
+          }
         }
       }
 
       setIsModalOpen(false);
       resetForm();
+      appNotify(
+        syncedCashName
+          ? `Gasto guardado y descontado como Salida en la caja de ${syncedCashName}.`
+          : 'Gasto registrado correctamente.',
+        'success',
+        'Gasto guardado'
+      );
       await fetchExpenses();
     } catch (err: any) {
       console.error('Error al guardar gasto:', err);
@@ -1281,10 +1326,43 @@ export const ExpensesPage: React.FC = () => {
                 </button>
               </div>
 
-              {paymentSource === 'cash_register' && (
-                <p className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-1.5 flex items-center gap-1">
-                  <Check className="w-3 h-3" />
-                  <span>Se restará automáticamente del arqueo de caja para que el cuadre de billetes coincida.</span>
+              {paymentSource === 'cash_register' ? (
+                <div className="mt-2 space-y-2">
+                  {openCashSessions.length > 0 ? (
+                    <>
+                      <div>
+                        <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1">
+                          Caja abierta de donde sale el dinero
+                        </label>
+                        <select
+                          value={selectedCashSessionId}
+                          onChange={(e) => setSelectedCashSessionId(e.target.value)}
+                          className="w-full px-3 py-1.5 bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-lg border border-emerald-300 dark:border-emerald-700 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                        >
+                          {openCashSessions.map((sess) => (
+                            <option key={sess.id} value={sess.id}>
+                              {sess.opened_by || 'Cajero'} · Fondo Bs {Number(sess.opening_balance).toFixed(2)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <p className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold flex items-center gap-1">
+                        <Check className="w-3 h-3 flex-shrink-0" />
+                        <span>
+                          Se registrará automáticamente una <strong>Salida</strong> en la caja seleccionada y se descontará del Efectivo Esperado.
+                        </span>
+                      </p>
+                    </>
+                  ) : (
+                    <p className="text-[10px] text-amber-600 dark:text-amber-400 font-bold flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3 flex-shrink-0" />
+                      <span>No hay ninguna caja abierta ahora. El gasto se guardará aquí, pero NO afectará el arqueo de caja.</span>
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-[10px] text-slate-500 dark:text-zinc-400 font-bold mt-1.5">
+                  Este gasto NO descuenta dinero de la Caja física del turno; queda registrado solo en Gastos.
                 </p>
               )}
             </div>
