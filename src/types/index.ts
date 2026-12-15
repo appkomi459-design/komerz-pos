@@ -138,6 +138,7 @@ export interface Product {
   business_id: string;
   category_id: string | null;
   name: string;
+  description?: string | null;
   sku: string | null;
   barcode: string | null;
   cost_price: number;

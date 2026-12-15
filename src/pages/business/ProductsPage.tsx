@@ -25,6 +25,7 @@ import {
   Clock,
   Calendar,
   X,
+  Eye,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { recordTrashItem } from '@/utils/trash';
@@ -45,6 +46,7 @@ import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import { getPlanLimits } from '@/utils/planLimits';
 import { PlanLimitModal } from '@/components/subscription/PlanLimitModal';
 import { appNotify } from '@/utils/appNotify';
+import { getBusinessUnitConfig } from '@/utils/businessUnits';
 
 export const ProductsPage: React.FC = () => {
   const { activeBusiness, settings, currentRole, subscription } = useBusiness();
@@ -57,10 +59,16 @@ export const ProductsPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
+  const unitConfig = React.useMemo(
+    () => getBusinessUnitConfig(activeBusiness?.business_type),
+    [activeBusiness?.business_type]
+  );
+
   // Modal create product state
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [unit, setUnit] = useState(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
   const [categoryId, setCategoryId] = useState('');
   const [sku, setSku] = useState('PROD-3400');
   const [barcode, setBarcode] = useState('');
@@ -86,11 +94,17 @@ export const ProductsPage: React.FC = () => {
   const [editStock, setEditStock] = useState('');
   const [editMinStock, setEditMinStock] = useState('');
   const [editExpirationDate, setEditExpirationDate] = useState('');
+  const [editUnit, setEditUnit] = useState('UND');
   const [editProductCurrency, setEditProductCurrency] = useState<'BOB' | 'USD'>('BOB');
   const [editProductImage, setEditProductImage] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [expirationAlertProduct, setExpirationAlertProduct] = useState<Product | null>(null);
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    setUnit(unitConfig.defaultUnit);
+  }, [unitConfig.defaultUnit]);
 
   // Color de impresión/factura — se guarda en localStorage por negocio
   const [printColor, setPrintColor] = useState<string>(() => {
@@ -213,6 +227,8 @@ export const ProductsPage: React.FC = () => {
         business_id: activeBusiness.id,
         category_id: categoryId || null,
         name: name.trim(),
+        description: description.trim() || null,
+        unit: unit.trim() || unitConfig.defaultUnit,
         sku: generatedSku,
         barcode: barcode.trim() || null,
         cost_price: parseFloat(costPrice) || 0,
@@ -229,6 +245,7 @@ export const ProductsPage: React.FC = () => {
       // Reset form
       setName('');
       setDescription('');
+      setUnit(unitConfig.defaultUnit);
       setCategoryId('');
       setSku('PROD-3400');
       setBarcode('');
@@ -251,7 +268,8 @@ export const ProductsPage: React.FC = () => {
   const handleOpenEdit = (p: Product) => {
     setEditingProduct(p);
     setEditName(p.name || '');
-    setEditDescription('');
+    setEditDescription(p.description || '');
+    setEditUnit(p.unit || unitConfig.defaultUnit);
     setEditCategoryId(p.category_id || '');
     setEditSku(p.sku || '');
     setEditBarcode(p.barcode || '');
@@ -295,6 +313,8 @@ export const ProductsPage: React.FC = () => {
         .from('products')
         .update({
           name: editName.trim(),
+          description: editDescription.trim() || null,
+          unit: editUnit.trim() || unitConfig.defaultUnit,
           category_id: editCategoryId || null,
           sku: editSku.trim() || null,
           barcode: editBarcode.trim() || null,
@@ -1084,9 +1104,24 @@ export const ProductsPage: React.FC = () => {
                         </td>
                         <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap no-print">
                           {isCashier ? (
-                            <span className="text-[10px] text-slate-400 italic">Solo lectura</span>
+                            <button
+                              type="button"
+                              onClick={() => setDetailProduct(p)}
+                              className="px-2 py-1 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:bg-blue-50 hover:text-blue-600 text-slate-600 dark:text-zinc-300 font-black text-[10px] inline-flex items-center gap-1 transition-all cursor-pointer"
+                              title="Ver detalle del producto"
+                            >
+                              <Eye className="w-3 h-3" /><span>Ver</span>
+                            </button>
                           ) : (
                             <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => setDetailProduct(p)}
+                                className="p-1.5 rounded-md border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 hover:bg-blue-50 hover:text-blue-600 text-slate-500 dark:text-zinc-300 transition-all cursor-pointer active:scale-95"
+                                title="Ver detalle del producto"
+                              >
+                                <Eye className="w-3 h-3 stroke-[2.5]" />
+                              </button>
                               <button onClick={() => handleOpenEdit(p)} className="px-2 py-1 rounded-md border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-blue-700 dark:text-blue-300 font-black text-[10px] flex items-center gap-1 transition-all cursor-pointer active:scale-95"><Edit3 className="w-3 h-3 stroke-[2.5]" /><span>Editar</span></button>
                               <button onClick={() => handleDeleteProduct(p)} className="px-2 py-1 rounded-md border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 text-rose-700 dark:text-rose-300 font-black text-[10px] flex items-center gap-1 transition-all cursor-pointer active:scale-95"><Trash2 className="w-3 h-3 stroke-[2.5]" /><span>Borrar</span></button>
                             </div>
@@ -1278,6 +1313,91 @@ export const ProductsPage: React.FC = () => {
           Catálogo y lista de precios emitido por el Sistema Komerz POS · Calidad y Precios Garantizados
         </div>
       </div>
+
+      {/* MODAL: DETALLE DEL PRODUCTO (OJITO EN STOCK) */}
+      {detailProduct && (
+        <Modal
+          isOpen={Boolean(detailProduct)}
+          onClose={() => setDetailProduct(null)}
+          className="max-w-md p-0 overflow-hidden shadow-2xl"
+        >
+          <div className="bg-gradient-to-r from-slate-900 to-slate-800 px-5 py-4 text-white flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Eye className="w-5 h-5 text-emerald-400" />
+              <div>
+                <h3 className="text-sm font-black">Detalle del Producto</h3>
+                <p className="text-[10px] text-slate-300">{detailProduct.sku || detailProduct.barcode || 'Información completa'}</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setDetailProduct(null)} className="text-white/70 hover:text-white cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4 bg-white dark:bg-zinc-900">
+            <div className="flex items-center gap-3.5">
+              {detailProduct.image_url ? (
+                <img src={detailProduct.image_url} alt={detailProduct.name} className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-zinc-700 flex-shrink-0" />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-400 flex-shrink-0">
+                  <Package className="w-7 h-7" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <h4 className="text-base font-black text-slate-900 dark:text-white leading-tight">{detailProduct.name}</h4>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  <span className="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(detailProduct.sale_price, currency)}
+                  </span>
+                  {detailProduct.unit && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-black">
+                      {detailProduct.unit}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 text-xs">
+              <span className="block text-[10px] font-black uppercase text-slate-400 mb-1">Descripción / Detalles</span>
+              <p className="font-bold text-slate-800 dark:text-zinc-200">
+                {detailProduct.description?.trim() ? detailProduct.description : 'Sin descripción adicional registrada.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">Stock Actual</span>
+                <span className="font-black font-mono text-slate-900 dark:text-zinc-100">{detailProduct.stock} {detailProduct.unit || 'UND'}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">Stock Mínimo</span>
+                <span className="font-black font-mono text-slate-900 dark:text-zinc-100">{detailProduct.min_stock ?? 5}</span>
+              </div>
+              {!isCashier && (
+                <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                  <span className="block text-[10px] font-black uppercase text-slate-400">Precio de Compra</span>
+                  <span className="font-bold font-mono text-slate-700 dark:text-zinc-300">{formatCurrency(detailProduct.cost_price, currency)}</span>
+                </div>
+              )}
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">Código de Barras</span>
+                <span className="font-bold font-mono text-slate-700 dark:text-zinc-300">{detailProduct.barcode || '—'}</span>
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-2 border-t border-slate-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setDetailProduct(null)}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-900 text-white text-xs font-black rounded-xl cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* ======================================================== */}
       {/* MODAL HORIZONTAL: REGISTRAR NUEVO PRODUCTO              */}
@@ -1480,11 +1600,38 @@ export const ProductsPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="Detalles breves del artículo"
+                    placeholder="Detalles breves del artículo (ej. medidas, marca, material)"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-600"
                   />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200">
+                      Unidad de Venta
+                    </label>
+                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                      {unitConfig.label}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unitConfig.units.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => setUnit(u)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all cursor-pointer ${
+                          unit === u
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-amber-400'
+                        }`}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 pt-1">
@@ -1721,6 +1868,46 @@ export const ProductsPage: React.FC = () => {
                     onChange={(e) => setEditName(e.target.value)}
                     className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-600"
                   />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                    Descripción <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Detalles breves del artículo (ej. medidas, marca, material)"
+                    value={editDescription}
+                    onChange={(e) => setEditDescription(e.target.value)}
+                    className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-600"
+                  />
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200">
+                      Unidad de Venta
+                    </label>
+                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                      {unitConfig.label}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unitConfig.units.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => setEditUnit(u)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all cursor-pointer ${
+                          editUnit === u
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-amber-400'
+                        }`}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
