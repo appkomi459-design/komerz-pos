@@ -72,7 +72,7 @@ export const TutorialsPage: React.FC = () => {
         </div>
 
         <a
-          href="https://www.youtube.com/@komerzpos"
+          href="https://youtube.com/@komerz_pos?si=cuDEeCFsbV6ZXTni"
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-gradient-to-r from-rose-500 to-red-600 hover:from-rose-600 hover:to-red-700 text-white text-xs font-black shadow-md shadow-rose-500/20 transition-all active:scale-95 self-start sm:self-auto"
