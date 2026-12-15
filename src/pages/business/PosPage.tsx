@@ -83,7 +83,11 @@ export const PosPage: React.FC = () => {
   const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
   const [pendingScaleProduct, setPendingScaleProduct] = useState<Product | null>(null);
 
+  const isRestaurantMode = businessType === 'restaurant' || String(businessType).toLowerCase().includes('rest');
+  const defaultRestaurantTables = ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Barra', '🛵 Delivery', '🛍️ Para Llevar'];
+  const [restaurantTables, setRestaurantTables] = useState<string[]>(defaultRestaurantTables);
   const [selectedTable, setSelectedTable] = useState('Mesa 1');
+  const [tableCarts, setTableCarts] = useState<Record<string, CartItem[]>>({});
 
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
   const [selectedColor, setSelectedColor] = useState<string | null>(null);
@@ -98,6 +102,113 @@ export const PosPage: React.FC = () => {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
+
+  // Restaurar mesas y pedidos por mesa cuando es Restaurante
+  useEffect(() => {
+    if (!activeBusiness?.id || !isRestaurantMode) return;
+    try {
+      const savedTables = localStorage.getItem(`komerz_restaurant_tables_${activeBusiness.id}`);
+      if (savedTables) {
+        const parsed = JSON.parse(savedTables);
+        if (Array.isArray(parsed) && parsed.length > 0) setRestaurantTables(parsed);
+      }
+      const savedCarts = localStorage.getItem(`komerz_restaurant_carts_${activeBusiness.id}`);
+      if (savedCarts) {
+        const parsedCarts = JSON.parse(savedCarts) as Record<string, CartItem[]>;
+        if (parsedCarts && typeof parsedCarts === 'object') {
+          setTableCarts(parsedCarts);
+          setCart(parsedCarts['Mesa 1'] || []);
+        }
+      }
+    } catch {}
+  }, [activeBusiness?.id, isRestaurantMode]);
+
+  // Sincronizar carrito activo con la mesa seleccionada en Restaurante
+  useEffect(() => {
+    if (!activeBusiness?.id || !isRestaurantMode) return;
+    setTableCarts((prev) => {
+      const next = { ...prev };
+      if (cart.length > 0) {
+        next[selectedTable] = cart;
+      } else {
+        delete next[selectedTable];
+      }
+      try {
+        localStorage.setItem(`komerz_restaurant_carts_${activeBusiness.id}`, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  }, [cart, selectedTable, activeBusiness?.id, isRestaurantMode]);
+
+  const handleSelectTable = (newTable: string) => {
+    if (newTable === selectedTable) return;
+    if (isRestaurantMode) {
+      const nextCarts = { ...tableCarts };
+      if (cart.length > 0) nextCarts[selectedTable] = cart;
+      else delete nextCarts[selectedTable];
+      setTableCarts(nextCarts);
+      setSelectedTable(newTable);
+      setCart(nextCarts[newTable] || []);
+    } else {
+      setSelectedTable(newTable);
+    }
+  };
+
+  const handleAddRestaurantTable = (customName?: string) => {
+    let nextName = (customName || '').trim();
+    if (!nextName) {
+      const nums = restaurantTables
+        .map((t) => {
+          const m = t.match(/^Mesa\s+(\d+)$/i);
+          return m ? Number(m[1]) : 0;
+        })
+        .filter((n) => n > 0);
+      const nextNum = (nums.length > 0 ? Math.max(...nums) : 5) + 1;
+      nextName = `Mesa ${nextNum}`;
+    }
+    if (restaurantTables.includes(nextName)) {
+      appNotify(`"${nextName}" ya existe.`, 'warning', 'Mesa duplicada');
+      return;
+    }
+    const specialIdx = restaurantTables.findIndex((t) => ['Barra', '🛵 Delivery', '🛍️ Para Llevar'].includes(t));
+    const updated =
+      specialIdx >= 0
+        ? [...restaurantTables.slice(0, specialIdx), nextName, ...restaurantTables.slice(specialIdx)]
+        : [...restaurantTables, nextName];
+    setRestaurantTables(updated);
+    if (activeBusiness?.id) {
+      try { localStorage.setItem(`komerz_restaurant_tables_${activeBusiness.id}`, JSON.stringify(updated)); } catch {}
+    }
+    handleSelectTable(nextName);
+  };
+
+  const handleRemoveRestaurantTable = (tableName: string) => {
+    if ((tableCarts[tableName]?.length || 0) > 0) {
+      appNotify('Cobra o vacía la mesa antes de quitarla.', 'warning', 'Mesa ocupada');
+      return;
+    }
+    const updated = restaurantTables.filter((t) => t !== tableName);
+    setRestaurantTables(updated);
+    if (activeBusiness?.id) {
+      try { localStorage.setItem(`komerz_restaurant_tables_${activeBusiness.id}`, JSON.stringify(updated)); } catch {}
+    }
+    if (selectedTable === tableName) {
+      handleSelectTable(updated[0] || 'Mesa 1');
+    }
+  };
+
+  const occupiedTablesMap = useMemo(() => {
+    const map: Record<string, { count: number; total: number }> = {};
+    Object.entries(tableCarts).forEach(([tbl, items]) => {
+      if (items && items.length > 0) {
+        map[tbl] = {
+          count: items.reduce((a, i) => a + Number(i.quantity || 0), 0),
+          total: items.reduce((a, i) => a + Number(i.product.sale_price || 0) * Number(i.quantity || 0), 0),
+        };
+      }
+    });
+    return map;
+  }, [tableCarts]);
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'transfer' | 'card'>('cash');
   const [amountPaid, setAmountPaid] = useState<string>('');
   const [customerName, setCustomerName] = useState('Consumidor Final');
@@ -795,9 +906,13 @@ export const PosPage: React.FC = () => {
               setIsScaleModalOpen(true);
             }}
             selectedTable={selectedTable}
-            onSelectTable={setSelectedTable}
+            onSelectTable={handleSelectTable}
             onPrintKitchenOrder={handlePrintKitchenOrder}
             hasItemsInCart={cart.length > 0}
+            tables={restaurantTables}
+            occupiedTables={occupiedTablesMap}
+            onAddTable={handleAddRestaurantTable}
+            onRemoveTable={handleRemoveRestaurantTable}
             selectedSize={selectedSize}
             onSelectSize={setSelectedSize}
             selectedColor={selectedColor}
@@ -1105,6 +1220,11 @@ export const PosPage: React.FC = () => {
               <h3 className="text-sm font-black text-white tracking-tight">
                 {t('pos.cart_title', 'Carrito de Venta')}
               </h3>
+              {isRestaurantMode && (
+                <span className="px-2 py-0.5 rounded-md bg-amber-500 text-white text-[10px] font-black">
+                  {selectedTable}
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
