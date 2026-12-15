@@ -15,6 +15,7 @@ import {
   Check,
   X,
   Settings2,
+  Receipt,
 } from 'lucide-react';
 import type { BusinessType } from '@/types';
 
@@ -29,6 +30,7 @@ export interface BusinessModeBarProps {
   selectedTable: string;
   onSelectTable: (table: string) => void;
   onPrintKitchenOrder?: () => void;
+  onPrintOrderTicket?: () => void;
   hasItemsInCart?: boolean;
   tables?: string[];
   occupiedTables?: Record<string, { count: number; total: number }>;
@@ -122,6 +124,7 @@ export const BusinessModeBar: React.FC<BusinessModeBarProps> = ({
   selectedTable,
   onSelectTable,
   onPrintKitchenOrder,
+  onPrintOrderTicket,
   hasItemsInCart = false,
   selectedSize,
   onSelectSize,
@@ -171,22 +174,42 @@ export const BusinessModeBar: React.FC<BusinessModeBarProps> = ({
           </div>
         </div>
 
-        {/* Botón especial para restaurante (Comanda) */}
-        {normalizedType === 'restaurant' && onPrintKitchenOrder && (
-          <button
-            type="button"
-            onClick={onPrintKitchenOrder}
-            disabled={!hasItemsInCart}
-            className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
-              hasItemsInCart
-                ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20 active:scale-95'
-                : 'bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed'
-            }`}
-            title="Imprimir ticket para cocineros (sin precios)"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>Comanda Cocina</span>
-          </button>
+        {/* Botones especiales para restaurante (Ticket de Orden + Comanda) */}
+        {normalizedType === 'restaurant' && (onPrintOrderTicket || onPrintKitchenOrder) && (
+          <div className="flex items-center gap-1.5 flex-wrap">
+            {onPrintOrderTicket && (
+              <button
+                type="button"
+                onClick={onPrintOrderTicket}
+                disabled={!hasItemsInCart}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
+                  hasItemsInCart
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-emerald-600/20 active:scale-95'
+                    : 'bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed'
+                }`}
+                title="Imprimir Ticket de Orden con número, pedido y total para el cliente"
+              >
+                <Receipt className="w-3.5 h-3.5" />
+                <span>Ticket de Orden</span>
+              </button>
+            )}
+            {onPrintKitchenOrder && (
+              <button
+                type="button"
+                onClick={onPrintKitchenOrder}
+                disabled={!hasItemsInCart}
+                className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
+                  hasItemsInCart
+                    ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20 active:scale-95'
+                    : 'bg-slate-100 text-slate-400 dark:bg-zinc-800 dark:text-zinc-600 cursor-not-allowed'
+                }`}
+                title="Imprimir ticket para cocineros (sin precios)"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Comanda Cocina</span>
+              </button>
+            )}
+          </div>
         )}
       </div>
 

@@ -419,6 +419,78 @@ export const PosPage: React.FC = () => {
     ]);
   };
 
+  const handlePrintOrderTicket = () => {
+    if (cart.length === 0) return;
+    const now = new Date();
+    const dayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const counterKey = `komerz_order_counter_${activeBusiness?.id || 'default'}_${dayKey}`;
+    let nextNum = 1;
+    try {
+      const prev = Number(localStorage.getItem(counterKey) || '0');
+      nextNum = (Number.isFinite(prev) ? prev : 0) + 1;
+      localStorage.setItem(counterKey, String(nextNum));
+    } catch {}
+
+    const orderNumStr = String(nextNum).padStart(2, '0');
+    const timeStr = now.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = now.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const orderTotal = cart.reduce((acc, item) => acc + Number(item.product.sale_price || 0) * Number(item.quantity || 0), 0);
+
+    const win = window.open('', '_blank', 'width=360,height=680');
+    if (!win) return;
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8"/>
+        <title>Ticket de Orden #${orderNumStr} - ${selectedTable}</title>
+        <style>
+          @page { size: 80mm auto; margin: 0; }
+          body { font-family: 'Courier New', monospace; font-size: 12px; width: 72mm; margin: 4mm auto; color: #000; }
+          .header { text-align: center; border-bottom: 2px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+          .biz { font-size: 14px; font-weight: 900; text-transform: uppercase; }
+          .order-num { font-size: 28px; font-weight: 900; margin: 6px 0; border: 2px solid #000; padding: 4px 10px; display: inline-block; letter-spacing: 1px; }
+          .table { font-size: 14px; font-weight: 900; margin: 2px 0 4px; }
+          .meta { font-size: 11px; }
+          .item { display: flex; justify-content: space-between; align-items: flex-start; font-size: 12px; font-weight: bold; margin: 5px 0; border-bottom: 1px dotted #ccc; padding-bottom: 4px; gap: 6px; }
+          .total-row { display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; border-top: 2px dashed #000; border-bottom: 2px dashed #000; padding: 6px 0; margin-top: 8px; }
+          .footer { margin-top: 10px; text-align: center; font-size: 11px; line-height: 1.35; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="biz">${activeBusiness?.name || 'Restaurante'}</div>
+          <div class="order-num">ORDEN #${orderNumStr}</div>
+          <div class="table">${selectedTable.toUpperCase()}</div>
+          <div class="meta">${dateStr} · ${timeStr}</div>
+        </div>
+        <div>
+          ${cart.map((item) => {
+            const sub = Number(item.product.sale_price || 0) * Number(item.quantity || 0);
+            return `
+              <div class="item">
+                <span>${item.quantity}x ${item.product.name}${item.notes ? `<br/><small>(${item.notes})</small>` : ''}</span>
+                <span style="white-space:nowrap;">Bs ${sub.toFixed(2)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div class="total-row">
+          <span>TOTAL:</span>
+          <span>Bs ${orderTotal.toFixed(2)}</span>
+        </div>
+        <div class="footer">
+          <strong>¡Conserve este ticket!</strong><br/>
+          Lo llamaremos por su número de orden cuando su pedido esté listo.
+        </div>
+        <script>setTimeout(() => { window.print(); window.close(); }, 250);</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   const handlePrintKitchenOrder = () => {
     if (cart.length === 0) return;
     const win = window.open('', '_blank', 'width=340,height=600');
@@ -908,6 +980,7 @@ export const PosPage: React.FC = () => {
             selectedTable={selectedTable}
             onSelectTable={handleSelectTable}
             onPrintKitchenOrder={handlePrintKitchenOrder}
+            onPrintOrderTicket={handlePrintOrderTicket}
             hasItemsInCart={cart.length > 0}
             tables={restaurantTables}
             occupiedTables={occupiedTablesMap}
