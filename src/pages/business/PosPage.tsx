@@ -26,6 +26,7 @@ import {
   ChevronDown,
   ChevronUp,
   Camera,
+  Eye,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { supabase } from '@/integrations/supabase/client';
@@ -43,6 +44,7 @@ import { ClothingVariantModal } from '@/components/pos/ClothingVariantModal';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { BarcodeCameraModal } from '@/components/common/BarcodeCameraModal';
 import { ScanResultCard, type ScanResultData } from '@/components/common/ScanResultCard';
+import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 
 interface CartItem {
@@ -153,10 +155,16 @@ export const PosPage: React.FC = () => {
     }
   };
 
+  const unitConfig = useMemo(
+    () => getBusinessUnitConfig(activeBusiness?.business_type),
+    [activeBusiness?.business_type]
+  );
+
   // Quick modals state (Nuevo Producto Horizontal)
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [newProdName, setNewProdName] = useState('');
   const [newProdDescription, setNewProdDescription] = useState('');
+  const [newProdUnit, setNewProdUnit] = useState<string>(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
   const [newProdBarcode, setNewProdBarcode] = useState('');
   const [newProdSku, setNewProdSku] = useState('PROD-3400');
   const [newProdCurrency, setNewProdCurrency] = useState<'BOB' | 'USD'>('BOB');
@@ -167,6 +175,13 @@ export const PosPage: React.FC = () => {
   const [newProdImage, setNewProdImage] = useState<string | null>(null);
   const [savingNewProd, setSavingNewProd] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Modal Detalle del Producto (ojito)
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+
+  useEffect(() => {
+    setNewProdUnit(unitConfig.defaultUnit);
+  }, [unitConfig.defaultUnit]);
 
   const generateSkuCode = () => {
     const code = `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -580,6 +595,8 @@ export const PosPage: React.FC = () => {
         .insert({
           business_id: activeBusiness.id,
           name: newProdName.trim(),
+          description: newProdDescription.trim() || null,
+          unit: newProdUnit.trim() || unitConfig.defaultUnit,
           sale_price: parseFloat(newProdPrice) || 0,
           cost_price: parseFloat(newProdCost) || 0,
           stock: parseFloat(newProdStock) || 0,
@@ -597,6 +614,7 @@ export const PosPage: React.FC = () => {
       setIsNewProductModalOpen(false);
       setNewProdName('');
       setNewProdDescription('');
+      setNewProdUnit(unitConfig.defaultUnit);
       setNewProdBarcode('');
       setNewProdPrice('');
       setNewProdCost('');
@@ -920,6 +938,19 @@ export const PosPage: React.FC = () => {
                           </div>
                         )}
 
+                        {/* Botón flotante Ojito: Ver detalles del producto */}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailProduct(product);
+                          }}
+                          className="absolute top-2 left-2 w-7 h-7 rounded-full bg-white/95 dark:bg-zinc-900/90 hover:bg-blue-600 text-slate-700 dark:text-zinc-200 hover:text-white border border-slate-200/80 dark:border-zinc-700 shadow-md flex items-center justify-center transition-all cursor-pointer active:scale-90"
+                          title="Ver detalles y qué incluye este producto"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                        </button>
+
                         {/* Indicador de en carrito flotante */}
                         {inCartItem && (
                           <span className="absolute top-2 right-2 bg-emerald-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow-lg flex items-center gap-1 animate-pulse">
@@ -948,10 +979,20 @@ export const PosPage: React.FC = () => {
                         </span>
                       </div>
 
-                      {/* Nombre del Producto */}
+                      {/* Nombre del Producto + Unidad */}
                       <h4 className="text-sm font-black text-slate-950 dark:text-zinc-100 line-clamp-1 mt-2 leading-tight" title={product.name}>
                         {product.name}
                       </h4>
+                      {product.unit && (
+                        <span className="inline-block mt-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                          {product.unit}
+                        </span>
+                      )}
+                      {product.description && (
+                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-1 mt-1" title={product.description}>
+                          {product.description}
+                        </p>
+                      )}
 
                       {/* Precio Destacado */}
                       <p className="text-lg font-black text-slate-950 dark:text-white mt-1">
@@ -1888,11 +1929,39 @@ export const PosPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
-                    placeholder="Detalles breves del artículo"
+                    placeholder="Detalles breves del artículo (ej. medidas, marca, material)"
                     value={newProdDescription}
                     onChange={(e) => setNewProdDescription(e.target.value)}
                     className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500"
                   />
+                </div>
+
+                {/* Unidad de Venta según el rubro del negocio */}
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200">
+                      Unidad de Venta
+                    </label>
+                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                      {unitConfig.label}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {unitConfig.units.map((u) => (
+                      <button
+                        key={u}
+                        type="button"
+                        onClick={() => setNewProdUnit(u)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all cursor-pointer ${
+                          newProdUnit === u
+                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
+                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-amber-400'
+                        }`}
+                      >
+                        {u}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* 4. Stock Inicial y Stock Mínimo */}
@@ -1946,6 +2015,105 @@ export const PosPage: React.FC = () => {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* ======================================================== */}
+      {/* MODAL: DETALLE DEL PRODUCTO (OJITO EN POS)               */}
+      {/* ======================================================== */}
+      {detailProduct && (
+        <Modal
+          isOpen={!!detailProduct}
+          onClose={() => setDetailProduct(null)}
+          className="max-w-md p-0 overflow-hidden shadow-2xl"
+        >
+          <div className="bg-gradient-to-r from-slate-900 to-slate-800 px-5 py-4 text-white flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Eye className="w-5 h-5 text-emerald-400" />
+              <div>
+                <h3 className="text-sm font-black">Detalle del Producto</h3>
+                <p className="text-[10px] text-slate-300">{detailProduct.sku || detailProduct.barcode || 'Información completa'}</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setDetailProduct(null)} className="text-white/70 hover:text-white cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4 bg-white dark:bg-zinc-900">
+            <div className="flex items-center gap-3.5">
+              {detailProduct.image_url ? (
+                <img src={detailProduct.image_url} alt={detailProduct.name} className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-zinc-700 flex-shrink-0" />
+              ) : (
+                <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-400 flex-shrink-0">
+                  <Package className="w-7 h-7" />
+                </div>
+              )}
+              <div className="min-w-0">
+                <h4 className="text-base font-black text-slate-900 dark:text-white leading-tight">{detailProduct.name}</h4>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  <span className="text-lg font-black font-mono text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(detailProduct.sale_price, currency)}
+                  </span>
+                  {detailProduct.unit && (
+                    <span className="px-2 py-0.5 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 text-[10px] font-black">
+                      {detailProduct.unit}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 text-xs">
+              <span className="block text-[10px] font-black uppercase text-slate-400 mb-1">Descripción / Detalles</span>
+              <p className="font-bold text-slate-800 dark:text-zinc-200">
+                {detailProduct.description?.trim() ? detailProduct.description : 'Sin descripción adicional registrada.'}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">Stock Disponible</span>
+                <span className="font-black font-mono text-slate-900 dark:text-zinc-100">{detailProduct.stock} {detailProduct.unit || 'UND'}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">Stock Mínimo</span>
+                <span className="font-black font-mono text-slate-900 dark:text-zinc-100">{detailProduct.min_stock ?? 5}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">SKU</span>
+                <span className="font-bold font-mono text-slate-700 dark:text-zinc-300">{detailProduct.sku || '—'}</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400">Código de Barras</span>
+                <span className="font-bold font-mono text-slate-700 dark:text-zinc-300">{detailProduct.barcode || '—'}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setDetailProduct(null)}
+                className="px-3.5 py-2 text-xs font-bold border border-slate-300 dark:border-zinc-700 rounded-xl cursor-pointer text-slate-700 dark:text-zinc-300"
+              >
+                Cerrar
+              </button>
+              {detailProduct.stock > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const p = detailProduct;
+                    setDetailProduct(null);
+                    handleProductSelect(p);
+                  }}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black rounded-xl cursor-pointer flex items-center gap-1.5"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>Agregar al Carrito</span>
+                </button>
+              )}
+            </div>
+          </div>
         </Modal>
       )}
 
