@@ -895,7 +895,8 @@ export const DeliveriesPage: React.FC = () => {
             <button type="button" onClick={() => setIsModalOpen(false)} className="text-white/70 hover:text-white cursor-pointer"><X className="w-4 h-4" /></button>
           </div>
 
-          <form onSubmit={handleSaveDelivery} className="p-5 space-y-3 bg-white dark:bg-zinc-900 max-h-[82vh] overflow-y-auto text-xs">
+          <form onSubmit={handleSaveDelivery} className="flex flex-col max-h-[80vh] bg-white dark:bg-zinc-900 text-xs">
+            <div className="p-5 space-y-3 overflow-y-auto flex-1">
             {formError && (
               <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0" /><span>{formError}</span>
@@ -995,10 +996,11 @@ export const DeliveriesPage: React.FC = () => {
               <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">Observaciones (Opcional)</label>
               <input type="text" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Ej. Llamar antes de llegar, descargar en portón" className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold" />
             </div>
+            </div>
 
-            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
-              <button type="button" onClick={() => setIsModalOpen(false)} className="px-3.5 py-2 rounded-xl border border-slate-300 font-bold cursor-pointer">Cancelar</button>
-              <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black cursor-pointer disabled:opacity-50">
+            <div className="px-5 py-3.5 border-t border-slate-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 flex justify-end gap-2 flex-shrink-0">
+              <button type="button" onClick={() => setIsModalOpen(false)} className="px-4 py-2 rounded-xl border border-slate-300 dark:border-zinc-700 font-bold cursor-pointer hover:bg-slate-50 dark:hover:bg-zinc-800">Cancelar</button>
+              <button type="submit" disabled={saving} className="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white font-black cursor-pointer disabled:opacity-50 shadow-sm">
                 {saving ? 'Guardando...' : editingDelivery ? 'Guardar Cambios' : 'Programar Envío'}
               </button>
             </div>
