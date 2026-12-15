@@ -276,6 +276,8 @@ export const PosPage: React.FC = () => {
   const [newProdName, setNewProdName] = useState('');
   const [newProdDescription, setNewProdDescription] = useState('');
   const [newProdUnit, setNewProdUnit] = useState<string>(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
+  const [newProdCategoryId, setNewProdCategoryId] = useState('');
+  const [newProdExpirationDate, setNewProdExpirationDate] = useState('');
   const [newProdBarcode, setNewProdBarcode] = useState('');
   const [newProdSku, setNewProdSku] = useState('PROD-3400');
   const [newProdCurrency, setNewProdCurrency] = useState<'BOB' | 'USD'>('BOB');
@@ -804,6 +806,7 @@ export const PosPage: React.FC = () => {
         .from('products')
         .insert({
           business_id: activeBusiness.id,
+          category_id: newProdCategoryId || null,
           name: newProdName.trim(),
           description: newProdDescription.trim() || null,
           unit: newProdUnit.trim() || unitConfig.defaultUnit,
@@ -813,6 +816,7 @@ export const PosPage: React.FC = () => {
           sku: generatedSku,
           barcode: newProdBarcode.trim() || null,
           min_stock: parseFloat(newProdMinStock) || 5,
+          expiration_date: newProdExpirationDate || null,
           image_url: newProdImage || null,
           is_active: true,
         })
@@ -825,6 +829,8 @@ export const PosPage: React.FC = () => {
       setNewProdName('');
       setNewProdDescription('');
       setNewProdUnit(unitConfig.defaultUnit);
+      setNewProdCategoryId('');
+      setNewProdExpirationDate('');
       setNewProdBarcode('');
       setNewProdPrice('');
       setNewProdCost('');
@@ -2073,6 +2079,39 @@ export const PosPage: React.FC = () => {
                         className="w-full bg-white dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-black rounded-xl border-2 border-emerald-300 dark:border-emerald-800 px-3 py-2.5 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 text-emerald-800 dark:text-emerald-300"
                       />
                     </div>
+                  </div>
+                </div>
+
+                {/* 3. Categoría y Fecha de Vencimiento */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                      Categoría <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
+                    </label>
+                    <select
+                      value={newProdCategoryId}
+                      onChange={(e) => setNewProdCategoryId(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    >
+                      <option value="">Sin categoría</option>
+                      {categories.map((cat) => (
+                        <option key={cat.id} value={cat.id}>
+                          {cat.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                      Fecha de Vencimiento <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
+                    </label>
+                    <input
+                      type="date"
+                      value={newProdExpirationDate}
+                      onChange={(e) => setNewProdExpirationDate(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500 cursor-pointer"
+                    />
                   </div>
                 </div>
               </div>
