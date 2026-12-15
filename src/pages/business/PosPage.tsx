@@ -2628,7 +2628,7 @@ export const PosPage: React.FC = () => {
             </div>
 
             {/* ── BOTONES DE ACCIÓN ── */}
-            <div className={`px-5 pb-5 grid gap-2 ${isRestaurantMode ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
+            <div className="px-5 pb-5 grid grid-cols-3 gap-2">
               {/* Cerrar */}
               <button
                 type="button"
@@ -2887,11 +2887,11 @@ export const PosPage: React.FC = () => {
                   `);
                   win.document.close();
                 }}
-                className="py-2.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-emerald-400 border border-slate-700 text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer hover:bg-slate-800 transition-colors"
-                title="Para mini impresoras térmicas portátiles de bolsillo (58mm)"
+                className="py-2.5 rounded-xl bg-slate-900 dark:bg-zinc-800 text-emerald-400 border border-slate-700 text-[10px] font-black flex md:hidden items-center justify-center gap-1 cursor-pointer hover:bg-slate-800 transition-colors"
+                title="Para mini impresoras térmicas portátiles de celular (58mm)"
               >
                 <Smartphone className="w-3.5 h-3.5" />
-                <span>Ticket Mini (58mm)</span>
+                <span>Ticket Celular</span>
               </button>
               )}
 
@@ -3130,11 +3130,13 @@ export const PosPage: React.FC = () => {
                   `);
                   win.document.close();
                 }}
-                className="py-2.5 rounded-xl bg-slate-800 dark:bg-zinc-700 text-white text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer hover:bg-slate-700 transition-colors"
+                className={`py-2.5 rounded-xl bg-slate-800 dark:bg-zinc-700 text-white text-[10px] font-black items-center justify-center gap-1 cursor-pointer hover:bg-slate-700 transition-colors ${
+                  isRestaurantMode ? 'flex' : 'hidden md:flex'
+                }`}
                 title="Para impresoras térmicas de mostrador estándar (80mm)"
               >
                 <Receipt className="w-3.5 h-3.5 text-blue-400" />
-                <span>{isRestaurantMode ? 'Ticket de Facturación' : 'Ticket POS (80mm)'}</span>
+                <span>Ticket de Facturación</span>
               </button>
 
               {/* Imprimir Factura Formal (otros rubros) */}
@@ -3624,7 +3626,7 @@ export const PosPage: React.FC = () => {
                 className="py-2.5 rounded-xl bg-gradient-to-r from-emerald-700 to-teal-700 hover:from-emerald-600 hover:to-teal-600 text-white text-[10px] font-black flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-md shadow-emerald-700/20"
               >
                 <Receipt className="w-3.5 h-3.5" />
-                <span>Factura Color (Carta)</span>
+                <span>Factura Color (PDF)</span>
               </button>
               )}
             </div>
