@@ -9,7 +9,10 @@ import {
   Building2,
   ShieldAlert,
   Percent,
+  User,
 } from 'lucide-react';
+import { supabase } from '@/integrations/supabase/client';
+import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { uploadBusinessAsset } from '@/services/storage';
 import { Card, CardHeader, CardTitle, CardDescription } from '@/components/ui/Card';
@@ -30,6 +33,7 @@ export const SettingsPage: React.FC = () => {
     updateActiveBusiness,
     updateSettings,
   } = useBusiness();
+  const { user, profile } = useAuth();
   const { language, setLanguage, t } = useLanguage();
 
   // Business state
@@ -53,6 +57,7 @@ export const SettingsPage: React.FC = () => {
   const [taxPercentage, setTaxPercentage] = useState('18');
   const [taxIdNumber, setTaxIdNumber] = useState('');
   const [invoicePrefix, setInvoicePrefix] = useState('FAC-');
+  const [cashierName, setCashierName] = useState('');
 
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -68,6 +73,14 @@ export const SettingsPage: React.FC = () => {
       setCurrency(activeBusiness.currency || 'USD');
       setTimezone(activeBusiness.timezone || 'America/Santo_Domingo');
       setLogoPreview(activeBusiness.logo_url || null);
+      try {
+        const saved = localStorage.getItem(`komerz_cashier_name_${activeBusiness.id}_${user?.id || 'default'}`);
+        const fallbackName =
+          profile?.full_name ||
+          user?.user_metadata?.full_name ||
+          (user?.email ? user.email.split('@')[0] : '');
+        setCashierName(saved || fallbackName || '');
+      } catch {}
       setCoverPreview(activeBusiness.cover_url || null);
     }
     if (settings) {
@@ -154,6 +167,22 @@ export const SettingsPage: React.FC = () => {
       });
 
       if (sErr) throw sErr;
+
+      // Guardar nombre del cajero para tickets y perfil
+      const cleanCashier = cashierName.trim();
+      if (activeBusiness?.id) {
+        try {
+          const key = `komerz_cashier_name_${activeBusiness.id}_${user?.id || 'default'}`;
+          if (cleanCashier) localStorage.setItem(key, cleanCashier);
+          else localStorage.removeItem(key);
+        } catch {}
+      }
+      if (cleanCashier && user?.id) {
+        await Promise.all([
+          supabase.from('profiles').update({ full_name: cleanCashier }).eq('id', user.id),
+          supabase.auth.updateUser({ data: { full_name: cleanCashier } }),
+        ]);
+      }
 
       setMessage({ type: 'success', text: 'Configuración guardada exitosamente.' });
     } catch (err: any) {
@@ -357,7 +386,7 @@ export const SettingsPage: React.FC = () => {
           </CardHeader>
 
           <div className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <Input
                 label="RNC / CIF / RFC / NIT"
                 placeholder="Identificador fiscal"
@@ -382,6 +411,15 @@ export const SettingsPage: React.FC = () => {
                 value={invoicePrefix}
                 onChange={(e) => setInvoicePrefix(e.target.value)}
                 disabled={!canEdit}
+              />
+
+              <Input
+                label="Nombre del Cajero (Tickets)"
+                placeholder="Tu nombre en el ticket"
+                value={cashierName}
+                onChange={(e) => setCashierName(e.target.value)}
+                disabled={!canEdit}
+                icon={<User className="w-4 h-4" />}
               />
             </div>
 

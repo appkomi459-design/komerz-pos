@@ -746,7 +746,14 @@ export const PosPage: React.FC = () => {
         origin: { y: 0.65 },
       });
 
-      const cashierName = user?.user_metadata?.full_name || (user?.email ? user.email.split('@')[0] : 'Administrador');
+      let savedCashier = '';
+      try {
+        savedCashier = localStorage.getItem(`komerz_cashier_name_${activeBusiness.id}_${user?.id || 'default'}`) || '';
+      } catch {}
+      const cashierName =
+        savedCashier.trim() ||
+        user?.user_metadata?.full_name ||
+        (user?.email ? user.email.split('@')[0] : 'Administrador');
 
       const orderNumber = isRestaurantMode ? getNextOrderNumber() : undefined;
 
