@@ -22,6 +22,8 @@ import {
   Building2,
   User,
   Lock,
+  Calendar,
+  FileText,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -42,6 +44,26 @@ interface CashSellerOption {
   canAccessCash: boolean;
 }
 
+const getLocalDateStr = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const getRelativeDateStr = (daysAgo: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return getLocalDateStr(d);
+};
+
+const parseDateRangeFromStr = (dateStr: string) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const start = new Date(y, (m || 1) - 1, d || 1, 0, 0, 0, 0);
+  const end = new Date(y, (m || 1) - 1, d || 1, 23, 59, 59, 999);
+  return { start, end };
+};
+
 export const CashPage: React.FC = () => {
   const { activeBusiness, activeMembership, currentRole } = useBusiness();
   const { user, profile } = useAuth();
@@ -59,24 +81,53 @@ export const CashPage: React.FC = () => {
   const [todaySales, setTodaySales] = useState<Sale[]>([]);
   const [movements, setMovements] = useState<CashMovement[]>([]);
 
-  // Filtros (para dueño/admin) — persistidos por negocio
+  // Filtros (para dueño/admin) y fecha seleccionada — persistidos por negocio
   const [filterBranchId, setFilterBranchId] = useState<string>('all');
   const [filterUserId, setFilterUserId] = useState<string>('all');
+  const [selectedDateStr, setSelectedDateStr] = useState<string>(() => getLocalDateStr());
+  const [allSessionsList, setAllSessionsList] = useState<CashSession[]>([]);
 
-  // Restaurar filtros y caja seleccionada al cargar o cambiar de negocio
+  const todayStr = getLocalDateStr();
+  const isViewingToday = selectedDateStr === todayStr;
+
+  // Restaurar filtros, fecha y caja seleccionada al cargar o cambiar de negocio
   useEffect(() => {
     if (!activeBusiness?.id) return;
     try {
       const savedBranch = localStorage.getItem(`komerz_cash_branch_${activeBusiness.id}`);
       const savedUser = localStorage.getItem(`komerz_cash_user_${activeBusiness.id}`);
       const savedSession = localStorage.getItem(`komerz_cash_session_${activeBusiness.id}`);
+      const savedDateRaw = localStorage.getItem(`komerz_cash_date_${activeBusiness.id}`);
       setFilterBranchId(savedBranch || 'all');
       setFilterUserId(savedUser || 'all');
       setSelectedSessionId(savedSession || null);
+      if (savedDateRaw) {
+        const parsed = JSON.parse(savedDateRaw);
+        if (parsed?.day === getLocalDateStr() && parsed?.date) {
+          setSelectedDateStr(parsed.date);
+        } else {
+          setSelectedDateStr(getLocalDateStr());
+        }
+      } else {
+        setSelectedDateStr(getLocalDateStr());
+      }
     } catch {
       // ignore storage errors
     }
   }, [activeBusiness?.id]);
+
+  const updateSelectedDate = (dateStr: string) => {
+    if (!dateStr) return;
+    setSelectedDateStr(dateStr);
+    if (activeBusiness?.id) {
+      try {
+        localStorage.setItem(
+          `komerz_cash_date_${activeBusiness.id}`,
+          JSON.stringify({ date: dateStr, day: getLocalDateStr() })
+        );
+      } catch {}
+    }
+  };
 
   const updateFilterBranch = (val: string) => {
     setFilterBranchId(val);
@@ -130,13 +181,12 @@ export const CashPage: React.FC = () => {
     if (!activeBusiness?.id) return;
     try {
       setLoading(true);
-      const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-      const todayEnd   = new Date(); todayEnd.setHours(23, 59, 59, 999);
+      const { start: rangeStart, end: rangeEnd } = parseDateRangeFromStr(selectedDateStr);
 
       const [sessionsRes, salesRes, branchesRes, membersRes] = await Promise.all([
-        supabase.from('cash_sessions').select('*').eq('business_id', activeBusiness.id).order('opened_at', { ascending: false }).limit(30),
+        supabase.from('cash_sessions').select('*').eq('business_id', activeBusiness.id).order('opened_at', { ascending: false }).limit(100),
         supabase.from('sales').select('*').eq('business_id', activeBusiness.id).eq('status', 'completed')
-          .gte('created_at', todayStart.toISOString()).lte('created_at', todayEnd.toISOString()).order('created_at', { ascending: false }),
+          .gte('created_at', rangeStart.toISOString()).lte('created_at', rangeEnd.toISOString()).order('created_at', { ascending: false }),
         supabase.from('branches').select('id, name, is_main').eq('business_id', activeBusiness.id).eq('is_active', true).order('is_main', { ascending: false }),
         supabase.from('business_members').select('id, user_id, role, branch_id, is_active, can_access_cash').eq('business_id', activeBusiness.id).eq('is_active', true),
       ]);
@@ -164,15 +214,14 @@ export const CashPage: React.FC = () => {
       }));
       setSellers(sellerOpts);
 
-      const allSessions = (sessionsRes.data || []) as CashSession[];
-      let openList = allSessions.filter((s) => s.status === 'open');
-      let closedList = allSessions.filter((s) => s.status === 'closed');
-
+      let allSessions = (sessionsRes.data || []) as CashSession[];
       if (!isManager && user?.id) {
-        openList = openList.filter((s) => !s.user_id || s.user_id === user.id);
-        closedList = closedList.filter((s) => !s.user_id || s.user_id === user.id);
+        allSessions = allSessions.filter((s) => !s.user_id || s.user_id === user.id);
       }
+      const openList = allSessions.filter((s) => s.status === 'open');
+      const closedList = allSessions.filter((s) => s.status === 'closed');
 
+      setAllSessionsList(allSessions);
       setOpenSessions(openList);
       setPastSessions(closedList);
       setTodaySales((salesRes.data || []) as Sale[]);
@@ -203,7 +252,7 @@ export const CashPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id, isManager, user?.id]);
+  }, [activeBusiness?.id, isManager, user?.id, selectedDateStr]);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
@@ -222,13 +271,25 @@ export const CashPage: React.FC = () => {
     }
   }, []);
 
+  const sessionsForSelectedDate = useMemo(() => {
+    if (isViewingToday) return openSessions;
+    const { start, end } = parseDateRangeFromStr(selectedDateStr);
+    const startMs = start.getTime();
+    const endMs = end.getTime();
+    return allSessionsList.filter((s) => {
+      const openedMs = new Date(s.opened_at).getTime();
+      const closedMs = s.closed_at ? new Date(s.closed_at).getTime() : null;
+      return openedMs <= endMs && (!closedMs || closedMs >= startMs);
+    });
+  }, [isViewingToday, openSessions, allSessionsList, selectedDateStr]);
+
   const filteredOpenSessions = useMemo(() => {
-    return openSessions.filter((s) => {
+    return sessionsForSelectedDate.filter((s) => {
       if (filterBranchId !== 'all' && s.branch_id && s.branch_id !== filterBranchId) return false;
       if (filterUserId !== 'all' && s.user_id && s.user_id !== filterUserId) return false;
       return true;
     });
-  }, [openSessions, filterBranchId, filterUserId]);
+  }, [sessionsForSelectedDate, filterBranchId, filterUserId]);
 
   const activeSession = useMemo(() => {
     return (
@@ -238,25 +299,45 @@ export const CashPage: React.FC = () => {
     );
   }, [filteredOpenSessions, selectedSessionId]);
 
-  // Cargar movimientos exclusivamente de la caja activa seleccionada (evita mezclar movimientos entre cajas)
+  // Cargar movimientos exclusivamente de la caja y fecha seleccionadas
   useEffect(() => {
     let cancelled = false;
     setMovements([]);
-    if (!activeSession?.id) return;
+    if (!activeBusiness?.id) return;
 
     (async () => {
-      const { data: movData, error } = await supabase
-        .from('cash_movements')
-        .select('*')
-        .eq('session_id', activeSession.id)
-        .order('created_at', { ascending: false });
-      if (!cancelled && !error) {
-        setMovements((movData || []) as CashMovement[]);
+      if (isViewingToday) {
+        if (!activeSession?.id) return;
+        const { data: movData, error } = await supabase
+          .from('cash_movements')
+          .select('*')
+          .eq('session_id', activeSession.id)
+          .order('created_at', { ascending: false });
+        if (!cancelled && !error) {
+          setMovements((movData || []) as CashMovement[]);
+        }
+      } else {
+        const { start, end } = parseDateRangeFromStr(selectedDateStr);
+        let query = supabase
+          .from('cash_movements')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .gte('created_at', start.toISOString())
+          .lte('created_at', end.toISOString())
+          .order('created_at', { ascending: false });
+
+        if (activeSession?.id) {
+          query = query.eq('session_id', activeSession.id);
+        }
+        const { data: movData, error } = await query;
+        if (!cancelled && !error) {
+          setMovements((movData || []) as CashMovement[]);
+        }
       }
     })();
 
     return () => { cancelled = true; };
-  }, [activeSession?.id]);
+  }, [activeBusiness?.id, activeSession?.id, isViewingToday, selectedDateStr]);
 
   const visibleSales = useMemo(() => {
     return todaySales.filter((s: any) => {
@@ -425,30 +506,409 @@ export const CashPage: React.FC = () => {
     } finally { setSavingMovement(false); }
   };
 
-  /* ─── Imprimir Reporte Z ─── */
+  /* ─── Imprimir / Exportar Reporte Z en PDF ─── */
   const handlePrintReport = () => {
-    const content = `<html><head><style>body{font-family:monospace;font-size:12px;padding:20px;max-width:320px}h2{text-align:center}div{display:flex;justify-content:space-between;margin:3px 0}.sep{border-top:1px dashed #000;margin:8px 0}.total{font-weight:bold;font-size:14px}.center{text-align:center}</style></head><body>
-    <h2>${activeBusiness?.name || 'Mi Negocio'}</h2>
-    <p class="center">REPORTE Z — ${new Date().toLocaleDateString('es-BO')} ${new Date().toLocaleTimeString('es-BO')}</p>
-    <div class="sep"></div>
-    <div><span>Cajero:</span><span>${cashierName}</span></div>
-    <div><span>Fondo Inicial:</span><span>Bs ${Number(activeSession?.opening_balance||0).toFixed(2)}</span></div>
-    <div class="sep"></div>
-    <div><span>Total Ventas:</span><span>Bs ${metrics.totalSales.toFixed(2)}</span></div>
-    <div><span>Efectivo:</span><span>Bs ${metrics.totalCash.toFixed(2)}</span></div>
-    <div><span>Transferencia/QR:</span><span>Bs ${metrics.totalTransfer.toFixed(2)}</span></div>
-    <div><span>N° de Ventas:</span><span>${metrics.salesCount}</span></div>
-    <div><span>Cambio Dado:</span><span>Bs ${metrics.totalChange.toFixed(2)}</span></div>
-    <div class="sep"></div>
-    <div><span>Entradas Manuales:</span><span>+ Bs ${metrics.movIncome.toFixed(2)}</span></div>
-    <div><span>Salidas / Gastos:</span><span>- Bs ${metrics.movExpense.toFixed(2)}</span></div>
-    <div class="sep"></div>
-    <div class="total"><span>EFECTIVO ESPERADO:</span><span>Bs ${metrics.expectedCash.toFixed(2)}</span></div>
-    <div class="sep"></div>
-    <p class="center">¡Gracias por usar Komerz POS!</p>
-    </body></html>`;
-    const win = window.open('', '_blank', 'width=400,height=600');
-    if (win) { win.document.write(content); win.document.close(); win.print(); }
+    const { start: reportDate } = parseDateRangeFromStr(selectedDateStr);
+    const formattedReportDate = reportDate.toLocaleDateString('es-BO', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
+    const branchLabel = activeSession?.branch_id
+      ? getBranchName(activeSession.branch_id)
+      : filterBranchId !== 'all'
+      ? getBranchName(filterBranchId)
+      : 'Todas las sucursales';
+    const sessionOwner = activeSession?.opened_by || (filterUserId !== 'all' ? sellers.find((s) => s.userId === filterUserId)?.fullName : null) || cashierName;
+    const isClosedSession = activeSession?.status === 'closed';
+
+    const escapeHtml = (str: string) =>
+      str
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const movementsRowsHtml =
+      movements.length === 0
+        ? `<tr><td colspan="5" style="text-align:center;color:#64748b;padding:14px;">Sin movimientos manuales registrados en esta fecha/turno.</td></tr>`
+        : movements
+            .map((m, idx) => {
+              const isInc = m.type === 'income';
+              const timeStr = new Date(m.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+              return `
+                <tr>
+                  <td style="color:#64748b;">${idx + 1}</td>
+                  <td style="font-family:monospace;">${timeStr}</td>
+                  <td>
+                    <span class="badge ${isInc ? 'badge-in' : 'badge-out'}">
+                      ${isInc ? 'ENTRADA' : 'SALIDA'}
+                    </span>
+                  </td>
+                  <td>${escapeHtml(m.description || (isInc ? 'Entrada de efectivo' : 'Salida de efectivo'))}</td>
+                  <td>${escapeHtml(m.created_by || '—')}</td>
+                  <td class="num ${isInc ? 'text-blue' : 'text-rose'}">${isInc ? '+' : '−'} Bs ${Number(m.amount).toFixed(2)}</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    const salesRowsHtml =
+      visibleSales.length === 0
+        ? `<tr><td colspan="6" style="text-align:center;color:#64748b;padding:12px;">No hay ventas registradas en esta fecha.</td></tr>`
+        : visibleSales
+            .map((s) => {
+              const timeStr = new Date(s.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+              return `
+                <tr>
+                  <td style="font-family:monospace;">${timeStr}</td>
+                  <td style="font-family:monospace;">${escapeHtml(s.invoice_number || '—')}</td>
+                  <td>${s.payment_method === 'cash' ? 'Efectivo' : 'Transf. / QR'}</td>
+                  <td class="num">${s.amount_received ? `Bs ${Number(s.amount_received).toFixed(2)}` : '—'}</td>
+                  <td class="num">${Number(s.change_given || 0) > 0 ? `Bs ${Number(s.change_given).toFixed(2)}` : '—'}</td>
+                  <td class="num bold">Bs ${Number(s.total).toFixed(2)}</td>
+                </tr>
+              `;
+            })
+            .join('');
+
+    const docTitle = `Reporte_Caja_${(activeBusiness?.name || 'Komerz').replace(/\s+/g, '_')}_${selectedDateStr}`;
+
+    const content = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(docTitle)}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      font-size: 11px;
+      line-height: 1.45;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      border-bottom: 2px solid #059669;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 800;
+      color: #064e3b;
+      letter-spacing: -0.3px;
+    }
+    .brand p {
+      margin: 3px 0 0;
+      color: #475569;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .report-meta {
+      text-align: right;
+      font-size: 10.5px;
+      color: #334155;
+    }
+    .report-meta .pill {
+      display: inline-block;
+      background: #ecfdf5;
+      color: #047857;
+      border: 1px solid #a7f3d0;
+      font-weight: 800;
+      font-size: 10px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    .info-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+    }
+    .info-item label {
+      display: block;
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: #64748b;
+      font-weight: 700;
+    }
+    .info-item span {
+      font-weight: 700;
+      color: #0f172a;
+      font-size: 11.5px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .kpi {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #ffffff;
+    }
+    .kpi label {
+      display: block;
+      font-size: 9px;
+      text-transform: uppercase;
+      font-weight: 700;
+      color: #64748b;
+      margin-bottom: 4px;
+    }
+    .kpi .val {
+      font-size: 15px;
+      font-weight: 800;
+      font-family: monospace;
+      color: #0f172a;
+    }
+    .kpi.emerald { background: #ecfdf5; border-color: #a7f3d0; }
+    .kpi.emerald .val { color: #047857; }
+    .section {
+      margin-bottom: 16px;
+      break-inside: avoid;
+    }
+    .section-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      color: #1e293b;
+      margin: 0 0 8px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10.5px;
+    }
+    th {
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 9.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      font-weight: 800;
+      text-align: left;
+      padding: 7px 8px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #f1f5f9;
+      vertical-align: middle;
+    }
+    .num { text-align: right; font-family: monospace; white-space: nowrap; }
+    .bold { font-weight: 800; }
+    .text-blue { color: #1d4ed8; font-weight: 800; }
+    .text-rose { color: #be123c; font-weight: 800; }
+    .text-emerald { color: #047857; font-weight: 800; }
+    .badge {
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 9px;
+      font-weight: 800;
+    }
+    .badge-in { background: #dbeafe; color: #1d4ed8; }
+    .badge-out { background: #ffe4e6; color: #be123c; }
+    .arqueo-box {
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .arqueo-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 7px 12px;
+      border-bottom: 1px solid #f1f5f9;
+      font-weight: 600;
+    }
+    .arqueo-row.total {
+      background: #ecfdf5;
+      color: #065f46;
+      font-weight: 800;
+      font-size: 12.5px;
+      border-bottom: none;
+    }
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 40px;
+      margin-top: 34px;
+      break-inside: avoid;
+    }
+    .sig-line {
+      border-top: 1px solid #94a3b8;
+      padding-top: 5px;
+      text-align: center;
+      font-size: 10px;
+      color: #475569;
+      font-weight: 600;
+    }
+    .footer-note {
+      margin-top: 18px;
+      text-align: center;
+      font-size: 9.5px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <h1>${escapeHtml(activeBusiness?.name || 'Mi Negocio')}</h1>
+      <p>Sucursal: ${escapeHtml(branchLabel)}</p>
+    </div>
+    <div class="report-meta">
+      <div class="pill">Reporte de Caja y Movimientos (Z)</div>
+      <div><strong>Fecha consultada:</strong> ${escapeHtml(formattedReportDate)}</div>
+      <div><strong>Impreso:</strong> ${new Date().toLocaleDateString('es-BO')} ${new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  </div>
+
+  <div class="info-bar">
+    <div class="info-item">
+      <label>Caja / Cajero</label>
+      <span>${escapeHtml(sessionOwner)}</span>
+    </div>
+    <div class="info-item">
+      <label>Estado del Turno</label>
+      <span>${activeSession ? (isClosedSession ? 'Cerrado' : 'Abierto') : 'Consulta por fecha'}</span>
+    </div>
+    <div class="info-item">
+      <label>Generado por</label>
+      <span>${escapeHtml(cashierName)}</span>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi">
+      <label>Fondo Inicial</label>
+      <div class="val">Bs ${Number(activeSession?.opening_balance || 0).toFixed(2)}</div>
+    </div>
+    <div class="kpi">
+      <label>Total Vendido (${metrics.salesCount})</label>
+      <div class="val">Bs ${metrics.totalSales.toFixed(2)}</div>
+    </div>
+    <div class="kpi">
+      <label>Efectivo / Transf. QR</label>
+      <div class="val" style="font-size:12px;">Ef: Bs ${metrics.totalCash.toFixed(2)}<br/>QR: Bs ${metrics.totalTransfer.toFixed(2)}</div>
+    </div>
+    <div class="kpi emerald">
+      <label>Efectivo Esperado</label>
+      <div class="val">Bs ${metrics.expectedCash.toFixed(2)}</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2 class="section-title">Arqueo de Caja</h2>
+    <div class="arqueo-box">
+      <div class="arqueo-row"><span>Fondo Inicial</span><span class="num">+ Bs ${Number(activeSession?.opening_balance || 0).toFixed(2)}</span></div>
+      <div class="arqueo-row"><span>Ventas en Efectivo</span><span class="num text-emerald">+ Bs ${metrics.totalCash.toFixed(2)}</span></div>
+      <div class="arqueo-row"><span>Entradas Manuales</span><span class="num text-blue">+ Bs ${metrics.movIncome.toFixed(2)}</span></div>
+      <div class="arqueo-row"><span>Salidas / Gastos</span><span class="num text-rose">− Bs ${metrics.movExpense.toFixed(2)}</span></div>
+      <div class="arqueo-row"><span>Cambio / Vuelto entregado a clientes</span><span class="num">Bs ${metrics.totalChange.toFixed(2)}</span></div>
+      <div class="arqueo-row total"><span>EFECTIVO ESPERADO EN CAJA</span><span class="num">Bs ${metrics.expectedCash.toFixed(2)}</span></div>
+      ${isClosedSession && activeSession ? `
+        <div class="arqueo-row"><span>Efectivo Físico Contado al Cierre</span><span class="num bold">Bs ${Number(activeSession.closing_balance || 0).toFixed(2)}</span></div>
+        <div class="arqueo-row"><span>Diferencia de Cierre</span><span class="num bold">${Number(activeSession.difference || 0) >= 0 ? '+' : ''}Bs ${Number(activeSession.difference || 0).toFixed(2)}</span></div>
+      ` : ''}
+    </div>
+  </div>
+
+  <div class="section">
+    <h2 class="section-title">Detalle de Movimientos Manuales (${movements.length})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:28px;">#</th>
+          <th style="width:65px;">Hora</th>
+          <th style="width:78px;">Tipo</th>
+          <th>Concepto / Descripción</th>
+          <th style="width:110px;">Registrado por</th>
+          <th style="width:95px;text-align:right;">Monto</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${movementsRowsHtml}
+      </tbody>
+      ${movements.length > 0 ? `
+      <tfoot>
+        <tr style="background:#f8fafc;font-weight:800;">
+          <td colspan="5" style="text-align:right;padding:7px 8px;">Total Entradas / Total Salidas:</td>
+          <td class="num" style="padding:7px 8px;">
+            <span class="text-blue">+Bs ${metrics.movIncome.toFixed(2)}</span><br/>
+            <span class="text-rose">−Bs ${metrics.movExpense.toFixed(2)}</span>
+          </td>
+        </tr>
+      </tfoot>` : ''}
+    </table>
+  </div>
+
+  <div class="section">
+    <h2 class="section-title">Detalle de Ventas (${visibleSales.length})</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:65px;">Hora</th>
+          <th style="width:110px;">N° Factura</th>
+          <th style="width:95px;">Método</th>
+          <th style="text-align:right;">Recibido</th>
+          <th style="text-align:right;">Vuelto</th>
+          <th style="text-align:right;">Total</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${salesRowsHtml}
+      </tbody>
+      ${visibleSales.length > 0 ? `
+      <tfoot>
+        <tr style="background:#f8fafc;font-weight:800;">
+          <td colspan="5" style="text-align:right;padding:7px 8px;">TOTAL VENDIDO:</td>
+          <td class="num text-emerald" style="padding:7px 8px;">Bs ${metrics.totalSales.toFixed(2)}</td>
+        </tr>
+      </tfoot>` : ''}
+    </table>
+  </div>
+
+  <div class="signatures">
+    <div class="sig-line">Firma del Cajero / Vendedor (${escapeHtml(sessionOwner)})</div>
+    <div class="sig-line">Firma del Propietario / Supervisor</div>
+  </div>
+
+  <div class="footer-note">Documento generado por Komerz POS · Puedes guardarlo como PDF desde el diálogo de impresión</div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=900,height=750');
+    if (win) {
+      win.document.open();
+      win.document.write(content);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { win.print(); }, 250);
+    }
   };
 
   if (loading) return (
@@ -487,8 +947,15 @@ export const CashPage: React.FC = () => {
           </div>
           <div>
             <h1 className="text-xl font-black text-slate-900 dark:text-zinc-100">{t('cash.title', 'Control de Caja')}</h1>
-            <p className="text-xs text-slate-400 font-medium">
-              {new Date().toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+            <p className="text-xs text-slate-400 font-medium flex items-center gap-2 flex-wrap">
+              <span>
+                {parseDateRangeFromStr(selectedDateStr).start.toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              </span>
+              {!isViewingToday && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 text-[10px] font-black">
+                  Consulta histórica
+                </span>
+              )}
             </p>
           </div>
         </div>
@@ -498,9 +965,9 @@ export const CashPage: React.FC = () => {
             <RefreshCw className="w-4 h-4" />
           </button>
           <button type="button" onClick={handlePrintReport} className="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer">
-            <Printer className="w-3.5 h-3.5" /><span>Reporte Z</span>
+            <Printer className="w-3.5 h-3.5" /><span>Reporte PDF</span>
           </button>
-          {activeSession && (
+          {isViewingToday && activeSession && (
             <>
               <button type="button" onClick={() => openMovementModal('income')} className="px-3 py-2 rounded-xl bg-blue-50 hover:bg-blue-100 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 text-xs font-bold flex items-center gap-1 cursor-pointer border border-blue-200 dark:border-blue-800">
                 <Plus className="w-3.5 h-3.5" /><span>Entrada</span>
@@ -513,11 +980,74 @@ export const CashPage: React.FC = () => {
               </button>
             </>
           )}
-          {(!activeSession || isManager) && (
+          {isViewingToday && (!activeSession || isManager) && (
             <button type="button" onClick={() => setIsOpenSessionModal(true)} className="px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-xs">
               <PlayCircle className="w-3.5 h-3.5" /><span>{isManager ? 'Asignar / Abrir Caja' : t('cash.open', 'Abrir Turno')}</span>
             </button>
           )}
+        </div>
+      </div>
+
+      {/* SELECTOR DE FECHA (HOY, AYER, HACE 1..7 DÍAS O FECHA EXACTA) */}
+      <div className="p-3 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 flex items-center gap-1 mr-1">
+            <Calendar className="w-3.5 h-3.5 text-emerald-600" /> Fecha:
+          </span>
+          <button
+            type="button"
+            onClick={() => updateSelectedDate(todayStr)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              selectedDateStr === todayStr
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-emerald-400'
+            }`}
+          >
+            Hoy
+          </button>
+          <button
+            type="button"
+            onClick={() => updateSelectedDate(getRelativeDateStr(1))}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer border ${
+              selectedDateStr === getRelativeDateStr(1)
+                ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-emerald-400'
+            }`}
+          >
+            Ayer
+          </button>
+
+          <select
+            aria-label="Seleccionar días anteriores"
+            value={
+              [1, 2, 3, 4, 5, 6, 7].find((d) => getRelativeDateStr(d) === selectedDateStr)?.toString() || ''
+            }
+            onChange={(e) => {
+              const days = Number(e.target.value);
+              if (days >= 1 && days <= 7) updateSelectedDate(getRelativeDateStr(days));
+            }}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-700 dark:text-zinc-200 focus:outline-none focus:border-emerald-500 cursor-pointer"
+          >
+            <option value="">Últimos días...</option>
+            <option value="1">Hace 1 día (Ayer)</option>
+            <option value="2">Hace 2 días</option>
+            <option value="3">Hace 3 días</option>
+            <option value="4">Hace 4 días</option>
+            <option value="5">Hace 5 días</option>
+            <option value="6">Hace 6 días</option>
+            <option value="7">Hace 7 días</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] font-bold text-slate-400 uppercase hidden sm:inline">Elegir fecha:</span>
+          <input
+            type="date"
+            value={selectedDateStr}
+            max={todayStr}
+            onChange={(e) => updateSelectedDate(e.target.value)}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-800 dark:text-zinc-200 focus:outline-none focus:border-emerald-500 cursor-pointer"
+          />
         </div>
       </div>
 
@@ -559,7 +1089,7 @@ export const CashPage: React.FC = () => {
           {filteredOpenSessions.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-100 dark:border-zinc-800">
               <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 mr-1">
-                Cajas abiertas ({filteredOpenSessions.length}):
+                {isViewingToday ? 'Cajas abiertas' : 'Cajas de esa fecha'} ({filteredOpenSessions.length}):
               </span>
               {filteredOpenSessions.map((sess) => {
                 const isSelected = activeSession?.id === sess.id;
@@ -737,12 +1267,19 @@ export const CashPage: React.FC = () => {
               <ArrowUpCircle className="w-4 h-4 text-blue-600" />Movimientos Manuales
             </h3>
             <div className="flex gap-1.5">
-              <button type="button" onClick={() => openMovementModal('income')} className="px-2 py-1 text-[10px] font-black bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 cursor-pointer flex items-center gap-1">
-                <Plus className="w-3 h-3" />Entrada
+              <button type="button" onClick={handlePrintReport} title="Imprimir o guardar en PDF" className="px-2 py-1 text-[10px] font-black bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 rounded-lg border border-slate-200 dark:border-zinc-700 cursor-pointer flex items-center gap-1">
+                <FileText className="w-3 h-3" />PDF
               </button>
-              <button type="button" onClick={() => openMovementModal('expense')} className="px-2 py-1 text-[10px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 cursor-pointer flex items-center gap-1">
-                <Minus className="w-3 h-3" />Salida
-              </button>
+              {isViewingToday && (
+                <>
+                  <button type="button" onClick={() => openMovementModal('income')} className="px-2 py-1 text-[10px] font-black bg-blue-50 hover:bg-blue-100 text-blue-700 rounded-lg border border-blue-200 cursor-pointer flex items-center gap-1">
+                    <Plus className="w-3 h-3" />Entrada
+                  </button>
+                  <button type="button" onClick={() => openMovementModal('expense')} className="px-2 py-1 text-[10px] font-black bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-lg border border-rose-200 cursor-pointer flex items-center gap-1">
+                    <Minus className="w-3 h-3" />Salida
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
@@ -777,14 +1314,16 @@ export const CashPage: React.FC = () => {
       <Card className="overflow-hidden rounded-2xl border border-slate-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-xs">
         <div className="px-5 py-3.5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-zinc-200 flex items-center gap-2">
-            <ShoppingCart className="w-4 h-4 text-emerald-600" />Ventas del Día ({visibleSales.length})
+            <ShoppingCart className="w-4 h-4 text-emerald-600" />{isViewingToday ? 'Ventas del Día' : `Ventas del ${selectedDateStr}`} ({visibleSales.length})
           </h3>
           <span className="text-xs font-black text-emerald-600 font-mono">Bs {metrics.totalSales.toFixed(2)} total</span>
         </div>
         {visibleSales.length === 0 ? (
           <div className="py-10 text-center">
             <ShoppingCart className="w-8 h-8 text-slate-200 mx-auto mb-2" />
-            <p className="text-xs font-bold text-slate-400">No hay ventas registradas hoy</p>
+            <p className="text-xs font-bold text-slate-400">
+              {isViewingToday ? 'No hay ventas registradas hoy' : 'No hay ventas registradas en esta fecha'}
+            </p>
           </div>
         ) : (
           <div className="overflow-x-auto">
