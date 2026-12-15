@@ -83,7 +83,7 @@ export const PosPage: React.FC = () => {
   const [isScaleModalOpen, setIsScaleModalOpen] = useState(false);
   const [pendingScaleProduct, setPendingScaleProduct] = useState<Product | null>(null);
 
-  const isRestaurantMode = businessType === 'restaurant' || String(businessType).toLowerCase().includes('rest');
+  const isRestaurantMode = businessType === 'restaurant';
   const defaultRestaurantTables = ['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Barra', '🛵 Delivery', '🛍️ Para Llevar'];
   const [restaurantTables, setRestaurantTables] = useState<string[]>(defaultRestaurantTables);
   const [selectedTable, setSelectedTable] = useState('Mesa 1');
@@ -2408,98 +2408,9 @@ export const PosPage: React.FC = () => {
       )}
 
       {/* ======================================================== */}
-      {/* MODAL: TICKET DE ORDEN (SOLO RESTAURANTE) O FACTURA      */}
+      {/* MODAL: FACTURA PROFESIONAL POST-VENTA                    */}
       {/* ======================================================== */}
-      {completedSale && isRestaurantMode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl w-full max-w-md max-h-[95vh] overflow-y-auto">
-            <div className="bg-gradient-to-r from-amber-500 to-orange-600 px-6 py-5 text-white rounded-t-3xl text-center space-y-2">
-              <span className="inline-block bg-white/20 border border-white/40 text-white text-[10px] font-black px-3 py-0.5 rounded-full uppercase tracking-widest">
-                {activeBusiness?.name || 'Restaurante'}
-              </span>
-              <div className="text-4xl font-black tracking-tight font-mono">
-                ORDEN #{completedSale.orderNumber || '01'}
-              </div>
-              <div className="inline-block bg-black/25 px-3 py-1 rounded-xl text-xs font-black">
-                {completedSale.tableNumber || selectedTable} · Ref: {completedSale.invoice_number}
-              </div>
-            </div>
-
-            <div className="p-5 space-y-4">
-              <div className="border border-slate-200 dark:border-zinc-700 rounded-2xl overflow-hidden divide-y divide-slate-100 dark:divide-zinc-800">
-                {(completedSale.items || []).map((item: CartItem, i: number) => (
-                  <div key={i} className="px-4 py-2.5 flex items-center justify-between text-xs font-bold">
-                    <div>
-                      <span className="font-black text-amber-600 mr-1.5">{item.quantity}x</span>
-                      <span className="text-slate-900 dark:text-zinc-100">{item.product.name}</span>
-                    </div>
-                    <span className="font-mono font-black text-slate-900 dark:text-zinc-100">
-                      {formatCurrency(item.product.sale_price * item.quantity, currency)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between">
-                <div>
-                  <span className="text-[10px] font-black uppercase text-emerald-800 dark:text-emerald-300">Total Pagado</span>
-                  <p className="text-[11px] font-bold text-slate-500 dark:text-zinc-400">
-                    Método: {completedSale.payment_method === 'cash' ? 'Efectivo' : completedSale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta'}
-                    {completedSale.change > 0 ? ` · Cambio: ${formatCurrency(completedSale.change, currency)}` : ''}
-                  </p>
-                </div>
-                <span className="text-2xl font-black font-mono text-emerald-700 dark:text-emerald-400">
-                  {formatCurrency(completedSale.total, currency)}
-                </span>
-              </div>
-
-              <p className="text-center text-[11px] text-slate-500 dark:text-zinc-400 font-bold">
-                Entrega este ticket al cliente para llamarlo por su número de orden. La factura completa queda guardada en <strong>Todas las Ventas</strong>.
-              </p>
-
-              <div className="grid grid-cols-3 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setCompletedSale(null)}
-                  className="py-2.5 rounded-xl border-2 border-slate-200 dark:border-zinc-700 text-xs font-black text-slate-700 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 cursor-pointer"
-                >
-                  Cerrar
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    printKitchenTicketHtml(
-                      completedSale.tableNumber || selectedTable,
-                      completedSale.items || []
-                    )
-                  }
-                  className="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-black cursor-pointer flex items-center justify-center gap-1"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  <span>Comanda</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    printOrderTicketHtml(
-                      completedSale.orderNumber || '01',
-                      completedSale.tableNumber || selectedTable,
-                      completedSale.items || [],
-                      completedSale.total || 0
-                    )
-                  }
-                  className="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black cursor-pointer flex items-center justify-center gap-1"
-                >
-                  <Receipt className="w-3.5 h-3.5" />
-                  <span>Imprimir Orden</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {completedSale && !isRestaurantMode && (
+      {completedSale && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-zinc-900 rounded-3xl shadow-2xl w-full max-w-lg max-h-[95vh] overflow-y-auto">
 
@@ -2710,7 +2621,7 @@ export const PosPage: React.FC = () => {
             </div>
 
             {/* ── BOTONES DE ACCIÓN ── */}
-            <div className="px-5 pb-5 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className={`px-5 pb-5 grid gap-2 ${isRestaurantMode ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-4'}`}>
               {/* Cerrar */}
               <button
                 type="button"
@@ -2720,10 +2631,31 @@ export const PosPage: React.FC = () => {
                 Cerrar
               </button>
 
-              {/* Ticket Mini 58mm */}
-              <button
-                type="button"
-                onClick={() => {
+              {/* Ticket de Orden (Solo Restaurante) */}
+              {isRestaurantMode && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    printOrderTicketHtml(
+                      completedSale.orderNumber || '01',
+                      completedSale.tableNumber || selectedTable,
+                      completedSale.items || [],
+                      completedSale.total || 0
+                    )
+                  }
+                  className="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black flex items-center justify-center gap-1 cursor-pointer transition-colors shadow-sm"
+                  title="Imprimir Ticket de Orden con número para llamar al cliente"
+                >
+                  <Receipt className="w-3.5 h-3.5" />
+                  <span>Ticket de Orden</span>
+                </button>
+              )}
+
+              {/* Ticket Mini 58mm (otros rubros) */}
+              {!isRestaurantMode && (
+                <button
+                  type="button"
+                  onClick={() => {
                   const win = window.open('', '_blank', 'width=340,height=700');
                   if (!win) return;
                   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(
@@ -2954,6 +2886,7 @@ export const PosPage: React.FC = () => {
                 <Smartphone className="w-3.5 h-3.5" />
                 <span>Ticket Mini (58mm)</span>
               </button>
+              )}
 
               {/* Ticket Térmico POS 80mm */}
               <button
@@ -3194,13 +3127,14 @@ export const PosPage: React.FC = () => {
                 title="Para impresoras térmicas de mostrador estándar (80mm)"
               >
                 <Receipt className="w-3.5 h-3.5 text-blue-400" />
-                <span>Ticket POS (80mm)</span>
+                <span>{isRestaurantMode ? 'Ticket de Facturación' : 'Ticket POS (80mm)'}</span>
               </button>
 
-              {/* Imprimir Factura Formal */}
-              <button
-                type="button"
-                onClick={() => {
+              {/* Imprimir Factura Formal (otros rubros) */}
+              {!isRestaurantMode && (
+                <button
+                  type="button"
+                  onClick={() => {
                   const win = window.open('', '_blank', 'width=950,height=800');
                   if (!win) return;
                   const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
@@ -3685,6 +3619,7 @@ export const PosPage: React.FC = () => {
                 <Receipt className="w-3.5 h-3.5" />
                 <span>Factura Color (Carta)</span>
               </button>
+              )}
             </div>
 
           </div>
