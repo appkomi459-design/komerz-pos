@@ -22,6 +22,8 @@ import {
   Truck,
   Receipt,
   Filter,
+  Eye,
+  Printer,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { recordTrashItem } from '@/utils/trash';
@@ -47,6 +49,19 @@ const PRESET_CATEGORIES = [
   { id: 'Otros Gastos', label: 'Otros Gastos Menores', icon: Tag, color: 'gray' },
 ];
 
+const getLocalDateStr = (d: Date = new Date()): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+};
+
+const getRelativeDateStr = (daysAgo: number): string => {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return getLocalDateStr(d);
+};
+
 export const ExpensesPage: React.FC = () => {
   const { activeBusiness } = useBusiness();
   const { profile } = useAuth();
@@ -58,8 +73,14 @@ export const ExpensesPage: React.FC = () => {
   // Filtros
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('all');
-  const [periodFilter, setPeriodFilter] = useState<'month' | 'today' | 'all'>('month');
+  const [periodFilter, setPeriodFilter] = useState<'today' | 'yesterday' | 'days_ago' | 'month' | 'custom' | 'all'>('month');
+  const [daysAgo, setDaysAgo] = useState<number>(2);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [sourceFilter, setSourceFilter] = useState('all');
+
+  // Modal Detalle de Gasto
+  const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
 
   // Modal Registrar Gasto
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -266,10 +287,10 @@ export const ExpensesPage: React.FC = () => {
 
   /* ─────────────────── Filtrado de Gastos ─────────────────────────────── */
   const filteredExpenses = useMemo(() => {
-    const now = new Date();
-    const currentMonth = now.getMonth();
-    const currentYear = now.getFullYear();
-    const todayStr = now.toISOString().split('T')[0];
+    const todayStr = getLocalDateStr();
+    const yesterdayStr = getRelativeDateStr(1);
+    const daysAgoStr = getRelativeDateStr(daysAgo);
+    const currentMonthPrefix = todayStr.slice(0, 7);
 
     return expenses.filter((e) => {
       const matchesSearch =
@@ -281,16 +302,269 @@ export const ExpensesPage: React.FC = () => {
       const matchesSource = sourceFilter === 'all' || e.payment_source === sourceFilter;
 
       let matchesPeriod = true;
-      if (periodFilter === 'month') {
-        const d = new Date(e.expense_date);
-        matchesPeriod = d.getMonth() === currentMonth && d.getFullYear() === currentYear;
-      } else if (periodFilter === 'today') {
+      if (periodFilter === 'today') {
         matchesPeriod = e.expense_date === todayStr;
+      } else if (periodFilter === 'yesterday') {
+        matchesPeriod = e.expense_date === yesterdayStr;
+      } else if (periodFilter === 'days_ago') {
+        matchesPeriod = e.expense_date === daysAgoStr;
+      } else if (periodFilter === 'month') {
+        matchesPeriod = (e.expense_date || '').slice(0, 7) === currentMonthPrefix;
+      } else if (periodFilter === 'custom') {
+        if (dateFrom && e.expense_date < dateFrom) matchesPeriod = false;
+        if (dateTo && e.expense_date > dateTo) matchesPeriod = false;
       }
 
       return matchesSearch && matchesCat && matchesSource && matchesPeriod;
     });
-  }, [expenses, search, categoryFilter, sourceFilter, periodFilter]);
+  }, [expenses, search, categoryFilter, sourceFilter, periodFilter, daysAgo, dateFrom, dateTo]);
+
+  const getSourceLabel = (src: string) =>
+    src === 'cash_register' ? 'Caja Chica (Efectivo)' : src === 'bank_account' ? 'Banco / Transferencia' : 'Fondos del Propietario';
+
+  const getPeriodLabel = () => {
+    const fmtStr = (s: string) => {
+      const [y, m, d] = s.split('-');
+      return `${d}/${m}/${y}`;
+    };
+    if (periodFilter === 'today') return `Hoy (${fmtStr(getLocalDateStr())})`;
+    if (periodFilter === 'yesterday') return `Ayer (${fmtStr(getRelativeDateStr(1))})`;
+    if (periodFilter === 'days_ago') return `Hace ${daysAgo} ${daysAgo === 1 ? 'día' : 'días'} (${fmtStr(getRelativeDateStr(daysAgo))})`;
+    if (periodFilter === 'month') return `Este mes (${new Date().toLocaleDateString('es-BO', { month: 'long', year: 'numeric' })})`;
+    if (periodFilter === 'custom') {
+      if (dateFrom && dateTo) return `Del ${fmtStr(dateFrom)} al ${fmtStr(dateTo)}`;
+      if (dateFrom) return `Desde ${fmtStr(dateFrom)}`;
+      if (dateTo) return `Hasta ${fmtStr(dateTo)}`;
+      return 'Rango de fechas';
+    }
+    return 'Todos los gastos';
+  };
+
+  const escapeHtml = (str: string) =>
+    String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+
+  /* ─── Imprimir PDF de TODOS los gastos filtrados (botón de arriba) ─── */
+  const handlePrintExpensesReportPDF = () => {
+    const totalFiltered = filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0);
+    const totalCashReg = filteredExpenses.filter((e) => e.payment_source === 'cash_register').reduce((a, e) => a + Number(e.amount || 0), 0);
+    const totalBank = filteredExpenses.filter((e) => e.payment_source === 'bank_account').reduce((a, e) => a + Number(e.amount || 0), 0);
+    const totalOwner = filteredExpenses.filter((e) => e.payment_source === 'owner_funds').reduce((a, e) => a + Number(e.amount || 0), 0);
+
+    const rowsHtml =
+      filteredExpenses.length === 0
+        ? `<tr><td colspan="7" style="text-align:center;color:#64748b;padding:18px;">No hay gastos registrados en el período seleccionado.</td></tr>`
+        : filteredExpenses
+            .map((exp, idx) => `
+              <tr>
+                <td style="color:#64748b;">${idx + 1}</td>
+                <td style="font-family:monospace;white-space:nowrap;">${escapeHtml(exp.expense_date)}</td>
+                <td><span class="cat-badge">${escapeHtml(exp.category)}</span></td>
+                <td style="font-weight:700;">${escapeHtml(exp.description)}</td>
+                <td>${escapeHtml(exp.paid_to || '—')}${exp.receipt_number ? `<br/><span style="font-size:9px;color:#64748b;font-family:monospace;">Rec: ${escapeHtml(exp.receipt_number)}</span>` : ''}</td>
+                <td>${escapeHtml(getSourceLabel(exp.payment_source))}</td>
+                <td class="num bold text-rose">− Bs ${Number(exp.amount).toFixed(2)}</td>
+              </tr>
+            `)
+            .join('');
+
+    const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Reporte_Gastos_${escapeHtml((activeBusiness?.name || 'Komerz').replace(/\s+/g, '_'))}</title>
+  <style>
+    @page { size: A4; margin: 14mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #0f172a; margin: 0; font-size: 11px; line-height: 1.45; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e11d48; padding-bottom: 12px; margin-bottom: 16px; }
+    .brand h1 { margin: 0; font-size: 20px; font-weight: 800; color: #881337; }
+    .brand p { margin: 3px 0 0; color: #475569; font-size: 11px; font-weight: 600; }
+    .meta { text-align: right; font-size: 10.5px; color: #334155; }
+    .pill { display: inline-block; background: #fff1f2; color: #be123c; border: 1px solid #fecdd3; font-weight: 800; font-size: 10px; padding: 3px 8px; border-radius: 6px; margin-bottom: 4px; text-transform: uppercase; }
+    .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+    .kpi { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #fff; }
+    .kpi.rose { background: #fff1f2; border-color: #fecdd3; }
+    .kpi label { display: block; font-size: 9px; text-transform: uppercase; font-weight: 700; color: #64748b; margin-bottom: 4px; }
+    .kpi .val { font-size: 14px; font-weight: 800; font-family: monospace; color: #0f172a; }
+    .kpi.rose .val { color: #be123c; }
+    table { width: 100%; border-collapse: collapse; font-size: 10px; }
+    th { background: #f1f5f9; color: #475569; font-size: 9px; text-transform: uppercase; font-weight: 800; text-align: left; padding: 7px 8px; border-bottom: 1px solid #cbd5e1; }
+    td { padding: 6px 8px; border-bottom: 1px solid #f1f5f9; vertical-align: top; }
+    .num { text-align: right; font-family: monospace; white-space: nowrap; }
+    .bold { font-weight: 800; }
+    .text-rose { color: #be123c; }
+    .cat-badge { display: inline-block; background: #fff1f2; color: #9f1239; border: 1px solid #fecdd3; padding: 2px 6px; border-radius: 4px; font-size: 8.5px; font-weight: 800; white-space: nowrap; }
+    .footer-note { margin-top: 18px; text-align: center; font-size: 9.5px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="brand">
+      <h1>${escapeHtml(activeBusiness?.name || 'Mi Negocio')}</h1>
+      <p>Control de Egresos y Gastos Operativos</p>
+    </div>
+    <div class="meta">
+      <div class="pill">Reporte de Gastos (PDF)</div>
+      <div><strong>Período:</strong> ${escapeHtml(getPeriodLabel())}</div>
+      ${categoryFilter !== 'all' ? `<div><strong>Categoría:</strong> ${escapeHtml(categoryFilter)}</div>` : ''}
+      ${sourceFilter !== 'all' ? `<div><strong>Origen:</strong> ${escapeHtml(getSourceLabel(sourceFilter))}</div>` : ''}
+      <div><strong>Impreso:</strong> ${new Date().toLocaleDateString('es-BO')} ${new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  </div>
+
+  <div class="kpi-grid">
+    <div class="kpi rose">
+      <label>Total Gastado (${filteredExpenses.length})</label>
+      <div class="val">Bs ${totalFiltered.toFixed(2)}</div>
+    </div>
+    <div class="kpi">
+      <label>Caja Chica</label>
+      <div class="val">Bs ${totalCashReg.toFixed(2)}</div>
+    </div>
+    <div class="kpi">
+      <label>Banco / QR</label>
+      <div class="val">Bs ${totalBank.toFixed(2)}</div>
+    </div>
+    <div class="kpi">
+      <label>Fondos Propios</label>
+      <div class="val">Bs ${totalOwner.toFixed(2)}</div>
+    </div>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th style="width:26px;">#</th>
+        <th style="width:76px;">Fecha</th>
+        <th style="width:120px;">Categoría</th>
+        <th>Descripción</th>
+        <th style="width:120px;">Pagado a / Recibo</th>
+        <th style="width:110px;">Origen</th>
+        <th style="width:90px;text-align:right;">Monto</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rowsHtml}
+    </tbody>
+    ${filteredExpenses.length > 0 ? `
+    <tfoot>
+      <tr style="background:#fff1f2;font-weight:800;">
+        <td colspan="6" style="text-align:right;padding:8px;color:#881337;">TOTAL GASTADO EN EL PERÍODO (${filteredExpenses.length} registros):</td>
+        <td class="num text-rose" style="padding:8px;font-size:12px;">− Bs ${totalFiltered.toFixed(2)}</td>
+      </tr>
+    </tfoot>` : ''}
+  </table>
+
+  <div class="footer-note">Documento generado por Komerz POS · Puedes guardarlo como PDF desde el diálogo de impresión</div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=950,height=780');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { win.print(); }, 250);
+    }
+  };
+
+  /* ─── Imprimir PDF de UN SOLO Gasto seleccionado (desde detalle) ─── */
+  const handlePrintSingleExpensePDF = (exp: Expense) => {
+    const html = `<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <title>Comprobante_Gasto_${escapeHtml(exp.expense_date)}</title>
+  <style>
+    @page { size: A4; margin: 18mm; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; color: #0f172a; margin: 0; font-size: 12px; line-height: 1.5; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .card { border: 1.5px solid #e2e8f0; border-radius: 14px; overflow: hidden; max-width: 680px; margin: 0 auto; }
+    .top { background: linear-gradient(135deg, #e11d48, #be123c); color: #fff; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; }
+    .top h1 { margin: 0; font-size: 18px; font-weight: 800; }
+    .top p { margin: 2px 0 0; font-size: 11px; opacity: 0.9; }
+    .badge { background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.4); padding: 4px 10px; border-radius: 8px; font-size: 10px; font-weight: 800; text-transform: uppercase; }
+    .body { padding: 20px 22px; }
+    .amount-box { background: #fff1f2; border: 1px solid #fecdd3; border-radius: 12px; padding: 14px 18px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .amount-box label { font-size: 10px; text-transform: uppercase; font-weight: 800; color: #9f1239; letter-spacing: 0.5px; }
+    .amount-box .val { font-size: 22px; font-weight: 900; font-family: monospace; color: #be123c; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .field { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; }
+    .field.full { grid-column: 1 / -1; }
+    .field label { display: block; font-size: 9.5px; text-transform: uppercase; font-weight: 800; color: #64748b; margin-bottom: 3px; }
+    .field span { font-weight: 700; color: #0f172a; font-size: 12px; }
+    .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 42px; padding-top: 10px; }
+    .sig { border-top: 1px solid #94a3b8; text-align: center; padding-top: 6px; font-size: 10.5px; color: #475569; font-weight: 600; }
+    .foot { margin-top: 20px; text-align: center; font-size: 9.5px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="top">
+      <div>
+        <h1>${escapeHtml(activeBusiness?.name || 'Mi Negocio')}</h1>
+        <p>Comprobante de Gasto Operativo</p>
+      </div>
+      <div class="badge">Comprobante PDF</div>
+    </div>
+    <div class="body">
+      <div class="amount-box">
+        <div>
+          <label>Monto Total del Egreso</label>
+          <div style="font-size:11px;color:#475569;font-weight:600;margin-top:2px;">Fecha: ${escapeHtml(exp.expense_date)}</div>
+        </div>
+        <div class="val">− Bs ${Number(exp.amount).toFixed(2)}</div>
+      </div>
+      <div class="grid">
+        <div class="field">
+          <label>Categoría</label>
+          <span>${escapeHtml(exp.category)}</span>
+        </div>
+        <div class="field">
+          <label>Origen del Dinero</label>
+          <span>${escapeHtml(getSourceLabel(exp.payment_source))}</span>
+        </div>
+        <div class="field full">
+          <label>Concepto / Descripción</label>
+          <span>${escapeHtml(exp.description)}</span>
+        </div>
+        <div class="field">
+          <label>Pagado A / Proveedor</label>
+          <span>${escapeHtml(exp.paid_to || 'No especificado')}</span>
+        </div>
+        <div class="field">
+          <label>N° de Recibo / Factura</label>
+          <span>${escapeHtml(exp.receipt_number || 'Sin recibo')}</span>
+        </div>
+        <div class="field full">
+          <label>Fecha y Hora de Registro</label>
+          <span>${escapeHtml(formatDate(exp.created_at))}</span>
+        </div>
+      </div>
+      <div class="sigs">
+        <div class="sig">Entregado / Autorizado por</div>
+        <div class="sig">Recibido por (${escapeHtml(exp.paid_to || 'Proveedor')})</div>
+      </div>
+      <div class="foot">Generado por Komerz POS · ${new Date().toLocaleDateString('es-BO')} ${new Date().toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+    const win = window.open('', '_blank', 'width=800,height=720');
+    if (win) {
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+      win.focus();
+      setTimeout(() => { win.print(); }, 250);
+    }
+  };
 
   return (
     <div className="space-y-6 pb-12">
@@ -312,16 +586,28 @@ export const ExpensesPage: React.FC = () => {
           </div>
         </div>
 
-        <Button
-          onClick={() => {
-            resetForm();
-            setIsModalOpen(true);
-          }}
-          className="bg-gradient-to-r from-rose-600 via-rose-700 to-rose-800 hover:from-rose-700 hover:to-rose-800 text-white shadow-md shadow-rose-600/20 rounded-xl px-4 py-2.5 text-xs font-black flex items-center gap-2 cursor-pointer transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t('expenses.new', 'Nuevo Gasto')}</span>
-        </Button>
+        <div className="flex items-center gap-2.5 flex-wrap">
+          <button
+            type="button"
+            onClick={handlePrintExpensesReportPDF}
+            className="px-3.5 py-2.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-300 text-xs font-black flex items-center gap-2 cursor-pointer transition-all shadow-xs"
+            title="Imprimir o guardar en PDF los gastos del período seleccionado"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Imprimir PDF</span>
+          </button>
+
+          <Button
+            onClick={() => {
+              resetForm();
+              setIsModalOpen(true);
+            }}
+            className="bg-gradient-to-r from-rose-600 via-rose-700 to-rose-800 hover:from-rose-700 hover:to-rose-800 text-white shadow-md shadow-rose-600/20 rounded-xl px-4 py-2.5 text-xs font-black flex items-center gap-2 cursor-pointer transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('expenses.new', 'Nuevo Gasto')}</span>
+          </Button>
+        </div>
       </div>
 
       {/* ======================================================== */}
@@ -486,18 +772,7 @@ export const ExpensesPage: React.FC = () => {
             </select>
 
             {/* Pestañas de Período */}
-            <div className="flex items-center bg-slate-100 dark:bg-zinc-800/80 p-1 rounded-xl border border-slate-200 dark:border-zinc-700/60 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setPeriodFilter('month')}
-                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                  periodFilter === 'month'
-                    ? 'bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-400 shadow-xs font-black'
-                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800'
-                }`}
-              >
-                Este Mes
-              </button>
+            <div className="flex items-center flex-wrap gap-1 bg-slate-100 dark:bg-zinc-800/80 p-1 rounded-xl border border-slate-200 dark:border-zinc-700/60 text-xs font-bold">
               <button
                 type="button"
                 onClick={() => setPeriodFilter('today')}
@@ -511,6 +786,53 @@ export const ExpensesPage: React.FC = () => {
               </button>
               <button
                 type="button"
+                onClick={() => setPeriodFilter('yesterday')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  periodFilter === 'yesterday'
+                    ? 'bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-400 shadow-xs font-black'
+                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800'
+                }`}
+              >
+                Ayer
+              </button>
+              <select
+                aria-label="Filtrar gastos por días anteriores"
+                value={periodFilter === 'days_ago' ? String(daysAgo) : ''}
+                onChange={(e) => {
+                  const val = Number(e.target.value);
+                  if (val >= 1 && val <= 7) {
+                    setDaysAgo(val);
+                    setPeriodFilter('days_ago');
+                  }
+                }}
+                className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer focus:outline-none ${
+                  periodFilter === 'days_ago'
+                    ? 'bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-400 shadow-xs font-black'
+                    : 'bg-transparent text-slate-600 dark:text-zinc-300'
+                }`}
+              >
+                <option value="" className="bg-white text-slate-800">Hace días...</option>
+                <option value="1" className="bg-white text-slate-800">Hace 1 día</option>
+                <option value="2" className="bg-white text-slate-800">Hace 2 días</option>
+                <option value="3" className="bg-white text-slate-800">Hace 3 días</option>
+                <option value="4" className="bg-white text-slate-800">Hace 4 días</option>
+                <option value="5" className="bg-white text-slate-800">Hace 5 días</option>
+                <option value="6" className="bg-white text-slate-800">Hace 6 días</option>
+                <option value="7" className="bg-white text-slate-800">Hace 7 días</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setPeriodFilter('month')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  periodFilter === 'month'
+                    ? 'bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-400 shadow-xs font-black'
+                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800'
+                }`}
+              >
+                Este Mes
+              </button>
+              <button
+                type="button"
                 onClick={() => setPeriodFilter('all')}
                 className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
                   periodFilter === 'all'
@@ -520,9 +842,51 @@ export const ExpensesPage: React.FC = () => {
               >
                 Todos
               </button>
+              <button
+                type="button"
+                onClick={() => setPeriodFilter('custom')}
+                className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
+                  periodFilter === 'custom'
+                    ? 'bg-white dark:bg-zinc-900 text-rose-700 dark:text-rose-400 shadow-xs font-black'
+                    : 'text-slate-500 dark:text-zinc-400 hover:text-slate-800'
+                }`}
+              >
+                📅 Fecha
+              </button>
             </div>
           </div>
         </div>
+
+        {/* Rango de fechas personalizado */}
+        {periodFilter === 'custom' && (
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-zinc-800 flex flex-wrap items-center gap-3">
+            <Calendar className="w-4 h-4 text-rose-500 flex-shrink-0" />
+            <label className="text-[11px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Desde</label>
+            <input
+              type="date"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="text-xs font-bold bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-2.5 py-1 text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-rose-500 cursor-pointer"
+            />
+            <span className="text-slate-300 dark:text-zinc-600 font-black">→</span>
+            <label className="text-[11px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">Hasta</label>
+            <input
+              type="date"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="text-xs font-bold bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 rounded-lg px-2.5 py-1 text-slate-900 dark:text-zinc-100 focus:outline-none focus:border-rose-500 cursor-pointer"
+            />
+            {(dateFrom || dateTo) && (
+              <button
+                type="button"
+                onClick={() => { setDateFrom(''); setDateTo(''); }}
+                className="ml-auto text-[11px] font-black text-rose-500 hover:text-rose-700 cursor-pointer flex items-center gap-1"
+              >
+                <X className="w-3 h-3" /> Limpiar
+              </button>
+            )}
+          </div>
+        )}
       </Card>
 
       {/* ======================================================== */}
@@ -643,16 +1007,26 @@ export const ExpensesPage: React.FC = () => {
                       − Bs {Number(exp.amount).toLocaleString('es-BO', { minimumFractionDigits: 2 })}
                     </td>
 
-                    {/* Acción Eliminar */}
+                    {/* Acciones: Ver detalle (ojito) + Eliminar */}
                     <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                      <button
-                        type="button"
-                        onClick={() => setExpenseToDelete(exp)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
-                        title="Eliminar gasto"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedExpense(exp)}
+                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
+                          title="Ver detalle e imprimir PDF"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setExpenseToDelete(exp)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
+                          title="Eliminar gasto"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -661,6 +1035,87 @@ export const ExpensesPage: React.FC = () => {
           </div>
         )}
       </Card>
+
+      {/* ======================================================== */}
+      {/* MODAL: DETALLE DEL GASTO + IMPRIMIR PDF                  */}
+      {/* ======================================================== */}
+      {selectedExpense && (
+        <Modal
+          isOpen={!!selectedExpense}
+          onClose={() => setSelectedExpense(null)}
+          className="max-w-md p-0 overflow-hidden shadow-2xl"
+        >
+          <div className="bg-gradient-to-r from-rose-600 to-rose-700 px-5 py-4 text-white flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Eye className="w-5 h-5 text-rose-200" />
+              <div>
+                <h3 className="text-sm font-black">Detalle del Gasto</h3>
+                <p className="text-[10px] text-rose-100/80">Comprobante e información completa</p>
+              </div>
+            </div>
+            <button type="button" onClick={() => setSelectedExpense(null)} className="text-white/70 hover:text-white cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          <div className="p-5 space-y-4 bg-white dark:bg-zinc-900">
+            <div className="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/60 flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-wider text-rose-700 dark:text-rose-300">Monto del Egreso</p>
+                <p className="text-xs font-bold text-slate-500 dark:text-zinc-400 mt-0.5">Fecha: {selectedExpense.expense_date}</p>
+              </div>
+              <span className="text-2xl font-black font-mono text-rose-600 dark:text-rose-400">
+                − Bs {Number(selectedExpense.amount).toFixed(2)}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">Categoría</span>
+                <span className="font-bold text-slate-800 dark:text-zinc-100">{selectedExpense.category}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">Origen del Dinero</span>
+                <span className="font-bold text-slate-800 dark:text-zinc-100">{getSourceLabel(selectedExpense.payment_source)}</span>
+              </div>
+              <div className="col-span-2 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">Concepto / Descripción</span>
+                <span className="font-bold text-slate-900 dark:text-zinc-100">{selectedExpense.description}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">Pagado A / Proveedor</span>
+                <span className="font-bold text-slate-800 dark:text-zinc-100">{selectedExpense.paid_to || 'No especificado'}</span>
+              </div>
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">N° Recibo / Factura</span>
+                <span className="font-bold font-mono text-slate-800 dark:text-zinc-100">{selectedExpense.receipt_number || 'Sin recibo'}</span>
+              </div>
+              <div className="col-span-2 p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60">
+                <span className="block text-[10px] font-black uppercase text-slate-400 mb-0.5">Registrado el</span>
+                <span className="font-bold text-slate-600 dark:text-zinc-300">{formatDate(selectedExpense.created_at)}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
+              <button
+                type="button"
+                onClick={() => setSelectedExpense(null)}
+                className="px-3.5 py-2 text-xs font-bold border border-slate-300 dark:border-zinc-700 rounded-xl cursor-pointer text-slate-700 dark:text-zinc-300"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={() => handlePrintSingleExpensePDF(selectedExpense)}
+                className="px-4 py-2 bg-gradient-to-r from-rose-600 to-rose-700 hover:from-rose-700 hover:to-rose-800 text-white text-xs font-black rounded-xl cursor-pointer flex items-center gap-1.5 shadow-sm"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Imprimir PDF</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
 
       {/* ======================================================== */}
       {/* MODAL: REGISTRAR NUEVO GASTO (COMPACTO Y CENTRADO)       */}
