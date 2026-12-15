@@ -575,15 +575,15 @@ export const DeliveriesPage: React.FC = () => {
 
   const getStatusBadge = (status: string) => {
     if (status === 'delivered') {
-      return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">Entregado</span>;
+      return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-emerald-600 text-white shadow-xs">✓ Entregado</span>;
     }
     if (status === 'in_transit') {
-      return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300">En Camino</span>;
+      return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-sky-100 text-sky-800 border border-sky-300 dark:bg-sky-950/60 dark:text-sky-300">🚚 En Camino</span>;
     }
     if (status === 'cancelled') {
-      return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300">Cancelado</span>;
+      return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-rose-100 text-rose-800 border border-rose-300 dark:bg-rose-950/60 dark:text-rose-300">Cancelado</span>;
     }
-    return <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">Por Despachar</span>;
+    return <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-black bg-amber-100 text-amber-800 border border-amber-300 dark:bg-amber-950/60 dark:text-amber-300">⏳ Por Despachar</span>;
   };
 
   return (
@@ -816,26 +816,34 @@ export const DeliveriesPage: React.FC = () => {
                       {getStatusBadge(d.status)}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap text-right">
-                      <div className="inline-flex items-center gap-1">
+                      <div className="inline-flex items-center gap-1.5">
                         {d.status === 'pending' && (
                           <button
                             type="button"
                             onClick={() => handleChangeStatus(d, 'in_transit')}
-                            className="px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-[10px] font-black cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-[11px] font-black cursor-pointer shadow-sm inline-flex items-center gap-1.5 transition-all active:scale-95"
                             title="Marcar En Camino"
                           >
-                            Despachar
+                            <Truck className="w-3.5 h-3.5" />
+                            <span>Despachar</span>
                           </button>
                         )}
                         {d.status === 'in_transit' && (
                           <button
                             type="button"
                             onClick={() => handleChangeStatus(d, 'delivered')}
-                            className="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-black cursor-pointer"
+                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer shadow-sm inline-flex items-center gap-1.5 transition-all active:scale-95"
                             title="Marcar Entregado"
                           >
-                            Entregar
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Entregar</span>
                           </button>
+                        )}
+                        {d.status === 'delivered' && (
+                          <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[10px] font-black inline-flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" />
+                            <span>Entregado</span>
+                          </span>
                         )}
                         {d.customer_phone && (
                           <button
