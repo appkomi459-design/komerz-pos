@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState, useCallback } fr
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from './AuthContext';
 import type { Business, BusinessMember, BusinessRole, BusinessSettings, Branch, Subscription } from '@/types';
+import { seedDefaultProductsForBusiness } from '@/utils/defaultCatalogSeed';
 
 export interface CreateBusinessInput {
   name: string;
@@ -216,6 +217,16 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         is_main: true,
         is_active: true,
       });
+
+      // 4.5. Cargar 5 productos iniciales de ejemplo según el rubro y moneda local
+      try {
+        await seedDefaultProductsForBusiness({
+          businessId: business.id,
+          businessType: business.business_type,
+          currency: business.currency,
+        });
+        localStorage.setItem(`komerz_demo_seeded_${business.id}`, '1');
+      } catch {}
 
       // 5. Asignar plan gratuito inicial (7 días de prueba)
       const { data: freePlan } = await supabase

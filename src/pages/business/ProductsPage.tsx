@@ -55,6 +55,7 @@ import {
   upsertBranchStock,
   type BranchStockRow,
 } from '@/utils/branchStock';
+import { seedDefaultProductsForBusiness } from '@/utils/defaultCatalogSeed';
 
 export const ProductsPage: React.FC = () => {
   const { activeBusiness, settings, currentRole, subscription, mainBranch, activeMembership } = useBusiness();
@@ -203,13 +204,46 @@ export const ProductsPage: React.FC = () => {
 
       if (prodsRes.data) {
         const branchStocks = (branchStockRes?.data || []) as BranchStockRow[];
-        const resolved = applyBranchStockOverlay(
+        let resolved = applyBranchStockOverlay(
           prodsRes.data as (Product & { branch_id?: string | null })[],
           branchStocks,
           activeBranchId,
           mainBranch?.id,
           isSecondaryBranch
         );
+
+        // Para negocios existentes que aún no tienen ningún producto, cargar 5 de ejemplo una sola vez
+        const seedFlagKey = `komerz_demo_seeded_${activeBusiness.id}`;
+        if (
+          !isCashier &&
+          !isSecondaryBranch &&
+          prodsRes.data.length === 0 &&
+          !localStorage.getItem(seedFlagKey)
+        ) {
+          localStorage.setItem(seedFlagKey, '1');
+          const seededCount = await seedDefaultProductsForBusiness({
+            businessId: activeBusiness.id,
+            businessType: activeBusiness.business_type,
+            currency: activeBusiness.currency,
+          });
+          if (seededCount > 0) {
+            const [reProds, reCats] = await Promise.all([
+              supabase
+                .from('products')
+                .select('*, category:categories(*)')
+                .eq('business_id', activeBusiness.id)
+                .order('created_at', { ascending: false }),
+              supabase
+                .from('categories')
+                .select('*')
+                .eq('business_id', activeBusiness.id)
+                .eq('is_active', true),
+            ]);
+            if (reProds.data) resolved = reProds.data as (Product & { branch_id?: string | null })[];
+            if (reCats.data) setCategories(reCats.data as Category[]);
+          }
+        }
+
         setProducts(resolved as Product[]);
       }
       if (catsRes.data) setCategories(catsRes.data as Category[]);
