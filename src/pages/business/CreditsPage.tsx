@@ -1,6 +1,16 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
-  BookOpen, Plus, Search, DollarSign, MessageCircle, CheckCircle2, Trash2,
+  BookOpen,
+  Plus,
+  Search,
+  DollarSign,
+  MessageCircle,
+  CheckCircle2,
+  Trash2,
+  ShoppingBag,
+  X,
+  Printer,
+  FileSpreadsheet,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -10,6 +20,23 @@ import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
 import { appNotify } from '@/utils/appNotify';
 import { formatCurrency } from '@/utils/formatters';
+import { normalizeBusinessKind } from '@/utils/businessUnits';
+
+interface CreditCatalogProduct {
+  id: string;
+  name: string;
+  sale_price: number;
+  unit?: string;
+}
+
+interface CreditItem {
+  product_id?: string;
+  name: string;
+  unit?: string;
+  qty: number;
+  price: number;
+  subtotal: number;
+}
 
 interface CreditRecord {
   id: string;
@@ -37,6 +64,7 @@ export const CreditsPage: React.FC = () => {
   const { user, profile } = useAuth();
 
   const [credits, setCredits] = useState<CreditRecord[]>([]);
+  const [products, setProducts] = useState<CreditCatalogProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterStatus, setFilterStatus] = useState<'all' | CreditRecord['status']>('all');
@@ -45,7 +73,9 @@ export const CreditsPage: React.FC = () => {
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
   const [projectName, setProjectName] = useState('');
-  const [totalAmount, setTotalAmount] = useState('');
+  const [selectedItems, setSelectedItems] = useState<CreditItem[]>([]);
+  const [productSearch, setProductSearch] = useState('');
+  const [manualTotal, setManualTotal] = useState('');
   const [initialPayment, setInitialPayment] = useState('0');
   const [dueDate, setDueDate] = useState('');
   const [notes, setNotes] = useState('');
@@ -57,18 +87,29 @@ export const CreditsPage: React.FC = () => {
   const [payNotes, setPayNotes] = useState('');
 
   const currency = activeBusiness?.currency || 'BOB';
+  const businessKind = normalizeBusinessKind(activeBusiness?.business_type);
+  const isHardware = businessKind === 'hardware';
 
   const loadCredits = async () => {
     if (!activeBusiness) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('credits')
-        .select('*')
-        .eq('business_id', activeBusiness.id)
-        .order('created_at', { ascending: false });
+      const [{ data, error }, { data: prodData }] = await Promise.all([
+        supabase
+          .from('credits')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('products')
+          .select('id, name, sale_price, unit')
+          .eq('business_id', activeBusiness.id)
+          .eq('is_active', true)
+          .order('name'),
+      ]);
       if (error) throw error;
       setCredits((data || []) as CreditRecord[]);
+      setProducts((prodData || []) as CreditCatalogProduct[]);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar cuentas por cobrar', 'error');
     } finally {
@@ -80,6 +121,62 @@ export const CreditsPage: React.FC = () => {
     loadCredits();
   }, [activeBusiness?.id]);
 
+  const filteredCatalog = useMemo(() => {
+    const q = productSearch.trim().toLowerCase();
+    if (!q) return products.slice(0, 8);
+    return products.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 10);
+  }, [products, productSearch]);
+
+  const itemsTotal = useMemo(
+    () => Number(selectedItems.reduce((s, i) => s + i.subtotal, 0).toFixed(2)),
+    [selectedItems]
+  );
+
+  const effectiveTotal = selectedItems.length > 0 ? itemsTotal : Number(manualTotal) || 0;
+
+  const addProductToCredit = (prod: CreditCatalogProduct) => {
+    setSelectedItems((prev) => {
+      const idx = prev.findIndex((i) => i.product_id === prod.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx].qty += 1;
+        next[idx].subtotal = Number((next[idx].qty * next[idx].price).toFixed(2));
+        return next;
+      }
+      return [
+        ...prev,
+        {
+          product_id: prod.id,
+          name: prod.name,
+          unit: prod.unit || 'unidad',
+          qty: 1,
+          price: Number(prod.sale_price) || 0,
+          subtotal: Number(prod.sale_price) || 0,
+        },
+      ];
+    });
+  };
+
+  const addManualItem = () => {
+    setSelectedItems((prev) => [
+      ...prev,
+      { name: 'Producto / Ítem', unit: 'unidad', qty: 1, price: 0, subtotal: 0 },
+    ]);
+  };
+
+  const updateItemField = (idx: number, field: 'name' | 'qty' | 'price', val: string) => {
+    setSelectedItems((prev) => {
+      const next = [...prev];
+      const item = { ...next[idx] };
+      if (field === 'name') item.name = val;
+      if (field === 'qty') item.qty = Math.max(0.01, Number(val) || 0);
+      if (field === 'price') item.price = Math.max(0, Number(val) || 0);
+      item.subtotal = Number((item.qty * item.price).toFixed(2));
+      next[idx] = item;
+      return next;
+    });
+  };
+
   const filteredCredits = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return credits.filter((c) => {
@@ -88,6 +185,7 @@ export const CreditsPage: React.FC = () => {
       return (
         c.customer_name.toLowerCase().includes(q) ||
         (c.project_name || '').toLowerCase().includes(q) ||
+        (c.notes || '').toLowerCase().includes(q) ||
         (c.customer_phone || '').toLowerCase().includes(q)
       );
     });
@@ -98,16 +196,30 @@ export const CreditsPage: React.FC = () => {
     [credits]
   );
 
+  const totalCollected = useMemo(
+    () => credits.reduce((s, c) => s + Number(c.paid_amount), 0),
+    [credits]
+  );
+
   const handleCreateCredit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeBusiness) return;
-    const total = Number(totalAmount) || 0;
+    const total = effectiveTotal;
     const paid = Math.min(total, Math.max(0, Number(initialPayment) || 0));
     const balance = Math.max(0, Number((total - paid).toFixed(2)));
     if (!customerName.trim() || total <= 0) {
-      appNotify('Ingresa el nombre del cliente y el monto total', 'warning');
+      appNotify('Ingresa el cliente y selecciona productos (o un monto válido)', 'warning');
       return;
     }
+
+    const itemsSummary = selectedItems
+      .map((i) => `${i.qty}x ${i.name} (${formatCurrency(i.subtotal, currency)})`)
+      .join(' · ');
+
+    const combinedNotes = [itemsSummary ? `Productos: ${itemsSummary}` : '', notes.trim()]
+      .filter(Boolean)
+      .join(' | ');
+
     setSaving(true);
     try {
       const status: CreditRecord['status'] =
@@ -117,21 +229,22 @@ export const CreditsPage: React.FC = () => {
         user_id: user?.id || null,
         customer_name: customerName.trim(),
         customer_phone: customerPhone.trim() || null,
-        project_name: projectName.trim() || null,
+        project_name: projectName.trim() || (itemsSummary ? itemsSummary.slice(0, 120) : null),
         total_amount: total,
         paid_amount: paid,
         balance,
         due_date: dueDate || null,
         status,
-        notes: notes.trim() || null,
+        notes: combinedNotes || null,
       });
       if (error) throw error;
-      appNotify('Cuenta registrada correctamente', 'success', 'Cuentas por Cobrar');
+      appNotify('Fiado registrado en la planilla', 'success', 'Cuentas por Cobrar');
       setIsNewOpen(false);
       setCustomerName('');
       setCustomerPhone('');
       setProjectName('');
-      setTotalAmount('');
+      setSelectedItems([]);
+      setManualTotal('');
       setInitialPayment('0');
       setDueDate('');
       setNotes('');
@@ -203,14 +316,70 @@ export const CreditsPage: React.FC = () => {
 
   const sendWhatsAppReminder = (c: CreditRecord) => {
     const phone = (c.customer_phone || '').replace(/\D/g, '');
+    const detail = c.notes || c.project_name || '';
     const msg = encodeURIComponent(
-      `Hola ${c.customer_name}, te saludamos de *${activeBusiness?.name || 'Komerz'}*. ` +
-        `Te recordamos tu saldo pendiente de *${formatCurrency(c.balance, currency)}*` +
-        (c.project_name ? ` (${c.project_name})` : '') +
-        (c.due_date ? ` con fecha límite ${c.due_date}` : '') +
-        `. ¡Muchas gracias!`
+      `Hola ${c.customer_name}, te saludamos de *${activeBusiness?.name || 'Komerz'}*.\n` +
+        `Detalle de tu cuenta:\n` +
+        (detail ? `• ${detail}\n` : '') +
+        `• Total: ${formatCurrency(c.total_amount, currency)}\n` +
+        `• Abonado: ${formatCurrency(c.paid_amount, currency)}\n` +
+        `• *Saldo pendiente: ${formatCurrency(c.balance, currency)}*` +
+        (c.due_date ? `\n• Fecha límite: ${c.due_date}` : '') +
+        `\n¡Muchas gracias!`
     );
     window.open(phone ? `https://wa.me/${phone}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
+  };
+
+  const printSheetPDF = (list: CreditRecord[], title = 'Planilla de Cuentas por Cobrar / Fiados') => {
+    const win = window.open('', '_blank', 'width=960,height=800');
+    if (!win) {
+      appNotify('Permite ventanas emergentes para imprimir la planilla', 'warning');
+      return;
+    }
+    const rows = list
+      .map(
+        (c, i) => `
+      <tr>
+        <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${i + 1}</td>
+        <td style="padding:8px;border:1px solid #cbd5e1;"><strong>${c.customer_name}</strong><br/><span style="font-size:11px;color:#64748b;">${c.customer_phone || ''}</span></td>
+        <td style="padding:8px;border:1px solid #cbd5e1;font-size:12px;">${c.notes || c.project_name || '-'}</td>
+        <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;">${formatCurrency(c.total_amount, currency)}</td>
+        <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;color:#059669;">${formatCurrency(c.paid_amount, currency)}</td>
+        <td style="padding:8px;border:1px solid #cbd5e1;text-align:right;font-weight:700;color:#e11d48;">${formatCurrency(c.balance, currency)}</td>
+        <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;font-size:11px;">${STATUS_MAP[c.status].label}</td>
+      </tr>`
+      )
+      .join('');
+
+    const sumBalance = list.reduce((s, c) => s + Number(c.balance), 0);
+    win.document.write(`
+      <html>
+        <head><title>${title}</title></head>
+        <body style="font-family:Arial,sans-serif;padding:24px;color:#0f172a;">
+          <h2 style="margin:0;">${activeBusiness?.name || 'Komerz POS'} — ${title}</h2>
+          <p style="font-size:12px;color:#64748b;margin:4px 0 16px;">Emitido: ${new Date().toLocaleString('es-BO')}</p>
+          <table style="width:100%;border-collapse:collapse;font-size:13px;">
+            <thead>
+              <tr style="background:#0f172a;color:#fff;">
+                <th style="padding:8px;border:1px solid #0f172a;">#</th>
+                <th style="padding:8px;border:1px solid #0f172a;text-align:left;">Cliente</th>
+                <th style="padding:8px;border:1px solid #0f172a;text-align:left;">Productos Fiados / Detalle</th>
+                <th style="padding:8px;border:1px solid #0f172a;text-align:right;">Total</th>
+                <th style="padding:8px;border:1px solid #0f172a;text-align:right;">Abonado</th>
+                <th style="padding:8px;border:1px solid #0f172a;text-align:right;">Saldo</th>
+                <th style="padding:8px;border:1px solid #0f172a;">Estado</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+          <div style="margin-top:16px;text-align:right;font-size:16px;font-weight:900;">
+            SALDO TOTAL POR COBRAR: ${formatCurrency(sumBalance, currency)}
+          </div>
+          <script>window.onload = () => { window.print(); };</script>
+        </body>
+      </html>
+    `);
+    win.document.close();
   };
 
   return (
@@ -219,33 +388,48 @@ export const CreditsPage: React.FC = () => {
         <div>
           <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
             <span className="p-2.5 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-lg shadow-amber-500/20">
-              <BookOpen className="w-6 h-6" />
+              <FileSpreadsheet className="w-6 h-6" />
             </span>
-            Cuentas por Cobrar / Fiados
+            Planilla de Fiados y Cuentas por Cobrar
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Controla saldos pendientes de clientes u obras, registra abonos parciales y envía recordatorios.
+            Selecciona los productos fiados, calcula automáticamente la deuda y controla los abonos en una planilla ordenada.
           </p>
         </div>
-        <Button onClick={() => setIsNewOpen(true)} className="bg-amber-600 hover:bg-amber-700 text-white">
-          <Plus className="w-4 h-4 mr-2" /> Registrar Fiado / Crédito
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {filteredCredits.length > 0 && (
+            <Button
+              variant="outline"
+              onClick={() => printSheetPDF(filteredCredits)}
+              className="border-slate-300 text-slate-700"
+            >
+              <Printer className="w-4 h-4 mr-2" /> Imprimir Planilla
+            </Button>
+          )}
+          <Button onClick={() => setIsNewOpen(true)} className="bg-amber-600 hover:bg-amber-700 text-white shadow-md shadow-amber-600/20">
+            <Plus className="w-4 h-4 mr-2" /> Registrar Fiado / Crédito
+          </Button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <Card className="p-4 border-l-4 border-rose-500">
-          <span className="text-xs font-bold text-slate-500 uppercase">Saldo Total por Cobrar</span>
+          <span className="text-[11px] font-bold text-slate-500 uppercase">Saldo por Cobrar</span>
           <p className="text-2xl font-black text-rose-600 mt-1">{formatCurrency(totalPendingBalance, currency)}</p>
         </Card>
+        <Card className="p-4 border-l-4 border-emerald-500">
+          <span className="text-[11px] font-bold text-slate-500 uppercase">Total Cobrado</span>
+          <p className="text-2xl font-black text-emerald-600 mt-1">{formatCurrency(totalCollected, currency)}</p>
+        </Card>
         <Card className="p-4 border-l-4 border-amber-500">
-          <span className="text-xs font-bold text-slate-500 uppercase">Cuentas Activas</span>
+          <span className="text-[11px] font-bold text-slate-500 uppercase">Cuentas Activas</span>
           <p className="text-2xl font-black text-slate-900 mt-1">
             {credits.filter((c) => c.status !== 'paid').length}
           </p>
         </Card>
-        <Card className="p-4 border-l-4 border-emerald-500">
-          <span className="text-xs font-bold text-slate-500 uppercase">Cuentas Pagadas</span>
-          <p className="text-2xl font-black text-emerald-600 mt-1">
+        <Card className="p-4 border-l-4 border-sky-500">
+          <span className="text-[11px] font-bold text-slate-500 uppercase">Cuentas Saldadas</span>
+          <p className="text-2xl font-black text-sky-700 mt-1">
             {credits.filter((c) => c.status === 'paid').length}
           </p>
         </Card>
@@ -258,17 +442,17 @@ export const CreditsPage: React.FC = () => {
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar cliente, obra o teléfono..."
-            className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-xl"
+            placeholder={isHardware ? 'Buscar cliente, obra, producto o teléfono...' : 'Buscar cliente, producto o teléfono...'}
+            className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500"
           />
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {(['all', 'open', 'partial', 'paid'] as const).map((st) => (
             <button
               key={st}
               onClick={() => setFilterStatus(st)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-                filterStatus === st ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600'
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                filterStatus === st ? 'bg-slate-900 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
               {st === 'all' ? 'Todos' : STATUS_MAP[st].label}
@@ -278,86 +462,127 @@ export const CreditsPage: React.FC = () => {
       </Card>
 
       {loading ? (
-        <Card className="p-8 text-center text-slate-400">Cargando cuentas...</Card>
+        <Card className="p-8 text-center text-slate-400">Cargando planilla...</Card>
       ) : filteredCredits.length === 0 ? (
         <Card className="p-10 text-center">
           <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
           <p className="font-bold text-slate-700">Sin cuentas pendientes</p>
-          <p className="text-xs text-slate-400 mt-1">Registra aquí tus ventas a crédito o fiados de confianza.</p>
+          <p className="text-xs text-slate-400 mt-1">Registra un fiado seleccionando los productos que lleva tu cliente.</p>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredCredits.map((c) => (
-            <Card key={c.id} className="p-5 space-y-3">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-base font-extrabold text-slate-900">{c.customer_name}</h3>
-                  {c.project_name && <p className="text-xs font-semibold text-amber-700">{c.project_name}</p>}
-                  <p className="text-xs text-slate-400">
-                    {c.customer_phone || 'Sin teléfono'} {c.due_date ? `· Vence: ${c.due_date}` : ''}
-                  </p>
-                </div>
-                <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${STATUS_MAP[c.status].cls}`}>
-                  {STATUS_MAP[c.status].label}
-                </span>
-              </div>
+        <Card className="overflow-hidden border border-slate-200 shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-900 text-white text-[11px] uppercase tracking-wider">
+                  <th className="py-3.5 px-4 font-bold">Cliente / Fecha</th>
+                  <th className="py-3.5 px-4 font-bold">Productos Fiados / Referencia</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Total</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Abonado</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Saldo</th>
+                  <th className="py-3.5 px-4 font-bold text-center">Estado</th>
+                  <th className="py-3.5 px-4 font-bold text-right">Acciones</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredCredits.map((c, idx) => (
+                  <tr
+                    key={c.id}
+                    className={`transition-colors hover:bg-amber-50/40 ${idx % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}
+                  >
+                    <td className="py-3.5 px-4 align-top">
+                      <div className="font-extrabold text-slate-900">{c.customer_name}</div>
+                      <div className="text-xs text-slate-500 mt-0.5">
+                        {c.customer_phone || 'Sin teléfono'}
+                      </div>
+                      <div className="text-[11px] text-slate-400 mt-0.5">
+                        Reg: {new Date(c.created_at).toLocaleDateString('es-BO')}
+                        {c.due_date ? ` · Vence: ${c.due_date}` : ''}
+                      </div>
+                    </td>
 
-              <div className="grid grid-cols-3 gap-2 bg-slate-50 rounded-xl p-3 text-center">
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Total</span>
-                  <span className="text-sm font-bold text-slate-800">{formatCurrency(c.total_amount, currency)}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Abonado</span>
-                  <span className="text-sm font-bold text-emerald-600">{formatCurrency(c.paid_amount, currency)}</span>
-                </div>
-                <div>
-                  <span className="text-[10px] font-bold text-slate-400 uppercase block">Saldo</span>
-                  <span className="text-sm font-black text-rose-600">{formatCurrency(c.balance, currency)}</span>
-                </div>
-              </div>
+                    <td className="py-3.5 px-4 align-top max-w-xs">
+                      {c.project_name && (
+                        <div className="text-xs font-bold text-amber-700 mb-1">
+                          {c.project_name}
+                        </div>
+                      )}
+                      {c.notes ? (
+                        <div className="text-xs text-slate-700 bg-slate-100/80 border border-slate-200/80 rounded-lg px-2.5 py-1.5 leading-relaxed">
+                          {c.notes}
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400 italic">Sin detalle adicional</span>
+                      )}
+                    </td>
 
-              {c.notes && <p className="text-xs text-slate-500 italic">{c.notes}</p>}
+                    <td className="py-3.5 px-4 align-top text-right font-bold text-slate-800 whitespace-nowrap">
+                      {formatCurrency(c.total_amount, currency)}
+                    </td>
+                    <td className="py-3.5 px-4 align-top text-right font-bold text-emerald-600 whitespace-nowrap">
+                      {formatCurrency(c.paid_amount, currency)}
+                    </td>
+                    <td className="py-3.5 px-4 align-top text-right font-black text-rose-600 whitespace-nowrap">
+                      {formatCurrency(c.balance, currency)}
+                    </td>
 
-              <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
-                {c.status !== 'paid' && (
-                  <>
-                    <button
-                      onClick={() => sendWhatsAppReminder(c)}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1"
-                    >
-                      <MessageCircle className="w-3.5 h-3.5" /> Recordar
-                    </button>
-                    <button
-                      onClick={() => {
-                        setPayTarget(c);
-                        setPayAmount(String(c.balance));
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1"
-                    >
-                      <DollarSign className="w-3.5 h-3.5" /> Registrar Abono
-                    </button>
-                  </>
-                )}
-                {c.status === 'paid' && (
-                  <span className="text-xs font-bold text-emerald-600 flex items-center gap-1 mr-auto">
-                    <CheckCircle2 className="w-4 h-4" /> Saldado
-                  </span>
-                )}
-                <button
-                  onClick={() => deleteCredit(c.id)}
-                  className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50"
-                  title="Eliminar"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
-            </Card>
-          ))}
-        </div>
+                    <td className="py-3.5 px-4 align-top text-center">
+                      <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${STATUS_MAP[c.status].cls}`}>
+                        {STATUS_MAP[c.status].label}
+                      </span>
+                    </td>
+
+                    <td className="py-3.5 px-4 align-top">
+                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                        {c.status !== 'paid' ? (
+                          <>
+                            <button
+                              onClick={() => sendWhatsAppReminder(c)}
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1"
+                              title="Enviar detalle de deuda por WhatsApp"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                            </button>
+                            <button
+                              onClick={() => {
+                                setPayTarget(c);
+                                setPayAmount(String(c.balance));
+                              }}
+                              className="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"
+                            >
+                              <DollarSign className="w-3.5 h-3.5" /> Abonar
+                            </button>
+                          </>
+                        ) : (
+                          <span className="text-xs font-bold text-emerald-600 flex items-center gap-1 px-2">
+                            <CheckCircle2 className="w-4 h-4" /> Saldado
+                          </span>
+                        )}
+                        <button
+                          onClick={() => printSheetPDF([c], `Estado de Cuenta — ${c.customer_name}`)}
+                          className="p-1.5 rounded-xl text-slate-600 hover:bg-slate-200/70"
+                          title="Imprimir comprobante"
+                        >
+                          <Printer className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => deleteCredit(c.id)}
+                          className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50"
+                          title="Eliminar"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
       )}
 
-      <Modal isOpen={isNewOpen} onClose={() => setIsNewOpen(false)} title="Registrar Cuenta por Cobrar">
+      <Modal isOpen={isNewOpen} onClose={() => setIsNewOpen(false)} title="Registrar Fiado / Cuenta por Cobrar">
         <form onSubmit={handleCreateCredit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -382,25 +607,111 @@ export const CreditsPage: React.FC = () => {
               />
             </div>
             <div className="sm:col-span-2">
-              <label className="block text-xs font-bold text-slate-700 mb-1">Obra / Referencia (Opcional)</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {isHardware ? 'Obra / Proyecto (Opcional)' : 'Referencia / Nota rápida (Opcional)'}
+              </label>
               <input
                 type="text"
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
-                placeholder="Ej. Obra Edificio Norte / Fiado semanal"
+                placeholder={isHardware ? 'Ej. Obra Edificio Norte' : 'Ej. Fiado semanal / Cuenta familiar'}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
               />
             </div>
+          </div>
+
+          <div className="border border-amber-200 rounded-xl p-3 bg-amber-50/50 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <ShoppingBag className="w-3.5 h-3.5 text-amber-600" /> Productos que se está fiando
+              </span>
+              <button
+                type="button"
+                onClick={addManualItem}
+                className="text-xs font-bold text-amber-700 hover:underline"
+              >
+                + Ítem manual
+              </button>
+            </div>
+            <input
+              type="text"
+              value={productSearch}
+              onChange={(e) => setProductSearch(e.target.value)}
+              placeholder="Buscar producto de tu inventario para agregar..."
+              className="w-full px-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg"
+            />
+            <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto">
+              {filteredCatalog.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => addProductToCredit(p)}
+                  className="px-2.5 py-1 rounded-lg bg-white border border-slate-200 hover:border-amber-500 text-xs font-semibold text-slate-700 transition-colors"
+                >
+                  + {p.name} ({formatCurrency(p.sale_price, currency)})
+                </button>
+              ))}
+            </div>
+
+            {selectedItems.length > 0 && (
+              <div className="space-y-1.5 max-h-44 overflow-y-auto pt-1">
+                {selectedItems.map((it, idx) => (
+                  <div key={idx} className="grid grid-cols-12 gap-1.5 items-center bg-white border border-slate-200 rounded-lg p-1.5">
+                    <input
+                      type="text"
+                      value={it.name}
+                      onChange={(e) => updateItemField(idx, 'name', e.target.value)}
+                      className="col-span-5 text-xs font-semibold border border-slate-200 rounded-md px-2 py-1"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={it.qty}
+                      onChange={(e) => updateItemField(idx, 'qty', e.target.value)}
+                      className="col-span-2 text-xs text-center border border-slate-200 rounded-md px-1 py-1"
+                      title="Cantidad"
+                    />
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={it.price}
+                      onChange={(e) => updateItemField(idx, 'price', e.target.value)}
+                      className="col-span-3 text-xs text-right border border-slate-200 rounded-md px-2 py-1"
+                      title="Precio Unitario"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setSelectedItems((prev) => prev.filter((_, i) => i !== idx))}
+                      className="col-span-2 text-rose-500 hover:text-rose-700 flex justify-center"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Monto Total ({currency}) *</label>
-              <input
-                type="number"
-                step="0.01"
-                required
-                value={totalAmount}
-                onChange={(e) => setTotalAmount(e.target.value)}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
-              />
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Monto Total ({currency}) *
+              </label>
+              {selectedItems.length > 0 ? (
+                <div className="w-full px-3 py-2 text-sm font-black bg-amber-50 border border-amber-300 text-amber-950 rounded-xl">
+                  {formatCurrency(effectiveTotal, currency)} (calculado de productos)
+                </div>
+              ) : (
+                <input
+                  type="number"
+                  step="0.01"
+                  required
+                  value={manualTotal}
+                  onChange={(e) => setManualTotal(e.target.value)}
+                  placeholder="0.00"
+                  className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl font-bold"
+                />
+              )}
             </div>
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">Adelanto / Abono Inicial</label>
@@ -422,22 +733,23 @@ export const CreditsPage: React.FC = () => {
               />
             </div>
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Notas</label>
+              <label className="block text-xs font-bold text-slate-700 mb-1">Observaciones adicionales</label>
               <input
                 type="text"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Detalle de productos..."
+                placeholder="Ej. Paga fin de semana"
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-xl"
               />
             </div>
           </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setIsNewOpen(false)}>
               Cancelar
             </Button>
             <Button type="submit" disabled={saving} className="bg-amber-600 hover:bg-amber-700 text-white">
-              {saving ? 'Guardando...' : 'Guardar Cuenta'}
+              {saving ? 'Guardando...' : 'Guardar en Planilla'}
             </Button>
           </div>
         </form>
