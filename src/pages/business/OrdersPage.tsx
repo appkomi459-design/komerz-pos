@@ -10,6 +10,9 @@ import {
   Clock,
   ChefHat,
   Trash2,
+  Receipt,
+  Printer,
+  X,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -55,6 +58,7 @@ export const OrdersPage: React.FC = () => {
   const [orders, setOrders] = useState<ClientScreenOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'pending' | 'completed' | 'all'>('pending');
+  const [ticketOrder, setTicketOrder] = useState<ClientScreenOrder | null>(null);
 
   const currency = activeBusiness?.currency || 'BOB';
   const spec = getSpecializedModulesForBusiness(activeBusiness?.business_type);
@@ -93,7 +97,74 @@ export const OrdersPage: React.FC = () => {
       .subscribe();
 
     const timer = setInterval(loadOrders, 7000);
-    return () => {
+    const printDigitalTicket = (ord: ClientScreenOrder) => {
+    const dt = new Date(ord.created_at);
+    const timeStr = dt.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = dt.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const modeLabel =
+      ord.order_mode === 'dine_in'
+        ? `PARA LA MESA · ${(ord.table_label || 'MESA 1').toUpperCase()}`
+        : 'PARA LLEVAR / MOSTRADOR';
+
+    const win = window.open('', '_blank', 'width=360,height=680');
+    if (!win) return;
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8"/>
+        <title>Ticket Digital ORDEN ${ord.order_ref}</title>
+        <style>
+          @page { size: 80mm auto; margin: 0; }
+          body { font-family: 'Courier New', monospace; font-size: 12px; width: 72mm; margin: 4mm auto; color: #000; }
+          .header { text-align: center; border-bottom: 2px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+          .biz { font-size: 14px; font-weight: 900; text-transform: uppercase; }
+          .order-num { font-size: 26px; font-weight: 900; margin: 6px 0; border: 2px solid #000; padding: 4px 10px; display: inline-block; letter-spacing: 1px; }
+          .mode { font-size: 13px; font-weight: 900; margin: 2px 0 4px; }
+          .meta { font-size: 11px; }
+          .item { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; margin: 5px 0; border-bottom: 1px dotted #ccc; padding-bottom: 4px; gap: 6px; }
+          .total-row { display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; border-top: 2px dashed #000; border-bottom: 2px dashed #000; padding: 6px 0; margin-top: 8px; }
+          .footer { margin-top: 10px; text-align: center; font-size: 11px; line-height: 1.35; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="biz">${activeBusiness?.name || 'Komerz POS'}</div>
+          <div class="order-num">ORDEN ${ord.order_ref}</div>
+          <div class="mode">${modeLabel}</div>
+          <div class="meta">Cliente: ${ord.customer_name || 'Consumidor Final'}</div>
+          <div class="meta">${dateStr} · ${timeStr}</div>
+        </div>
+        <div>
+          ${(ord.items || [])
+            .map((it) => {
+              const sub = Number(it.price || 0) * Number(it.qty || 0);
+              return `
+                <div class="item">
+                  <span>${it.qty}x ${it.name}</span>
+                  <span style="white-space:nowrap;">${formatCurrency(sub, currency)}</span>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+        <div class="total-row">
+          <span>TOTAL:</span>
+          <span>${formatCurrency(ord.total, currency)}</span>
+        </div>
+        <div class="footer">
+          <strong>Ticket Digital de Orden</strong><br/>
+          Presente este número en caja al momento de recoger o pagar.
+        </div>
+        <script>setTimeout(() => { window.print(); window.close(); }, 250);</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  return () => {
       supabase.removeChannel(channel);
       clearInterval(timer);
     };
@@ -169,6 +240,73 @@ export const OrdersPage: React.FC = () => {
     }
   };
 
+  const printDigitalTicket = (ord: ClientScreenOrder) => {
+    const dt = new Date(ord.created_at);
+    const timeStr = dt.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = dt.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const modeLabel =
+      ord.order_mode === 'dine_in'
+        ? `PARA LA MESA · ${(ord.table_label || 'MESA 1').toUpperCase()}`
+        : 'PARA LLEVAR / MOSTRADOR';
+
+    const win = window.open('', '_blank', 'width=360,height=680');
+    if (!win) return;
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8"/>
+        <title>Ticket Digital ORDEN ${ord.order_ref}</title>
+        <style>
+          @page { size: 80mm auto; margin: 0; }
+          body { font-family: 'Courier New', monospace; font-size: 12px; width: 72mm; margin: 4mm auto; color: #000; }
+          .header { text-align: center; border-bottom: 2px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+          .biz { font-size: 14px; font-weight: 900; text-transform: uppercase; }
+          .order-num { font-size: 26px; font-weight: 900; margin: 6px 0; border: 2px solid #000; padding: 4px 10px; display: inline-block; letter-spacing: 1px; }
+          .mode { font-size: 13px; font-weight: 900; margin: 2px 0 4px; }
+          .meta { font-size: 11px; }
+          .item { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; margin: 5px 0; border-bottom: 1px dotted #ccc; padding-bottom: 4px; gap: 6px; }
+          .total-row { display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; border-top: 2px dashed #000; border-bottom: 2px dashed #000; padding: 6px 0; margin-top: 8px; }
+          .footer { margin-top: 10px; text-align: center; font-size: 11px; line-height: 1.35; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="biz">${activeBusiness?.name || 'Komerz POS'}</div>
+          <div class="order-num">ORDEN ${ord.order_ref}</div>
+          <div class="mode">${modeLabel}</div>
+          <div class="meta">Cliente: ${ord.customer_name || 'Consumidor Final'}</div>
+          <div class="meta">${dateStr} · ${timeStr}</div>
+        </div>
+        <div>
+          ${(ord.items || [])
+            .map((it) => {
+              const sub = Number(it.price || 0) * Number(it.qty || 0);
+              return `
+                <div class="item">
+                  <span>${it.qty}x ${it.name}</span>
+                  <span style="white-space:nowrap;">${formatCurrency(sub, currency)}</span>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+        <div class="total-row">
+          <span>TOTAL:</span>
+          <span>${formatCurrency(ord.total, currency)}</span>
+        </div>
+        <div class="footer">
+          <strong>Ticket Digital de Orden</strong><br/>
+          Presente este número en caja al momento de recoger o pagar.
+        </div>
+        <script>setTimeout(() => { window.print(); window.close(); }, 250);</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -231,7 +369,74 @@ export const OrdersPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredOrders.map((ord) => {
             const isDineIn = ord.order_mode === 'dine_in';
-            return (
+            const printDigitalTicket = (ord: ClientScreenOrder) => {
+    const dt = new Date(ord.created_at);
+    const timeStr = dt.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
+    const dateStr = dt.toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const modeLabel =
+      ord.order_mode === 'dine_in'
+        ? `PARA LA MESA · ${(ord.table_label || 'MESA 1').toUpperCase()}`
+        : 'PARA LLEVAR / MOSTRADOR';
+
+    const win = window.open('', '_blank', 'width=360,height=680');
+    if (!win) return;
+
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8"/>
+        <title>Ticket Digital ORDEN ${ord.order_ref}</title>
+        <style>
+          @page { size: 80mm auto; margin: 0; }
+          body { font-family: 'Courier New', monospace; font-size: 12px; width: 72mm; margin: 4mm auto; color: #000; }
+          .header { text-align: center; border-bottom: 2px dashed #000; padding-bottom: 8px; margin-bottom: 8px; }
+          .biz { font-size: 14px; font-weight: 900; text-transform: uppercase; }
+          .order-num { font-size: 26px; font-weight: 900; margin: 6px 0; border: 2px solid #000; padding: 4px 10px; display: inline-block; letter-spacing: 1px; }
+          .mode { font-size: 13px; font-weight: 900; margin: 2px 0 4px; }
+          .meta { font-size: 11px; }
+          .item { display: flex; justify-content: space-between; font-size: 12px; font-weight: bold; margin: 5px 0; border-bottom: 1px dotted #ccc; padding-bottom: 4px; gap: 6px; }
+          .total-row { display: flex; justify-content: space-between; font-size: 16px; font-weight: 900; border-top: 2px dashed #000; border-bottom: 2px dashed #000; padding: 6px 0; margin-top: 8px; }
+          .footer { margin-top: 10px; text-align: center; font-size: 11px; line-height: 1.35; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <div class="biz">${activeBusiness?.name || 'Komerz POS'}</div>
+          <div class="order-num">ORDEN ${ord.order_ref}</div>
+          <div class="mode">${modeLabel}</div>
+          <div class="meta">Cliente: ${ord.customer_name || 'Consumidor Final'}</div>
+          <div class="meta">${dateStr} · ${timeStr}</div>
+        </div>
+        <div>
+          ${(ord.items || [])
+            .map((it) => {
+              const sub = Number(it.price || 0) * Number(it.qty || 0);
+              return `
+                <div class="item">
+                  <span>${it.qty}x ${it.name}</span>
+                  <span style="white-space:nowrap;">${formatCurrency(sub, currency)}</span>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+        <div class="total-row">
+          <span>TOTAL:</span>
+          <span>${formatCurrency(ord.total, currency)}</span>
+        </div>
+        <div class="footer">
+          <strong>Ticket Digital de Orden</strong><br/>
+          Presente este número en caja al momento de recoger o pagar.
+        </div>
+        <script>setTimeout(() => { window.print(); window.close(); }, 250);</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
+  return (
               <Card key={ord.id} className="p-5 flex flex-col justify-between gap-4 border-t-4 border-t-sky-500">
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -285,6 +490,13 @@ export const OrdersPage: React.FC = () => {
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      onClick={() => setTicketOrder(ord)}
+                      className="px-2.5 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                      title="Ver Ticket Digital de la orden"
+                    >
+                      <Receipt className="w-3.5 h-3.5" /> Ticket
+                    </button>
                     {(ord.status === 'pending' || ord.status === 'loaded') && (
                       <>
                         {spec.kitchen && (
@@ -330,6 +542,80 @@ export const OrdersPage: React.FC = () => {
               </Card>
             );
           })}
+        </div>
+      )}
+
+      {ticketOrder && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-sm w-full overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-sky-50/70">
+              <div className="flex items-center gap-2">
+                <Receipt className="w-4 h-4 text-sky-600" />
+                <span className="text-sm font-black text-slate-900">Ticket Digital</span>
+              </div>
+              <button
+                onClick={() => setTicketOrder(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 font-mono text-slate-800 space-y-4">
+              <div className="text-center border-b-2 border-dashed border-slate-200 pb-4">
+                <p className="text-xs font-black uppercase tracking-wider text-slate-500">
+                  {activeBusiness?.name || 'Komerz POS'}
+                </p>
+                <div className="inline-block my-2 px-4 py-1.5 rounded-2xl border-2 border-slate-900 bg-slate-50 text-2xl font-black tracking-wide text-slate-900">
+                  ORDEN {ticketOrder.order_ref}
+                </div>
+                <p className="text-xs font-black text-sky-700 uppercase">
+                  {ticketOrder.order_mode === 'dine_in'
+                    ? `Para la Mesa · ${ticketOrder.table_label || 'Mesa 1'}`
+                    : 'Para Llevar / Mostrador'}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Cliente: {ticketOrder.customer_name || 'Consumidor Final'}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {new Date(ticketOrder.created_at).toLocaleDateString('es-BO')} ·{' '}
+                  {new Date(ticketOrder.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+                </p>
+              </div>
+
+              <div className="space-y-1.5 max-h-48 overflow-y-auto">
+                {(ticketOrder.items || []).map((it, idx) => (
+                  <div key={idx} className="flex justify-between text-xs border-b border-dotted border-slate-200 pb-1">
+                    <span className="font-bold">
+                      {it.qty}x {it.name}
+                    </span>
+                    <span className="font-black">{formatCurrency(it.price * it.qty, currency)}</span>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex justify-between items-center border-t-2 border-b-2 border-dashed border-slate-200 py-2.5 text-base font-black text-slate-900">
+                <span>TOTAL</span>
+                <span>{formatCurrency(ticketOrder.total, currency)}</span>
+              </div>
+
+              <div className="flex gap-2 pt-1 font-sans">
+                <Button
+                  variant="outline"
+                  onClick={() => printDigitalTicket(ticketOrder)}
+                  className="flex-1 flex items-center justify-center gap-1.5"
+                >
+                  <Printer className="w-4 h-4" /> Imprimir
+                </Button>
+                <Button
+                  onClick={() => setTicketOrder(null)}
+                  className="flex-1 bg-sky-600 hover:bg-sky-700 text-white"
+                >
+                  Cerrar
+                </Button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </div>

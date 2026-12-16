@@ -151,8 +151,10 @@ export const BusinessLayout: React.FC = () => {
 
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
+  const [stockAlertCount, setStockAlertCount] = useState(0);
   const prevWhatsappCountRef = useRef<number | null>(null);
   const prevClientCountRef = useRef<number | null>(null);
+  const prevStockAlertRef = useRef<number | null>(null);
 
   useEffect(() => {
     return initNotificationAudioUnlock();
@@ -163,10 +165,11 @@ export const BusinessLayout: React.FC = () => {
     let active = true;
     prevWhatsappCountRef.current = null;
     prevClientCountRef.current = null;
+    prevStockAlertRef.current = null;
 
     const loadPendingOrders = async () => {
       try {
-        const [{ count: waCount }, { count: clientCount }] = await Promise.all([
+        const [{ count: waCount }, { count: clientCount }, { data: prodRows }] = await Promise.all([
           supabase
             .from('catalog_orders')
             .select('*', { count: 'exact', head: true })
@@ -177,6 +180,11 @@ export const BusinessLayout: React.FC = () => {
             .select('*', { count: 'exact', head: true })
             .eq('business_id', activeBusiness.id)
             .eq('status', 'pending'),
+          supabase
+            .from('products')
+            .select('id, stock, min_stock, expiration_date')
+            .eq('business_id', activeBusiness.id)
+            .eq('is_active', true),
         ]);
 
         if (!active) return;
@@ -197,6 +205,33 @@ export const BusinessLayout: React.FC = () => {
           }
           prevClientCountRef.current = clientCount;
           setPendingClientOrdersCount(clientCount);
+        }
+
+        if (Array.isArray(prodRows)) {
+          const now = new Date();
+          const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          let alertTotal = 0;
+
+          for (const p of prodRows) {
+            const isLow = Number(p.stock ?? 0) <= Number(p.min_stock ?? 5);
+            let isExpiring = false;
+            if (p.expiration_date) {
+              const parts = String(p.expiration_date).slice(0, 10).split('-').map(Number);
+              if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+                const expDate = new Date(parts[0], parts[1] - 1, parts[2]);
+                const diffDays = Math.round((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                if (diffDays <= 15) isExpiring = true;
+              }
+            }
+            if (isLow || isExpiring) alertTotal += 1;
+          }
+
+          if (prevStockAlertRef.current !== null && alertTotal > prevStockAlertRef.current) {
+            playOrderNotificationSound('store');
+            appNotify('Tienes productos con stock bajo o próximos a vencer', 'warning', 'Alerta de Stock');
+          }
+          prevStockAlertRef.current = alertTotal;
+          setStockAlertCount(alertTotal);
         }
       } catch {
         // Silencioso si alguna tabla aún no existe
@@ -225,6 +260,18 @@ export const BusinessLayout: React.FC = () => {
           event: '*',
           schema: 'public',
           table: 'client_screen_orders',
+          filter: `business_id=eq.${activeBusiness.id}`,
+        },
+        () => {
+          loadPendingOrders();
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'products',
           filter: `business_id=eq.${activeBusiness.id}`,
         },
         () => {
@@ -261,7 +308,7 @@ export const BusinessLayout: React.FC = () => {
               : []),
             { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, badge: pendingClientOrdersCount, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
             { name: t('nav.seller_panel', 'Mi Panel de Vendedor'), path: '/app', icon: LayoutDashboard, exact: true, activeGradient: 'bg-gradient-to-r from-blue-600 to-indigo-600 shadow-blue-600/30 text-white' },
-            { name: t('nav.stock_check', 'Consultar Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
+            { name: t('nav.stock_check', 'Consultar Stock'), path: '/app/products', icon: Package, badge: stockAlertCount, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
             { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
             { name: t('nav.deliveries', 'Envíos'), path: '/app/deliveries', icon: Truck, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
@@ -284,7 +331,7 @@ export const BusinessLayout: React.FC = () => {
             ? [{ name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' }]
             : []),
           { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, badge: pendingClientOrdersCount, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
-          { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
+          { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, badge: stockAlertCount, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
           { name: t('nav.categories', 'Categorías'), path: '/app/categories', icon: Tags, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
           { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
           { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
@@ -355,7 +402,7 @@ export const BusinessLayout: React.FC = () => {
         ],
       },
     ];
-  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount, pendingClientOrdersCount, activeBusiness?.business_type]);
+  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount, pendingClientOrdersCount, stockAlertCount, activeBusiness?.business_type]);
 
   // Abrir automáticamente la sección si el usuario navega a una de sus rutas
   useEffect(() => {

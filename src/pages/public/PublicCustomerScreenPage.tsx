@@ -228,7 +228,30 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
   const handleSubmitClientOrder = async () => {
     if (clientCart.length === 0 || !businessId) return;
-    const orderRef = `#${Math.floor(10 + Math.random() * 90)}`;
+
+    // Calcular número correlativo diario (#01, #02, #03...) que se reinicia cada día
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    let nextSeq = 1;
+    try {
+      const { data: todayRows } = await supabase
+        .from('client_screen_orders')
+        .select('order_ref')
+        .eq('business_id', businessId)
+        .gte('created_at', startOfToday.toISOString());
+
+      if (todayRows && todayRows.length > 0) {
+        let maxNum = 0;
+        for (const r of todayRows) {
+          const parsed = parseInt(String(r.order_ref || '').replace(/\D+/g, ''), 10);
+          if (Number.isFinite(parsed) && parsed > maxNum) maxNum = parsed;
+        }
+        nextSeq = maxNum > 0 ? maxNum + 1 : todayRows.length + 1;
+      }
+    } catch {
+      // Fallback si hay error de lectura
+    }
+    const orderRef = `#${String(nextSeq).padStart(2, '0')}`;
     const customerName = clientNameInput.trim() || 'Consumidor Final';
     const orderTotal = Number(clientTotal.toFixed(2));
     const effectiveMode: 'takeaway' | 'dine_in' = needsOrderTicket ? orderMode : 'takeaway';
