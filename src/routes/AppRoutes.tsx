@@ -11,9 +11,11 @@ import { SuperAdminLayout } from '@/layouts/SuperAdminLayout';
 
 // Public & Auth Pages
 import { LandingPage }        from '@/pages/public/LandingPage';
-import { PublicCatalogPage }  from '@/pages/public/PublicCatalogPage';
-import { PublicInvoicePage }  from '@/pages/public/PublicInvoicePage';
-import { PrivacyPolicyPage }  from '@/pages/public/PrivacyPolicyPage';
+import { PublicCatalogPage }        from '@/pages/public/PublicCatalogPage';
+import { PublicInvoicePage }        from '@/pages/public/PublicInvoicePage';
+import { PublicKitchenDisplayPage } from '@/pages/public/PublicKitchenDisplayPage';
+import { PublicOrderBoardPage }     from '@/pages/public/PublicOrderBoardPage';
+import { PrivacyPolicyPage }        from '@/pages/public/PrivacyPolicyPage';
 import { LoginPage }          from '@/pages/auth/LoginPage';
 import { RegisterPage }       from '@/pages/auth/RegisterPage';
 import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
@@ -167,6 +169,8 @@ export const AppRoutes: React.FC = () => (
     {/* Catálogo público accesible por QR (sin autenticación requerida) */}
     <Route path="/c/:businessId" element={<PublicCatalogPage />} />
     <Route path="/factura/:invoiceNumber" element={<PublicInvoicePage />} />
+    <Route path="/kds/:businessId" element={<PublicKitchenDisplayPage />} />
+    <Route path="/turnos/:businessId" element={<PublicOrderBoardPage />} />
     <Route path="/privacidad"    element={<PrivacyPolicyPage />} />
 
     {/* 1. Landing pública */}

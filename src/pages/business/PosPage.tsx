@@ -377,11 +377,11 @@ export const PosPage: React.FC = () => {
       const orderNum = getNextOrderNumber();
       const { error } = await supabase.from('kitchen_orders').insert({
         business_id: activeBusiness.id,
-        order_number: `ORD-${orderNum}`,
+        order_number: `#${orderNum}`,
         table_label: selectedTable,
         items: cart.map((c) => ({
           name: c.product.name,
-          quantity: c.quantity,
+          qty: c.quantity,
           notes: c.notes || null,
         })),
         status: 'pending',
@@ -793,6 +793,23 @@ export const PosPage: React.FC = () => {
         (user?.email ? user.email.split('@')[0] : 'Administrador');
 
       const orderNumber = isRestaurantMode ? getNextOrderNumber() : undefined;
+
+      if (isRestaurantMode && orderNumber) {
+        supabase
+          .from('kitchen_orders')
+          .insert({
+            business_id: activeBusiness.id,
+            order_number: `#${orderNumber}`,
+            table_label: selectedTable,
+            items: cart.map((c) => ({
+              name: c.product.name,
+              qty: c.quantity,
+              notes: c.notes || null,
+            })),
+            status: 'pending',
+          })
+          .then(() => {});
+      }
 
       setCompletedSale({
         ...saleData,

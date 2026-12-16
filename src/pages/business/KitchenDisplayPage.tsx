@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { UtensilsCrossed, RefreshCw, Clock, Flame, CheckCircle2, Trash2 } from 'lucide-react';
+import { UtensilsCrossed, RefreshCw, Clock, Flame, CheckCircle2, Trash2, Copy, ExternalLink, Tv, ChefHat } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { Card } from '@/components/ui/Card';
@@ -8,7 +8,8 @@ import { appNotify } from '@/utils/appNotify';
 
 interface KitchenOrderItem {
   name: string;
-  qty: number;
+  qty?: number;
+  quantity?: number;
 }
 
 interface KitchenOrder {
@@ -77,9 +78,38 @@ export const KitchenDisplayPage: React.FC = () => {
 
   useEffect(() => {
     loadOrders();
-    const timer = setInterval(loadOrders, 12000);
-    return () => clearInterval(timer);
+    if (!activeBusiness?.id) return;
+
+    const channel = supabase
+      .channel(`admin-kds-${activeBusiness.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'kitchen_orders', filter: `business_id=eq.${activeBusiness.id}` },
+        () => {
+          loadOrders();
+        }
+      )
+      .subscribe();
+
+    const timer = setInterval(loadOrders, 8000);
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(timer);
+    };
   }, [activeBusiness?.id]);
+
+  const kdsPublicUrl = activeBusiness?.id ? `${window.location.origin}/kds/${activeBusiness.id}` : '';
+  const clientBoardUrl = activeBusiness?.id ? `${window.location.origin}/turnos/${activeBusiness.id}` : '';
+
+  const copyPublicLink = async (url: string, label: string) => {
+    if (!url) return;
+    try {
+      await navigator.clipboard.writeText(url);
+      appNotify(`Link de ${label} copiado. Ábrelo en cualquier dispositivo sin iniciar sesión.`, 'success', 'Link Copiado');
+    } catch {
+      appNotify(url, 'info', `Link de ${label}`);
+    }
+  };
 
   const moveStatus = async (id: string, nextStatus: KitchenOrder['status']) => {
     try {
@@ -133,6 +163,64 @@ export const KitchenDisplayPage: React.FC = () => {
         </Button>
       </div>
 
+      {activeBusiness?.id && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card className="p-4 border border-orange-200 bg-orange-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-black text-orange-800 flex items-center gap-1.5">
+                <ChefHat className="w-4 h-4" /> Link Público de Cocina (Sin registro)
+              </div>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                Para tablet o celular en cocina. Ven pedidos y marcan "Listo" en tiempo real.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => copyPublicLink(kdsPublicUrl, 'Cocina')}
+                className="px-3 py-1.5 rounded-xl bg-white border border-orange-300 hover:bg-orange-100 text-orange-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copiar
+              </button>
+              <a
+                href={kdsPublicUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold flex items-center gap-1"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Abrir
+              </a>
+            </div>
+          </Card>
+
+          <Card className="p-4 border border-emerald-200 bg-emerald-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-black text-emerald-800 flex items-center gap-1.5">
+                <Tv className="w-4 h-4" /> Link Pantalla para Clientes / TV (Sin registro)
+              </div>
+              <p className="text-[11px] text-slate-600 mt-0.5">
+                Para televisor del local. Muestra "En Preparación" y "Listos" con sonido.
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                onClick={() => copyPublicLink(clientBoardUrl, 'Pantalla Cliente')}
+                className="px-3 py-1.5 rounded-xl bg-white border border-emerald-300 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" /> Copiar
+              </button>
+              <a
+                href={clientBoardUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Abrir TV
+              </a>
+            </div>
+          </Card>
+        </div>
+      )}
+
       {loading ? (
         <Card className="p-8 text-center text-slate-400">Cargando comandas...</Card>
       ) : (
@@ -166,7 +254,7 @@ export const KitchenDisplayPage: React.FC = () => {
                       <div className="bg-slate-50 rounded-xl p-3 space-y-1.5">
                         {ord.items.map((item, idx) => (
                           <div key={idx} className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs">{item.qty}x</span>
+                            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs">{item.qty ?? item.quantity ?? 1}x</span>
                             <span>{item.name}</span>
                           </div>
                         ))}
