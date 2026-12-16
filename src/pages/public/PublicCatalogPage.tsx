@@ -186,7 +186,11 @@ export const PublicCatalogPage: React.FC = () => {
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       (p.sku && p.sku.toLowerCase().includes(search.toLowerCase()));
     const matchesCat =
-      selectedCategory === 'all' || p.category_id === selectedCategory;
+      selectedCategory === 'all'
+        ? true
+        : selectedCategory === 'offers'
+        ? isProductPromo(p)
+        : p.category_id === selectedCategory;
     return matchesSearch && matchesCat;
   });
 
@@ -524,25 +528,39 @@ export const PublicCatalogPage: React.FC = () => {
           />
         </div>
 
-        {/* CATEGORÍAS VISUALES CON ÍCONOS */}
-        {categories.some((c) => products.some((p) => p.category_id === c.id)) && (
+        {/* CATEGORÍAS Y OFERTAS */}
+        {(categories.some((c) => products.some((p) => p.category_id === c.id)) || products.some(isProductPromo)) && (
           <div className="mb-6">
             <div className="flex items-center justify-between mb-2.5">
               <h3 className={`text-xs font-black uppercase tracking-wider ${theme.navSubtext}`}>
-                Categorías
+                Categorías y Ofertas
               </h3>
             </div>
-            <div className="flex items-center gap-2.5 overflow-x-auto pb-2 scrollbar-none">
+            <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
               <button
                 type="button"
                 onClick={() => setSelectedCategory('all')}
-                className={`px-4 py-2.5 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
+                className={`px-3.5 py-2 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                   selectedCategory === 'all' ? theme.categoryActive : theme.categoryIdle
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" />
                 <span>Todos ({products.length})</span>
               </button>
+              {products.some(isProductPromo) && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('offers')}
+                  className={`px-3.5 py-2 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                    selectedCategory === 'offers'
+                      ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white border-transparent shadow-md shadow-orange-500/25'
+                      : 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'
+                  }`}
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>Ofertas ({products.filter(isProductPromo).length})</span>
+                </button>
+              )}
               {categories.map((c) => {
                 const count = products.filter((p) => p.category_id === c.id).length;
                 if (count === 0) return null;
@@ -551,7 +569,7 @@ export const PublicCatalogPage: React.FC = () => {
                     key={c.id}
                     type="button"
                     onClick={() => setSelectedCategory(c.id)}
-                    className={`px-4 py-2.5 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                       selectedCategory === c.id ? theme.categoryActive : theme.categoryIdle
                     }`}
                   >
@@ -692,7 +710,7 @@ export const PublicCatalogPage: React.FC = () => {
             <p className={`text-xs mt-1 ${theme.navSubtext}`}>Prueba con otra palabra en el buscador</p>
           </div>
         ) : (
-          <div className="grid grid-cols-3 md:grid-cols-4 gap-2 sm:gap-4">
+          <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
             {filteredProducts.map((p) => {
               const qtyInCart = getCartQuantity(p.id);
               const stockAvailable = Number(p.stock);

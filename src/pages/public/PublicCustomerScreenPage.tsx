@@ -15,6 +15,8 @@ import {
   Send,
   X,
   Ticket,
+  Flame,
+  Tag,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/utils/formatters';
@@ -47,7 +49,31 @@ interface ShowcaseProduct {
   image_url?: string | null;
   unit?: string | null;
   description?: string | null;
+  category_id?: string | null;
+  is_promo?: boolean | null;
+  promo_type?: string | null;
+  promo_price?: number | null;
+  promo_buy_qty?: number | null;
+  promo_get_qty?: number | null;
 }
+
+interface ShowcaseCategory {
+  id: string;
+  name: string;
+}
+
+const isShowcasePromo = (p: ShowcaseProduct): boolean => {
+  if (!p.is_promo) return false;
+  const t = p.promo_type || 'discount';
+  if (t === 'nxm') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 2);
+  if (t === 'gift') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 1);
+  return Boolean(p.promo_price != null && Number(p.promo_price) > 0 && Number(p.promo_price) < Number(p.sale_price));
+};
+
+const getEffectiveShowcasePrice = (p: ShowcaseProduct): number =>
+  isShowcasePromo(p) && (p.promo_type || 'discount') === 'discount'
+    ? Number(p.promo_price)
+    : Number(p.sale_price);
 
 interface ClientCartItem {
   product: ShowcaseProduct;
@@ -75,6 +101,8 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [businessType, setBusinessType] = useState<string>('general');
   const [currency, setCurrency] = useState('BOB');
   const [products, setProducts] = useState<ShowcaseProduct[]>([]);
+  const [categories, setCategories] = useState<ShowcaseCategory[]>([]);
+  const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [pageIdx, setPageIdx] = useState(0);
 
@@ -175,39 +203,55 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
     supabase
       .from('products')
-      .select('id, name, sale_price, stock, image_url, unit, description')
+      .select('id, name, sale_price, stock, image_url, unit, description, category_id, is_promo, promo_type, promo_price, promo_buy_qty, promo_get_qty')
       .eq('business_id', businessId)
       .eq('is_active', true)
       .gt('stock', 0)
       .order('name')
-      .limit(120)
+      .limit(180)
       .then(({ data }) => {
         setProducts((data || []) as ShowcaseProduct[]);
+      });
+
+    supabase
+      .from('categories')
+      .select('id, name')
+      .eq('business_id', businessId)
+      .order('name')
+      .then(({ data }) => {
+        setCategories((data || []) as ShowcaseCategory[]);
       });
   }, [businessId]);
 
   const filteredProducts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return products;
-    return products.filter(
-      (p) =>
+    return products.filter((p) => {
+      const matchesSearch =
+        !q ||
         p.name.toLowerCase().includes(q) ||
-        (p.description || '').toLowerCase().includes(q)
-    );
-  }, [products, searchTerm]);
+        (p.description || '').toLowerCase().includes(q);
+      const matchesCat =
+        selectedCategory === 'all'
+          ? true
+          : selectedCategory === 'offers'
+          ? isShowcasePromo(p)
+          : p.category_id === selectedCategory;
+      return matchesSearch && matchesCat;
+    });
+  }, [products, searchTerm, selectedCategory]);
 
   // Rotar productos en vitrina solo si no está buscando ni armando pedido
   useEffect(() => {
-    if (filteredProducts.length <= 6 || searchTerm.trim() || clientCart.length > 0) return;
+    if (filteredProducts.length <= 24 || searchTerm.trim() || clientCart.length > 0) return;
     const timer = setInterval(() => {
-      setPageIdx((prev) => (prev + 1) % Math.ceil(filteredProducts.length / 6));
-    }, 8000);
+      setPageIdx((prev) => (prev + 1) % Math.ceil(filteredProducts.length / 24));
+    }, 10000);
     return () => clearInterval(timer);
   }, [filteredProducts.length, searchTerm, clientCart.length]);
 
   useEffect(() => {
     setPageIdx(0);
-  }, [searchTerm]);
+  }, [searchTerm, selectedCategory]);
 
   // Canal individual por vendedor (businessId + sellerId) en tiempo real
   useEffect(() => {
@@ -275,9 +319,9 @@ export const PublicCustomerScreenPage: React.FC = () => {
   }, [businessId, syncActiveTickets]);
 
   const visibleShowcase = useMemo(() => {
-    if (searchTerm.trim()) return filteredProducts.slice(0, 18);
-    const start = pageIdx * 6;
-    return filteredProducts.slice(start, start + 6);
+    if (searchTerm.trim()) return filteredProducts.slice(0, 36);
+    const start = pageIdx * 24;
+    return filteredProducts.slice(start, start + 24);
   }, [filteredProducts, pageIdx, searchTerm]);
 
   const activeSeller = visor.sellerName || sellerNameParam || 'Caja Principal';
@@ -314,7 +358,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
   };
 
   const clientTotal = useMemo(
-    () => clientCart.reduce((s, c) => s + Number(c.product.sale_price) * c.qty, 0),
+    () => clientCart.reduce((s, c) => s + getEffectiveShowcasePrice(c.product) * c.qty, 0),
     [clientCart]
   );
 
@@ -352,7 +396,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
       product_id: c.product.id,
       name: c.product.name,
       qty: c.qty,
-      price: Number(c.product.sale_price),
+      price: getEffectiveShowcasePrice(c.product),
     }));
 
     // 1. Guardar en base de datos para entrega garantizada al módulo Órdenes y al POS del vendedor
@@ -631,73 +675,131 @@ export const PublicCustomerScreenPage: React.FC = () => {
               </div>
             </div>
 
+            {(categories.some((c) => products.some((p) => p.category_id === c.id)) || products.some(isShowcasePromo)) && (
+              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('all')}
+                  className={`px-3.5 py-2 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                    selectedCategory === 'all'
+                      ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300'
+                  }`}
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Todos ({products.length})</span>
+                </button>
+                {products.some(isShowcasePromo) && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory('offers')}
+                    className={`px-3.5 py-2 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                      selectedCategory === 'offers'
+                        ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white border-transparent shadow-sm'
+                        : 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100'
+                    }`}
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>Ofertas ({products.filter(isShowcasePromo).length})</span>
+                  </button>
+                )}
+                {categories.map((c) => {
+                  const count = products.filter((p) => p.category_id === c.id).length;
+                  if (count === 0) return null;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(c.id)}
+                      className={`px-3.5 py-2 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
+                        selectedCategory === c.id
+                          ? 'bg-sky-600 text-white border-sky-600 shadow-sm'
+                          : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300'
+                      }`}
+                    >
+                      <Tag className="w-3.5 h-3.5 opacity-80" />
+                      <span>{c.name} ({count})</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {visibleShowcase.length === 0 ? (
               <div className="flex-1 flex items-center justify-center text-slate-400 text-lg font-semibold py-16 bg-white rounded-3xl border border-slate-200">
                 No hay productos disponibles con esa búsqueda.
               </div>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
-                {visibleShowcase.map((p) => (
-                  <div
-                    key={p.id}
-                    className="rounded-3xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-md overflow-hidden flex flex-col shadow-xs transition-all"
-                  >
+              <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
+                {visibleShowcase.map((p) => {
+                  const hasPromo = isShowcasePromo(p);
+                  const effectivePrice = getEffectiveShowcasePrice(p);
+                  return (
                     <div
-                      onClick={() => {
-                        setDetailProduct(p);
-                        setDetailQty(1);
-                      }}
-                      className="h-40 sm:h-44 bg-sky-50/40 relative flex items-center justify-center overflow-hidden cursor-pointer border-b border-slate-100"
+                      key={p.id}
+                      className="rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-md overflow-hidden flex flex-col shadow-xs transition-all min-w-0"
                     >
-                      {p.image_url ? (
-                        <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
-                      ) : (
-                        <ShoppingBag className="w-12 h-12 text-sky-300" />
-                      )}
-                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 border border-sky-200 text-[11px] font-extrabold text-sky-700 shadow-2xs">
-                        Stock: {p.stock}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
+                      <div
+                        onClick={() => {
                           setDetailProduct(p);
                           setDetailQty(1);
                         }}
-                        className="absolute top-3 right-3 p-2 rounded-full bg-white/95 hover:bg-sky-600 text-slate-700 hover:text-white border border-slate-200 shadow-2xs cursor-pointer transition-colors"
-                        title="Ver detalles"
+                        className="h-20 sm:h-24 lg:h-28 bg-sky-50/40 relative flex items-center justify-center overflow-hidden cursor-pointer border-b border-slate-100"
                       >
-                        <Eye className="w-4 h-4" />
-                      </button>
-                    </div>
-
-                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
-                      <div>
-                        <h3 className="text-base font-extrabold text-slate-900 line-clamp-2">{p.name}</h3>
-                        {p.description && (
-                          <p className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description}</p>
+                        {p.image_url ? (
+                          <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
+                        ) : (
+                          <ShoppingBag className="w-7 h-7 sm:w-9 sm:h-9 text-sky-300" />
                         )}
-                      </div>
-                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
-                        <div>
-                          <span className="text-[10px] font-bold text-slate-400 uppercase block">
-                            {p.unit || 'Unidad'}
+                        <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-white/95 border border-sky-200 text-[9px] sm:text-[10px] font-extrabold text-sky-700 shadow-2xs">
+                          {p.stock}
+                        </span>
+                        {hasPromo && (
+                          <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[8px] sm:text-[9px] font-black shadow-xs">
+                            OFERTA
                           </span>
-                          <span className="text-xl font-black text-sky-700">
-                            {formatCurrency(p.sale_price, currency)}
-                          </span>
-                        </div>
+                        )}
                         <button
                           type="button"
-                          onClick={() => addToClientCart(p, 1)}
-                          className="px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm shadow-sky-600/20"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDetailProduct(p);
+                            setDetailQty(1);
+                          }}
+                          className="absolute top-1.5 right-1.5 p-1 sm:p-1.5 rounded-full bg-white/95 hover:bg-sky-600 text-slate-700 hover:text-white border border-slate-200 shadow-2xs cursor-pointer transition-colors"
+                          title="Ver detalles"
                         >
-                          <Plus className="w-4 h-4" /> Pedir
+                          <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                         </button>
                       </div>
+
+                      <div className="p-1.5 sm:p-2.5 flex-1 flex flex-col justify-between gap-1.5">
+                        <h3 className="text-[11px] sm:text-xs font-extrabold text-slate-900 line-clamp-2 leading-tight">
+                          {p.name}
+                        </h3>
+                        <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
+                          <div className="flex items-baseline gap-1 flex-wrap">
+                            <span className="text-xs sm:text-sm font-black text-sky-700">
+                              {formatCurrency(effectivePrice, currency)}
+                            </span>
+                            {hasPromo && effectivePrice < Number(p.sale_price) && (
+                              <span className="text-[9px] sm:text-[10px] text-slate-400 line-through">
+                                {formatCurrency(p.sale_price, currency)}
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addToClientCart(p, 1)}
+                            className="w-full py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 cursor-pointer shadow-xs"
+                          >
+                            <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Pedir
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -728,7 +830,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                       <div className="min-w-0 flex-1">
                         <div className="text-xs font-extrabold text-slate-900 truncate">{c.product.name}</div>
                         <div className="text-[11px] text-sky-700 font-bold">
-                          {formatCurrency(Number(c.product.sale_price) * c.qty, currency)}
+                          {formatCurrency(getEffectiveShowcasePrice(c.product) * c.qty, currency)}
                         </div>
                       </div>
                       <div className="flex items-center gap-1.5 shrink-0">
@@ -875,7 +977,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                   </span>
                 </div>
                 <span className="text-2xl font-black text-sky-700">
-                  {formatCurrency(detailProduct.sale_price, currency)}
+                  {formatCurrency(getEffectiveShowcasePrice(detailProduct), currency)}
                 </span>
               </div>
 
@@ -914,7 +1016,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 }}
                 className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm cursor-pointer shadow-md shadow-sky-600/20"
               >
-                Agregar al Pedido ({formatCurrency(Number(detailProduct.sale_price) * detailQty, currency)})
+                Agregar al Pedido ({formatCurrency(getEffectiveShowcasePrice(detailProduct) * detailQty, currency)})
               </button>
             </div>
           </div>
