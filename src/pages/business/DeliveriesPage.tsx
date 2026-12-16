@@ -102,8 +102,10 @@ export const DeliveriesPage: React.FC = () => {
   const [driverName, setDriverName] = useState('');
   const [vehiclePlate, setVehiclePlate] = useState('');
   const [itemsSummary, setItemsSummary] = useState('');
-  const [shippingCost, setShippingCost] = useState('0');
-  const [orderTotal, setOrderTotal] = useState('0');
+  const [shippingCost, setShippingCost] = useState('');
+  const [orderTotal, setOrderTotal] = useState('');
+  const [catalogProducts, setCatalogProducts] = useState<{ id: string; name: string; sale_price: number }[]>([]);
+  const [cargoProductSearch, setCargoProductSearch] = useState('');
   const [paymentStatus, setPaymentStatus] = useState<'paid' | 'cod'>('paid');
   const [scheduledDate, setScheduledDate] = useState(() => getLocalDateStr());
   const [notes, setNotes] = useState('');
@@ -143,6 +145,35 @@ export const DeliveriesPage: React.FC = () => {
     fetchDeliveries();
   }, [fetchDeliveries]);
 
+  useEffect(() => {
+    if (!activeBusiness?.id) return;
+    supabase
+      .from('products')
+      .select('id, name, sale_price')
+      .eq('business_id', activeBusiness.id)
+      .eq('is_active', true)
+      .order('name')
+      .then(({ data }) => {
+        setCatalogProducts((data || []) as { id: string; name: string; sale_price: number }[]);
+      });
+  }, [activeBusiness?.id]);
+
+  const filteredCargoProducts = useMemo(() => {
+    const q = cargoProductSearch.trim().toLowerCase();
+    if (!q) return catalogProducts.slice(0, 6);
+    return catalogProducts.filter((p) => p.name.toLowerCase().includes(q)).slice(0, 8);
+  }, [catalogProducts, cargoProductSearch]);
+
+  const handleAddProductToCargo = (prod: { id: string; name: string; sale_price: number }) => {
+    setItemsSummary((prev) => {
+      const trimmed = prev.trim();
+      return trimmed ? `${trimmed}, 1x ${prod.name}` : `1x ${prod.name}`;
+    });
+    const currentTotal = parseFloat(orderTotal) || 0;
+    const nextTotal = Number((currentTotal + (Number(prod.sale_price) || 0)).toFixed(2));
+    if (nextTotal > 0) setOrderTotal(String(nextTotal));
+  };
+
   // Leer pre-llenado si viene desde Pedidos WhatsApp o Todas las Ventas
   useEffect(() => {
     try {
@@ -158,8 +189,9 @@ export const DeliveriesPage: React.FC = () => {
         setDriverName('');
         setVehiclePlate('');
         setItemsSummary(payload.itemsSummary || '');
-        setShippingCost('0');
-        setOrderTotal(String(payload.orderTotal || 0));
+        setShippingCost('');
+        setOrderTotal(payload.orderTotal ? String(payload.orderTotal) : '');
+        setCargoProductSearch('');
         setPaymentStatus(payload.paymentStatus === 'cod' ? 'cod' : 'paid');
         setScheduledDate(getLocalDateStr());
         setNotes(payload.notes || '');
@@ -180,8 +212,9 @@ export const DeliveriesPage: React.FC = () => {
     setDriverName('');
     setVehiclePlate('');
     setItemsSummary('');
-    setShippingCost('0');
-    setOrderTotal('0');
+    setShippingCost('');
+    setOrderTotal('');
+    setCargoProductSearch('');
     setPaymentStatus('paid');
     setScheduledDate(getLocalDateStr());
     setNotes('');
@@ -204,8 +237,9 @@ export const DeliveriesPage: React.FC = () => {
     setDriverName(d.driver_name || '');
     setVehiclePlate(d.vehicle_plate || '');
     setItemsSummary(d.items_summary || '');
-    setShippingCost(String(d.shipping_cost || 0));
-    setOrderTotal(String(d.order_total || 0));
+    setShippingCost(d.shipping_cost ? String(d.shipping_cost) : '');
+    setOrderTotal(d.order_total ? String(d.order_total) : '');
+    setCargoProductSearch('');
     setPaymentStatus(d.payment_status === 'cod' ? 'cod' : 'paid');
     setScheduledDate(d.scheduled_date || getLocalDateStr());
     setNotes(d.notes || '');
@@ -951,28 +985,57 @@ export const DeliveriesPage: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">{shippingConfig.driverLabel}</label>
-                <input type="text" value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder={shippingConfig.driverPlaceholder} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold" />
+                <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">
+                  {shippingConfig.driverLabel} <span className="font-semibold text-slate-400">(Opcional)</span>
+                </label>
+                <input type="text" value={driverName} onChange={(e) => setDriverName(e.target.value)} placeholder={shippingConfig.driverPlaceholder} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold placeholder:font-normal placeholder:text-slate-400/70" />
               </div>
               <div>
-                <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">{shippingConfig.vehicleLabel}</label>
-                <input type="text" value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder={shippingConfig.vehiclePlaceholder} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold" />
+                <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">
+                  {shippingConfig.vehicleLabel} <span className="font-semibold text-slate-400">(Opcional)</span>
+                </label>
+                <input type="text" value={vehiclePlate} onChange={(e) => setVehiclePlate(e.target.value)} placeholder={shippingConfig.vehiclePlaceholder} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold placeholder:font-normal placeholder:text-slate-400/70" />
               </div>
             </div>
 
-            <div>
-              <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">Detalle de Carga / Productos</label>
-              <textarea rows={2} value={itemsSummary} onChange={(e) => setItemsSummary(e.target.value)} placeholder={shippingConfig.cargoPlaceholder} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold" />
+            <div className="space-y-1.5">
+              <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400">
+                Detalle de Carga / Productos
+              </label>
+              {catalogProducts.length > 0 && (
+                <div className="bg-slate-50 dark:bg-zinc-800/70 border border-slate-200 dark:border-zinc-700 rounded-xl p-2 space-y-1.5">
+                  <input
+                    type="text"
+                    value={cargoProductSearch}
+                    onChange={(e) => setCargoProductSearch(e.target.value)}
+                    placeholder="Buscar producto rápido para agregar al envío..."
+                    className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 rounded-lg placeholder:text-slate-400/80"
+                  />
+                  <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+                    {filteredCargoProducts.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleAddProductToCargo(p)}
+                        className="px-2 py-0.5 rounded-lg bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 hover:border-blue-500 text-[11px] font-bold text-slate-700 dark:text-zinc-200 transition-colors"
+                      >
+                        + {p.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <textarea rows={2} value={itemsSummary} onChange={(e) => setItemsSummary(e.target.value)} placeholder={shippingConfig.cargoPlaceholder} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold placeholder:font-normal placeholder:text-slate-400/70" />
             </div>
 
             <div className="grid grid-cols-3 gap-2.5">
               <div>
                 <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">Flete / Envío (Bs)</label>
-                <input type="number" min="0" step="0.01" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold font-mono" />
+                <input type="number" min="0" step="0.01" placeholder="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold font-mono placeholder:text-slate-400/50" />
               </div>
               <div>
                 <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">Total Pedido (Bs)</label>
-                <input type="number" min="0" step="0.01" value={orderTotal} onChange={(e) => setOrderTotal(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold font-mono" />
+                <input type="number" min="0" step="0.01" placeholder="0" value={orderTotal} onChange={(e) => setOrderTotal(e.target.value)} className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 font-bold font-mono placeholder:text-slate-400/50" />
               </div>
               <div>
                 <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1">Fecha Envío</label>
