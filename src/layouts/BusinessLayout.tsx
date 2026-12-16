@@ -41,7 +41,14 @@ import {
   Flame,
   Lock,
   PlayCircle,
+  FileText,
+  BookOpen,
+  UtensilsCrossed,
+  CakeSlice,
+  Scale,
+  PackageCheck,
 } from 'lucide-react';
+import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
 import { appNotify } from '@/utils/appNotify';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -231,6 +238,17 @@ export const BusinessLayout: React.FC = () => {
           { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
           { name: t('nav.deliveries', 'Envíos'), path: '/app/deliveries', icon: Truck, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
           { name: t('nav.promotions', 'Promociones'), path: '/app/promotions', icon: Flame, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' },
+          ...(() => {
+            const spec = getSpecializedModulesForBusiness(activeBusiness?.business_type);
+            const extra: any[] = [];
+            if (spec.quotes) extra.push({ name: t('nav.quotes', 'Cotizaciones'), path: '/app/quotes', icon: FileText, activeGradient: 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-600/30 text-white' });
+            if (spec.credits) extra.push({ name: t('nav.credits', 'Fiados / Créditos'), path: '/app/credits', icon: BookOpen, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' });
+            if (spec.kitchen) extra.push({ name: t('nav.kitchen', 'Pantalla Cocina'), path: '/app/kitchen', icon: UtensilsCrossed, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' });
+            if (spec.bakeryOrders) extra.push({ name: t('nav.bakery_orders', 'Agenda de Tortas'), path: '/app/bakery-orders', icon: CakeSlice, activeGradient: 'bg-gradient-to-r from-pink-500 to-rose-600 shadow-pink-600/30 text-white' });
+            if (spec.butchery) extra.push({ name: t('nav.butchery', 'Desposte / Cortes'), path: '/app/butchery', icon: Scale, activeGradient: 'bg-gradient-to-r from-rose-600 to-red-700 shadow-rose-600/30 text-white' });
+            if (spec.containers) extra.push({ name: t('nav.containers', 'Envases Retornables'), path: '/app/containers', icon: PackageCheck, activeGradient: 'bg-gradient-to-r from-indigo-500 to-purple-600 shadow-indigo-600/30 text-white' });
+            return extra;
+          })(),
         ],
       },
       {
@@ -285,7 +303,7 @@ export const BusinessLayout: React.FC = () => {
         ],
       },
     ];
-  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount]);
+  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount, activeBusiness?.business_type]);
 
   // Abrir automáticamente la sección si el usuario navega a una de sus rutas
   useEffect(() => {

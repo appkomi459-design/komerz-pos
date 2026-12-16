@@ -71,6 +71,11 @@ export const ProductsPage: React.FC = () => {
   const [unit, setUnit] = useState(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
   const [clothingSize, setClothingSize] = useState('');
   const [clothingColor, setClothingColor] = useState('');
+  const [m2PerBox, setM2PerBox] = useState('');
+  const [activeIngredient, setActiveIngredient] = useState('');
+  const [batchNumber, setBatchNumber] = useState('');
+  const [wholesaleMinQty, setWholesaleMinQty] = useState('');
+  const [wholesalePrice, setWholesalePrice] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [sku, setSku] = useState('PROD-3400');
   const [barcode, setBarcode] = useState('');
@@ -97,6 +102,11 @@ export const ProductsPage: React.FC = () => {
   const [editMinStock, setEditMinStock] = useState('');
   const [editExpirationDate, setEditExpirationDate] = useState('');
   const [editUnit, setEditUnit] = useState('UND');
+  const [editM2PerBox, setEditM2PerBox] = useState('');
+  const [editActiveIngredient, setEditActiveIngredient] = useState('');
+  const [editBatchNumber, setEditBatchNumber] = useState('');
+  const [editWholesaleMinQty, setEditWholesaleMinQty] = useState('');
+  const [editWholesalePrice, setEditWholesalePrice] = useState('');
   const [editProductCurrency, setEditProductCurrency] = useState<'BOB' | 'USD'>('BOB');
   const [editProductImage, setEditProductImage] = useState<string | null>(null);
   const [updating, setUpdating] = useState(false);
@@ -249,6 +259,11 @@ export const ProductsPage: React.FC = () => {
         stock: parseFloat(stock) || 0,
         min_stock: parseFloat(minStock) || 5,
         expiration_date: expirationDate || null,
+        m2_per_box: m2PerBox ? parseFloat(m2PerBox) : null,
+        active_ingredient: activeIngredient.trim() || null,
+        batch_number: batchNumber.trim() || null,
+        wholesale_min_qty: wholesaleMinQty ? parseFloat(wholesaleMinQty) : null,
+        wholesale_price: wholesalePrice ? parseFloat(wholesalePrice) : null,
         image_url: productImage || null,
         is_active: true,
       });
@@ -261,6 +276,11 @@ export const ProductsPage: React.FC = () => {
       setUnit(unitConfig.defaultUnit);
       setClothingSize('');
       setClothingColor('');
+      setM2PerBox('');
+      setActiveIngredient('');
+      setBatchNumber('');
+      setWholesaleMinQty('');
+      setWholesalePrice('');
       setCategoryId('');
       setSku('PROD-3400');
       setBarcode('');
@@ -293,6 +313,11 @@ export const ProductsPage: React.FC = () => {
     setEditStock(p.stock !== undefined ? String(p.stock) : '0');
     setEditMinStock(p.min_stock !== undefined ? String(p.min_stock) : '5');
     setEditExpirationDate(p.expiration_date ? p.expiration_date.slice(0, 10) : '');
+    setEditM2PerBox(p.m2_per_box ? String(p.m2_per_box) : '');
+    setEditActiveIngredient(p.active_ingredient || '');
+    setEditBatchNumber(p.batch_number || '');
+    setEditWholesaleMinQty(p.wholesale_min_qty ? String(p.wholesale_min_qty) : '');
+    setEditWholesalePrice(p.wholesale_price ? String(p.wholesale_price) : '');
     setEditProductImage(p.image_url || null);
     setEditProductCurrency(currency === 'USD' ? 'USD' : 'BOB');
     setEditError(null);
@@ -338,6 +363,11 @@ export const ProductsPage: React.FC = () => {
           stock: parseFloat(editStock) || 0,
           min_stock: parseFloat(editMinStock) || 5,
           expiration_date: editExpirationDate || null,
+          m2_per_box: editM2PerBox ? parseFloat(editM2PerBox) : null,
+          active_ingredient: editActiveIngredient.trim() || null,
+          batch_number: editBatchNumber.trim() || null,
+          wholesale_min_qty: editWholesaleMinQty ? parseFloat(editWholesaleMinQty) : null,
+          wholesale_price: editWholesalePrice ? parseFloat(editWholesalePrice) : null,
           image_url: editProductImage || null,
         })
         .eq('id', editingProduct.id);
@@ -1648,6 +1678,49 @@ export const ProductsPage: React.FC = () => {
                   </div>
                 )}
 
+                {unitConfig.kind === 'hardware' && (
+                  <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50">
+                    <label className="block text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 mb-1">
+                      Rendimiento m² por Caja (Opcional · para cerámica/pisos)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="Ej. 1.44"
+                      value={m2PerBox}
+                      onChange={(e) => setM2PerBox(e.target.value)}
+                      className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-amber-200 dark:border-zinc-700 px-3 py-2"
+                    />
+                  </div>
+                )}
+
+                {unitConfig.kind === 'pharmacy' && (
+                  <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800/50 grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-teal-800 dark:text-teal-300 mb-1">Principio Activo</label>
+                      <input type="text" placeholder="Ej. Paracetamol" value={activeIngredient} onChange={(e) => setActiveIngredient(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-teal-200 dark:border-zinc-700 px-2.5 py-2" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-teal-800 dark:text-teal-300 mb-1">N° de Lote</label>
+                      <input type="text" placeholder="Ej. LOT-2026A" value={batchNumber} onChange={(e) => setBatchNumber(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-teal-200 dark:border-zinc-700 px-2.5 py-2 font-mono" />
+                    </div>
+                  </div>
+                )}
+
+                {(unitConfig.kind === 'minimarket' || unitConfig.kind === 'general') && (
+                  <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/50 grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 mb-1">Cant. Mayorista (desde)</label>
+                      <input type="number" min="1" step="1" placeholder="Ej. 6" value={wholesaleMinQty} onChange={(e) => setWholesaleMinQty(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-blue-200 dark:border-zinc-700 px-2.5 py-2 font-mono" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 mb-1">Precio Mayorista (Bs)</label>
+                      <input type="number" min="0" step="0.01" placeholder="Ej. 8.50" value={wholesalePrice} onChange={(e) => setWholesalePrice(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-blue-200 dark:border-zinc-700 px-2.5 py-2 font-mono" />
+                    </div>
+                  </div>
+                )}
+
                 <div>
                   <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
                     Descripción <span className="font-normal text-[10px] text-slate-400">(Opcional)</span>
@@ -1923,6 +1996,41 @@ export const ProductsPage: React.FC = () => {
                     className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-600"
                   />
                 </div>
+
+                {unitConfig.kind === 'hardware' && (
+                  <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50">
+                    <label className="block text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 mb-1">
+                      Rendimiento m² por Caja (Opcional)
+                    </label>
+                    <input type="number" step="0.01" min="0" placeholder="Ej. 1.44" value={editM2PerBox} onChange={(e) => setEditM2PerBox(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-amber-200 dark:border-zinc-700 px-3 py-2" />
+                  </div>
+                )}
+
+                {unitConfig.kind === 'pharmacy' && (
+                  <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200 dark:border-teal-800/50 grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-teal-800 dark:text-teal-300 mb-1">Principio Activo</label>
+                      <input type="text" placeholder="Ej. Paracetamol" value={editActiveIngredient} onChange={(e) => setEditActiveIngredient(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-teal-200 dark:border-zinc-700 px-2.5 py-2" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-teal-800 dark:text-teal-300 mb-1">N° de Lote</label>
+                      <input type="text" placeholder="Ej. LOT-2026A" value={editBatchNumber} onChange={(e) => setEditBatchNumber(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-teal-200 dark:border-zinc-700 px-2.5 py-2 font-mono" />
+                    </div>
+                  </div>
+                )}
+
+                {(unitConfig.kind === 'minimarket' || unitConfig.kind === 'general') && (
+                  <div className="p-3 rounded-xl bg-blue-50/70 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-800/50 grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 mb-1">Cant. Mayorista</label>
+                      <input type="number" min="1" step="1" placeholder="Ej. 6" value={editWholesaleMinQty} onChange={(e) => setEditWholesaleMinQty(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-blue-200 dark:border-zinc-700 px-2.5 py-2 font-mono" />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-black uppercase text-blue-800 dark:text-blue-300 mb-1">Precio Mayorista</label>
+                      <input type="number" min="0" step="0.01" placeholder="Ej. 8.50" value={editWholesalePrice} onChange={(e) => setEditWholesalePrice(e.target.value)} className="w-full bg-white dark:bg-zinc-800 text-xs font-bold rounded-lg border border-blue-200 dark:border-zinc-700 px-2.5 py-2 font-mono" />
+                    </div>
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">

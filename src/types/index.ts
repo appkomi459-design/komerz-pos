@@ -157,6 +157,11 @@ export interface Product {
   promo_gift_product_id?: string | null;
   promo_gift_product_name?: string | null;
   expiration_date?: string | null;
+  m2_per_box?: number | null;
+  active_ingredient?: string | null;
+  batch_number?: string | null;
+  wholesale_min_qty?: number | null;
+  wholesale_price?: number | null;
   created_at: string;
   category?: Category;
 }

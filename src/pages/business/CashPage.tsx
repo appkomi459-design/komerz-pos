@@ -166,6 +166,8 @@ export const CashPage: React.FC = () => {
   const [closingBalance, setClosingBalance] = useState('');
   const [closingNotes, setClosingNotes] = useState('');
   const [savingClose, setSavingClose] = useState(false);
+  const [showDenomCalc, setShowDenomCalc] = useState(false);
+  const [denomCounts, setDenomCounts] = useState<Record<string, string>>({});
 
   // Modal: Movimiento Manual
   const [isMovementModal, setIsMovementModal] = useState(false);
@@ -1529,9 +1531,46 @@ export const CashPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400 mb-1.5">
-                Efectivo Físico Contado (Bs) <span className="text-rose-500">*</span>
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                  Efectivo Físico Contado (Bs) <span className="text-rose-500">*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowDenomCalc((v) => !v)}
+                  className="text-[10px] font-black text-emerald-600 hover:underline cursor-pointer"
+                >
+                  {showDenomCalc ? 'Ocultar billetes' : '💵 Contar por billetes'}
+                </button>
+              </div>
+              {showDenomCalc && (
+                <div className="mb-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200 dark:border-zinc-700 grid grid-cols-3 gap-1.5 text-[10px]">
+                  {[200, 100, 50, 20, 10, 5, 2, 1, 0.5].map((denom) => {
+                    const key = String(denom);
+                    return (
+                      <div key={key} className="flex items-center gap-1 bg-white dark:bg-zinc-900 px-1.5 py-1 rounded-lg border border-slate-200 dark:border-zinc-700">
+                        <span className="font-mono font-black text-slate-500 w-8">Bs {denom}</span>
+                        <input
+                          type="number"
+                          min="0"
+                          placeholder="0"
+                          value={denomCounts[key] || ''}
+                          onChange={(e) => {
+                            const next = { ...denomCounts, [key]: e.target.value };
+                            setDenomCounts(next);
+                            const sum = [200, 100, 50, 20, 10, 5, 2, 1, 0.5].reduce(
+                              (acc, d) => acc + d * (parseInt(next[String(d)] || '0', 10) || 0),
+                              0
+                            );
+                            setClosingBalance(sum.toFixed(2));
+                          }}
+                          className="w-full text-right font-mono font-black bg-transparent focus:outline-none text-slate-900 dark:text-white"
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
               <div className="relative">
                 <DollarSign className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                 <input type="number" min="0" step="0.01" required value={closingBalance} onChange={(e) => setClosingBalance(e.target.value)} placeholder="Cuenta los billetes y monedas..." autoFocus

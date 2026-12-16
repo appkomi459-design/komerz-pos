@@ -48,6 +48,12 @@ import { CatalogQRPage }         from '@/pages/business/CatalogQRPage';
 import { CatalogOrdersPage }     from '@/pages/business/CatalogOrdersPage';
 import { DeliveriesPage }        from '@/pages/business/DeliveriesPage';
 import { PromotionsPage }        from '@/pages/business/PromotionsPage';
+import { QuotesPage }            from '@/pages/business/QuotesPage';
+import { CreditsPage }           from '@/pages/business/CreditsPage';
+import { KitchenDisplayPage }    from '@/pages/business/KitchenDisplayPage';
+import { BakeryOrdersPage }      from '@/pages/business/BakeryOrdersPage';
+import { ButcheryYieldPage }     from '@/pages/business/ButcheryYieldPage';
+import { ContainersPage }        from '@/pages/business/ContainersPage';
 import { TrashPage }             from '@/pages/business/TrashPage';
 
 // Super Admin Pages
@@ -212,6 +218,12 @@ export const AppRoutes: React.FC = () => (
       <Route path="catalog-orders" element={<CatalogOrdersPage />} />
       <Route path="deliveries"     element={<DeliveriesPage />} />
       <Route path="promotions"     element={<PromotionsPage />} />
+      <Route path="quotes"         element={<QuotesPage />} />
+      <Route path="credits"        element={<CreditsPage />} />
+      <Route path="kitchen"        element={<KitchenDisplayPage />} />
+      <Route path="bakery-orders"  element={<BakeryOrdersPage />} />
+      <Route path="butchery"       element={<ButcheryYieldPage />} />
+      <Route path="containers"     element={<ContainersPage />} />
       <Route path="inventory"    element={<Navigate to="/app/products" replace />} />
       <Route path="sales"        element={<SalesPage />} />
       <Route path="customers"       element={<CustomersPage />} />

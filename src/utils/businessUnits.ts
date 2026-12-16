@@ -120,3 +120,26 @@ export function getBusinessUnitConfig(businessType?: string | null): BusinessUni
 
 export const CLOTHING_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '36', '38', '40', '42'] as const;
 export const CLOTHING_COLORS = ['Negro', 'Blanco', 'Azul', 'Rojo', 'Beige', 'Gris', 'Verde'] as const;
+
+export interface SpecializedModuleVisibility {
+  kind: NormalizedBusinessKind;
+  quotes: boolean;
+  credits: boolean;
+  kitchen: boolean;
+  bakeryOrders: boolean;
+  butchery: boolean;
+  containers: boolean;
+}
+
+export function getSpecializedModulesForBusiness(businessType?: string | null): SpecializedModuleVisibility {
+  const kind = normalizeBusinessKind(businessType);
+  return {
+    kind,
+    quotes: kind === 'hardware' || kind === 'general',
+    credits: kind === 'hardware' || kind === 'minimarket' || kind === 'general',
+    kitchen: kind === 'restaurant',
+    bakeryOrders: kind === 'bakery',
+    butchery: kind === 'butchery',
+    containers: kind === 'liquor',
+  };
+}

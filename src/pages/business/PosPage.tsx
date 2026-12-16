@@ -293,6 +293,12 @@ export const PosPage: React.FC = () => {
 
   // Modal Detalle del Producto (ojito)
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
+  // Calculadora m² <-> Cajas (Ferretería)
+  const [m2CalcProduct, setM2CalcProduct] = useState<Product | null>(null);
+  const [m2Needed, setM2Needed] = useState('');
+  // División de cuenta (Restaurante)
+  const [splitPeople, setSplitPeople] = useState<number>(1);
+  const [sendingKitchen, setSendingKitchen] = useState(false);
 
   useEffect(() => {
     setNewProdUnit(unitConfig.defaultUnit);
@@ -361,6 +367,31 @@ export const PosPage: React.FC = () => {
   useEffect(() => {
     fetchCatalog();
   }, [activeBusiness]);
+
+  const handleSendToKitchenKDS = async () => {
+    if (!activeBusiness?.id || cart.length === 0) return;
+    try {
+      setSendingKitchen(true);
+      const orderNum = getNextOrderNumber();
+      const { error } = await supabase.from('kitchen_orders').insert({
+        business_id: activeBusiness.id,
+        order_number: `ORD-${orderNum}`,
+        table_label: selectedTable,
+        items: cart.map((c) => ({
+          name: c.product.name,
+          quantity: c.quantity,
+          notes: c.notes || null,
+        })),
+        status: 'pending',
+      });
+      if (error) throw error;
+      appNotify(`Pedido #${orderNum} (${selectedTable}) enviado a Pantalla de Cocina.`, 'success', 'Enviado a Cocina');
+    } catch (err: any) {
+      appNotify(err?.message || 'Ejecuta la migración SQL de módulos especializados para usar Cocina KDS.', 'warning', 'Cocina KDS');
+    } finally {
+      setSendingKitchen(false);
+    }
+  };
 
   const handleProductSelect = (product: Product) => {
     if (product.stock <= 0) {
@@ -897,7 +928,8 @@ export const PosPage: React.FC = () => {
     (p) =>
       p.name.toLowerCase().includes(search.toLowerCase()) ||
       (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) ||
-      (p.barcode && p.barcode.includes(search))
+      (p.barcode && p.barcode.includes(search)) ||
+      (p.active_ingredient && p.active_ingredient.toLowerCase().includes(search.toLowerCase()))
   );
 
   // ---- BARCODE SCANNER (pistola USB / Bluetooth + cámara) ----
@@ -1221,8 +1253,18 @@ export const PosPage: React.FC = () => {
                       </h4>
                       {product.unit && (
                         <span className="inline-block mt-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
-                          {product.unit}
+                          {product.unit}{product.m2_per_box ? ` (${product.m2_per_box} m²)` : ''}
                         </span>
+                      )}
+                      {unitConfig.kind === 'hardware' && Number(product.m2_per_box || 0) > 0 && (
+                        <button
+                          type="button"
+                          onClick={(e) => { e.stopPropagation(); setM2CalcProduct(product); setM2Needed(''); }}
+                          className="ml-1 inline-block mt-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 hover:bg-sky-100 cursor-pointer"
+                          title="Calcular cuántas cajas necesita según m²"
+                        >
+                          Calc m²
+                        </button>
                       )}
                       {product.description && (
                         <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-1 mt-1" title={product.description}>
@@ -1632,6 +1674,42 @@ export const PosPage: React.FC = () => {
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+            )}
+
+            {isRestaurantMode && cart.length > 0 && (
+              <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 space-y-2">
+                <div className="flex items-center justify-between gap-2 text-[11px] font-black text-amber-900 dark:text-amber-200">
+                  <span>Dividir cuenta:</span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setSplitPeople(n)}
+                        className={`px-2 py-0.5 rounded-md border cursor-pointer ${
+                          splitPeople === n ? 'bg-amber-500 text-white border-amber-500' : 'bg-white dark:bg-zinc-800 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {n === 1 ? '1' : `÷${n}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                {splitPeople > 1 && (
+                  <div className="flex justify-between text-xs font-black text-amber-700 dark:text-amber-300 font-mono">
+                    <span>Por persona ({splitPeople}):</span>
+                    <span>{formatCurrency(total / splitPeople, currency)}</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  disabled={sendingKitchen}
+                  onClick={handleSendToKitchenKDS}
+                  className="w-full py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-black cursor-pointer disabled:opacity-50"
+                >
+                  {sendingKitchen ? 'Enviando...' : `🍳 Enviar ${selectedTable} a Pantalla Cocina`}
+                </button>
               </div>
             )}
 
@@ -3735,6 +3813,63 @@ export const PosPage: React.FC = () => {
 
           </div>
         </div>
+      )}
+
+      {/* Modal Calculadora m² <-> Cajas (Ferretería) */}
+      {m2CalcProduct && (
+        <Modal isOpen={!!m2CalcProduct} onClose={() => setM2CalcProduct(null)} className="max-w-sm p-5 space-y-3">
+          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+            Calculadora m² → Cajas ({m2CalcProduct.name})
+          </h3>
+          <p className="text-xs text-slate-500">
+            Cada caja rinde <strong>{m2CalcProduct.m2_per_box} m²</strong>. Ingresa cuántos m² necesita el cliente:
+          </p>
+          <input
+            type="number"
+            min="0.1"
+            step="0.1"
+            autoFocus
+            value={m2Needed}
+            onChange={(e) => setM2Needed(e.target.value)}
+            placeholder="Ej. 20"
+            className="w-full px-3 py-2 rounded-xl border border-slate-300 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-sm font-black font-mono"
+          />
+          {Number(m2Needed) > 0 && Number(m2CalcProduct.m2_per_box) > 0 && (() => {
+            const boxes = Math.ceil(Number(m2Needed) / Number(m2CalcProduct.m2_per_box));
+            const realM2 = (boxes * Number(m2CalcProduct.m2_per_box)).toFixed(2);
+            return (
+              <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 text-xs font-bold space-y-1">
+                <div>Necesita: <strong className="text-emerald-700 text-sm">{boxes} cajas</strong> ({realM2} m² totales)</div>
+                <div>Total estimado: <strong className="font-mono">{formatCurrency(boxes * m2CalcProduct.sale_price, currency)}</strong></div>
+              </div>
+            );
+          })()}
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" onClick={() => setM2CalcProduct(null)} className="px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer">Cancelar</button>
+            <button
+              type="button"
+              onClick={() => {
+                const boxes = Math.ceil((Number(m2Needed) || 0) / (Number(m2CalcProduct.m2_per_box) || 1));
+                if (boxes <= 0) return;
+                setCart((prev) => {
+                  const existing = prev.find((i) => i.product.id === m2CalcProduct.id);
+                  if (existing) {
+                    return prev.map((i) =>
+                      i.product.id === m2CalcProduct.id
+                        ? { ...i, quantity: Math.min(m2CalcProduct.stock, i.quantity + boxes) }
+                        : i
+                    );
+                  }
+                  return [...prev, { product: m2CalcProduct, quantity: Math.min(m2CalcProduct.stock, boxes), notes: `${m2Needed} m²` }];
+                });
+                setM2CalcProduct(null);
+              }}
+              className="px-4 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-black cursor-pointer"
+            >
+              Agregar Cajas
+            </button>
+          </div>
+        </Modal>
       )}
 
       {/* Modal de Balanza Electrónica */}
