@@ -1,0 +1,337 @@
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import {
+  ClipboardList,
+  RefreshCw,
+  ShoppingCart,
+  CheckCircle2,
+  XCircle,
+  UtensilsCrossed,
+  ShoppingBag,
+  Clock,
+  ChefHat,
+  Trash2,
+} from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
+import { supabase } from '@/integrations/supabase/client';
+import { useBusiness } from '@/contexts/BusinessContext';
+import { Card } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { appNotify } from '@/utils/appNotify';
+import { formatCurrency } from '@/utils/formatters';
+import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
+
+interface ClientOrderItem {
+  product_id?: string;
+  name: string;
+  qty: number;
+  price: number;
+}
+
+interface ClientScreenOrder {
+  id: string;
+  business_id: string;
+  seller_id: string;
+  order_ref: string;
+  customer_name: string;
+  order_mode?: 'dine_in' | 'takeaway';
+  table_label?: string | null;
+  items: ClientOrderItem[];
+  total: number;
+  status: 'pending' | 'loaded' | 'completed' | 'cancelled';
+  created_at: string;
+}
+
+const STATUS_BADGE: Record<ClientScreenOrder['status'], { label: string; cls: string }> = {
+  pending: { label: 'Pendiente de Cobro', cls: 'bg-amber-100 text-amber-800 border-amber-200' },
+  loaded: { label: 'En Caja', cls: 'bg-sky-100 text-sky-800 border-sky-200' },
+  completed: { label: 'Cobrada', cls: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  cancelled: { label: 'Cancelada', cls: 'bg-rose-100 text-rose-700 border-rose-200' },
+};
+
+export const OrdersPage: React.FC = () => {
+  const { activeBusiness } = useBusiness();
+  const navigate = useNavigate();
+
+  const [orders, setOrders] = useState<ClientScreenOrder[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState<'pending' | 'completed' | 'all'>('pending');
+
+  const currency = activeBusiness?.currency || 'BOB';
+  const spec = getSpecializedModulesForBusiness(activeBusiness?.business_type);
+
+  const loadOrders = useCallback(async () => {
+    if (!activeBusiness?.id) return;
+    try {
+      const { data, error } = await supabase
+        .from('client_screen_orders')
+        .select('*')
+        .eq('business_id', activeBusiness.id)
+        .order('created_at', { ascending: false })
+        .limit(80);
+      if (error) throw error;
+      setOrders((data || []) as ClientScreenOrder[]);
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al cargar órdenes', 'error', 'Órdenes');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeBusiness?.id]);
+
+  useEffect(() => {
+    loadOrders();
+    if (!activeBusiness?.id) return;
+
+    const channel = supabase
+      .channel(`orders-page-${activeBusiness.id}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'client_screen_orders', filter: `business_id=eq.${activeBusiness.id}` },
+        () => {
+          loadOrders();
+        }
+      )
+      .subscribe();
+
+    const timer = setInterval(loadOrders, 7000);
+    return () => {
+      supabase.removeChannel(channel);
+      clearInterval(timer);
+    };
+  }, [activeBusiness?.id, loadOrders]);
+
+  const filteredOrders = useMemo(() => {
+    if (filter === 'all') return orders;
+    if (filter === 'pending') return orders.filter((o) => o.status === 'pending' || o.status === 'loaded');
+    return orders.filter((o) => o.status === 'completed');
+  }, [orders, filter]);
+
+  const pendingCount = useMemo(
+    () => orders.filter((o) => o.status === 'pending' || o.status === 'loaded').length,
+    [orders]
+  );
+
+  const handleChargeInPos = async (ord: ClientScreenOrder) => {
+    sessionStorage.setItem(
+      'komerz_pending_client_order',
+      JSON.stringify({
+        id: ord.id,
+        orderRef: ord.order_ref,
+        customerName: ord.customer_name,
+        orderMode: ord.order_mode || 'takeaway',
+        tableLabel: ord.table_label || '',
+        total: ord.total,
+        items: ord.items || [],
+      })
+    );
+    await supabase.from('client_screen_orders').update({ status: 'loaded' }).eq('id', ord.id);
+    navigate('/app/pos');
+  };
+
+  const handleSendToKitchen = async (ord: ClientScreenOrder) => {
+    if (!activeBusiness?.id) return;
+    try {
+      const label =
+        ord.order_mode === 'dine_in'
+          ? ord.table_label || 'En Mesa'
+          : 'Para Llevar';
+      const { error } = await supabase.from('kitchen_orders').insert({
+        business_id: activeBusiness.id,
+        order_number: ord.order_ref,
+        table_label: `${label} · ${ord.customer_name}`,
+        items: (ord.items || []).map((i) => ({ name: i.name, qty: i.qty })),
+        status: 'pending',
+      });
+      if (error) throw error;
+      appNotify(`Orden ${ord.order_ref} enviada a Pantalla de Cocina`, 'success', 'Cocina');
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al enviar a cocina', 'error');
+    }
+  };
+
+  const updateOrderStatus = async (id: string, status: ClientScreenOrder['status']) => {
+    try {
+      const { error } = await supabase.from('client_screen_orders').update({ status }).eq('id', id);
+      if (error) throw error;
+      setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
+      appNotify('Estado de orden actualizado', 'success');
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al actualizar estado', 'error');
+    }
+  };
+
+  const deleteOrder = async (id: string) => {
+    try {
+      const { error } = await supabase.from('client_screen_orders').delete().eq('id', id);
+      if (error) throw error;
+      setOrders((prev) => prev.filter((o) => o.id !== id));
+    } catch (err: any) {
+      appNotify(err?.message || 'Error al eliminar orden', 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-extrabold text-slate-900 flex items-center gap-2.5">
+            <span className="p-2.5 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-lg shadow-sky-500/20">
+              <ClipboardList className="w-6 h-6" />
+            </span>
+            Órdenes en Tienda y Mesas
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Recibe al instante los pedidos hechos desde el QR o Pantalla Cliente (Para la Mesa o Para Llevar) y cóbralos en Caja.
+          </p>
+        </div>
+        <Button onClick={loadOrders} variant="outline" className="self-start sm:self-auto">
+          <RefreshCw className="w-4 h-4 mr-2" /> Actualizar
+        </Button>
+      </div>
+
+      <Card className="p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={() => setFilter('pending')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              filter === 'pending' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            Pendientes ({pendingCount})
+          </button>
+          <button
+            onClick={() => setFilter('completed')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              filter === 'completed' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            Cobradas
+          </button>
+          <button
+            onClick={() => setFilter('all')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+              filter === 'all' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+            }`}
+          >
+            Todas ({orders.length})
+          </button>
+        </div>
+      </Card>
+
+      {loading ? (
+        <Card className="p-8 text-center text-slate-400">Cargando órdenes...</Card>
+      ) : filteredOrders.length === 0 ? (
+        <Card className="p-10 text-center">
+          <ClipboardList className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+          <p className="font-bold text-slate-700">No hay órdenes en esta vista</p>
+          <p className="text-xs text-slate-400 mt-1">
+            Cuando tus clientes escaneen el QR de Tienda/Mesa o usen la Pantalla Cliente, sus órdenes aparecerán aquí.
+          </p>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {filteredOrders.map((ord) => {
+            const isDineIn = ord.order_mode === 'dine_in';
+            return (
+              <Card key={ord.id} className="p-5 flex flex-col justify-between gap-4 border-t-4 border-t-sky-500">
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-base font-black text-sky-700">ORDEN {ord.order_ref}</span>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 ${
+                            isDineIn
+                              ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                              : 'bg-sky-100 text-sky-800 border border-sky-200'
+                          }`}
+                        >
+                          {isDineIn ? (
+                            <>
+                              <UtensilsCrossed className="w-3 h-3" /> {ord.table_label || 'Para la Mesa'}
+                            </>
+                          ) : (
+                            <>
+                              <ShoppingBag className="w-3 h-3" /> Para Llevar
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-extrabold text-slate-900 mt-1">{ord.customer_name}</h3>
+                      <p className="text-[11px] text-slate-400 flex items-center gap-1">
+                        <Clock className="w-3 h-3" /> {new Date(ord.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+                      </p>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${STATUS_BADGE[ord.status].cls}`}>
+                      {STATUS_BADGE[ord.status].label}
+                    </span>
+                  </div>
+
+                  <div className="bg-slate-50 rounded-xl p-3 space-y-1.5 border border-slate-100">
+                    {(ord.items || []).map((it, idx) => (
+                      <div key={idx} className="flex justify-between text-xs text-slate-700">
+                        <span className="font-semibold">
+                          {it.qty}x {it.name}
+                        </span>
+                        <span className="font-bold">{formatCurrency(it.price * it.qty, currency)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Orden</span>
+                    <span className="text-lg font-black text-slate-900">{formatCurrency(ord.total, currency)}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(ord.status === 'pending' || ord.status === 'loaded') && (
+                      <>
+                        {spec.kitchen && (
+                          <button
+                            onClick={() => handleSendToKitchen(ord)}
+                            className="px-2.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
+                            title="Enviar a Pantalla de Cocina"
+                          >
+                            <ChefHat className="w-3.5 h-3.5" /> Cocina
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleChargeInPos(ord)}
+                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1 shadow-sm cursor-pointer"
+                        >
+                          <ShoppingCart className="w-3.5 h-3.5" /> Cobrar en POS
+                        </button>
+                        <button
+                          onClick={() => updateOrderStatus(ord.id, 'completed')}
+                          className="p-1.5 rounded-xl text-emerald-600 hover:bg-emerald-50 cursor-pointer"
+                          title="Marcar como cobrada"
+                        >
+                          <CheckCircle2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => updateOrderStatus(ord.id, 'cancelled')}
+                          className="p-1.5 rounded-xl text-amber-600 hover:bg-amber-50 cursor-pointer"
+                          title="Cancelar orden"
+                        >
+                          <XCircle className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      onClick={() => deleteOrder(ord.id)}
+                      className="p-1.5 rounded-xl text-rose-500 hover:bg-rose-50 cursor-pointer"
+                      title="Eliminar"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

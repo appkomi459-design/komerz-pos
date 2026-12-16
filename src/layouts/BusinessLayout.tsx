@@ -47,6 +47,7 @@ import {
   CakeSlice,
   Scale,
   PackageCheck,
+  ClipboardList,
 } from 'lucide-react';
 import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
 import { appNotify } from '@/utils/appNotify';
@@ -209,6 +210,7 @@ export const BusinessLayout: React.FC = () => {
             ...(canUseCash
               ? [{ name: t('nav.cash', 'Mi Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-teal-600 to-emerald-600 shadow-emerald-600/30 text-white' }]
               : []),
+            { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
             { name: t('nav.seller_panel', 'Mi Panel de Vendedor'), path: '/app', icon: LayoutDashboard, exact: true, activeGradient: 'bg-gradient-to-r from-blue-600 to-indigo-600 shadow-blue-600/30 text-white' },
             { name: t('nav.stock_check', 'Consultar Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
@@ -232,6 +234,7 @@ export const BusinessLayout: React.FC = () => {
           ...(canUseCash
             ? [{ name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' }]
             : []),
+          { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
           { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
           { name: t('nav.categories', 'Categorías'), path: '/app/categories', icon: Tags, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
           { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },

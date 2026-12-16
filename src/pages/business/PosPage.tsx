@@ -286,6 +286,7 @@ export const PosPage: React.FC = () => {
     total: number;
     items: Array<{ product_id: string; name: string; qty: number; price: number }>;
   } | null>(null);
+  const [activeClientOrderId, setActiveClientOrderId] = useState<string | null>(null);
   const handledClientOrderIdsRef = useRef<Set<string>>(new Set());
   const visorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const productsRef = useRef<Product[]>([]);
@@ -319,6 +320,8 @@ export const PosPage: React.FC = () => {
     id?: string;
     orderRef: string;
     customerName: string;
+    orderMode?: 'dine_in' | 'takeaway';
+    tableLabel?: string;
     total: number;
     items: Array<{ product_id: string; name: string; qty: number; price: number }>;
   }) => {
@@ -334,14 +337,30 @@ export const PosPage: React.FC = () => {
       if (orderPayload.customerName && orderPayload.customerName !== 'Consumidor Final') {
         setCustomerName(orderPayload.customerName);
       }
+      if (orderPayload.tableLabel) {
+        setSelectedTable(orderPayload.tableLabel);
+      }
       setIncomingClientOrder(null);
       if (orderPayload.id) {
+        setActiveClientOrderId(orderPayload.id);
         handledClientOrderIdsRef.current.add(orderPayload.id);
         await supabase.from('client_screen_orders').update({ status: 'loaded' }).eq('id', orderPayload.id);
       }
-      appNotify(`Pedido ${orderPayload.orderRef} cargado al carrito. Elige el método de pago para cobrar.`, 'success', 'Pantalla Cliente');
+      appNotify(`Pedido ${orderPayload.orderRef} cargado al carrito. Elige el método de pago para cobrar.`, 'success', 'Órdenes');
     }
   };
+
+  useEffect(() => {
+    if (products.length === 0) return;
+    try {
+      const raw = sessionStorage.getItem('komerz_pending_client_order');
+      if (raw) {
+        sessionStorage.removeItem('komerz_pending_client_order');
+        const parsed = JSON.parse(raw);
+        loadIncomingOrderIntoCart(parsed);
+      }
+    } catch {}
+  }, [products.length]);
 
   useEffect(() => {
     if (!activeBusiness?.id) return;
@@ -1011,6 +1030,15 @@ export const PosPage: React.FC = () => {
         orderNumber,
         tableNumber: isRestaurantMode ? selectedTable : undefined,
       });
+
+      if (activeClientOrderId) {
+        supabase
+          .from('client_screen_orders')
+          .update({ status: 'completed' })
+          .eq('id', activeClientOrderId)
+          .then(() => {});
+        setActiveClientOrderId(null);
+      }
 
       if (visorChannelRef.current) {
         visorChannelRef.current

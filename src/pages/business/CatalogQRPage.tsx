@@ -218,6 +218,43 @@ export const CatalogQRPage: React.FC = () => {
     ? `${window.location.origin}/c/${activeBusiness.id}`
     : '';
 
+  const inStoreOrderUrl = activeBusiness
+    ? `${window.location.origin}/visor/${activeBusiness.id}`
+    : '';
+  const [copiedInStore, setCopiedInStore] = useState(false);
+  const inStoreQrRef = useRef<SVGSVGElement>(null);
+
+  const handleCopyInStore = async () => {
+    if (!inStoreOrderUrl) return;
+    try {
+      await navigator.clipboard.writeText(inStoreOrderUrl);
+      setCopiedInStore(true);
+      setTimeout(() => setCopiedInStore(false), 2500);
+    } catch {}
+  };
+
+  const handleDownloadInStoreQR = () => {
+    if (!inStoreQrRef.current) return;
+    const svg = inStoreQrRef.current;
+    const svgData = new XMLSerializer().serializeToString(svg);
+    const canvas = document.createElement('canvas');
+    canvas.width = 512;
+    canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const img = new Image();
+    img.onload = () => {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 512, 512);
+      ctx.drawImage(img, 32, 32, 448, 448);
+      const link = document.createElement('a');
+      link.download = `qr-mesa-tienda-${activeBusiness?.name || 'komerz'}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+    };
+    img.src = 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgData)));
+  };
+
   const handleCopy = async () => {
     if (!catalogUrl) return;
     try {
@@ -414,6 +451,58 @@ export const CatalogQRPage: React.FC = () => {
               <Share2 className="w-4 h-4" />
               Compartir Catálogo
             </button>
+          </div>
+
+          {/* QR Pedidos en Tienda / Mesa (Sin WhatsApp, directo a Órdenes y Caja) */}
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl p-6 border-2 border-sky-200 dark:border-sky-800/60 shadow-sm space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="text-[11px] font-black uppercase tracking-widest text-sky-600">
+                  Para Mesas y Mostrador
+                </span>
+                <h3 className="text-base font-black text-slate-900 dark:text-zinc-100 mt-0.5">
+                  QR Pedidos en Tienda (Sin WhatsApp)
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                  El cliente escanea desde su mesa o fila, elige sus productos, genera su Ticket de Orden y llega directo a <strong>Órdenes</strong> y <strong>Caja</strong>.
+                </p>
+              </div>
+              <div className="p-2 bg-white rounded-2xl border border-sky-200 shrink-0">
+                <QRCodeSVG ref={inStoreQrRef} value={inStoreOrderUrl || 'https://komerz.app'} size={84} />
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 bg-sky-50/60 dark:bg-zinc-800 rounded-2xl p-2.5 border border-sky-100 dark:border-zinc-700">
+              <Globe className="w-4 h-4 text-sky-500 shrink-0" />
+              <p className="text-xs font-mono text-slate-600 dark:text-zinc-300 flex-1 truncate font-bold">
+                {inStoreOrderUrl}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={handleCopyInStore}
+                className="px-3 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-black flex items-center justify-center gap-1 cursor-pointer"
+              >
+                {copiedInStore ? <CheckCheck className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedInStore ? 'Copiado' : 'Copiar'}
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadInStoreQR}
+                className="px-3 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-black flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5" /> Descargar
+              </button>
+              <button
+                type="button"
+                onClick={() => inStoreOrderUrl && window.open(inStoreOrderUrl, '_blank')}
+                className="px-3 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <ExternalLink className="w-3.5 h-3.5" /> Abrir
+              </button>
+            </div>
           </div>
 
           {/* WhatsApp Phone Config Card */}

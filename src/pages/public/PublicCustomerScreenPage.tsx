@@ -69,12 +69,17 @@ export const PublicCustomerScreenPage: React.FC = () => {
   // Carrito táctil del cliente
   const [clientCart, setClientCart] = useState<ClientCartItem[]>([]);
   const [clientNameInput, setClientNameInput] = useState('');
+  const [orderMode, setOrderMode] = useState<'takeaway' | 'dine_in'>('takeaway');
+  const [tableLabel, setTableLabel] = useState('Mesa 1');
   const [detailProduct, setDetailProduct] = useState<ShowcaseProduct | null>(null);
   const [detailQty, setDetailQty] = useState(1);
   const [submittedOrderInfo, setSubmittedOrderInfo] = useState<{
     orderRef: string;
     total: number;
     customerName: string;
+    orderMode: 'takeaway' | 'dine_in';
+    tableLabel?: string;
+    items: ClientCartItem[];
   } | null>(null);
 
   const channelRef = React.useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -226,6 +231,8 @@ export const PublicCustomerScreenPage: React.FC = () => {
     const orderRef = `#${Math.floor(10 + Math.random() * 90)}`;
     const customerName = clientNameInput.trim() || 'Consumidor Final';
     const orderTotal = Number(clientTotal.toFixed(2));
+    const effectiveMode: 'takeaway' | 'dine_in' = needsOrderTicket ? orderMode : 'takeaway';
+    const effectiveTable = effectiveMode === 'dine_in' ? tableLabel.trim() || 'Mesa 1' : null;
     const itemsPayload = clientCart.map((c) => ({
       product_id: c.product.id,
       name: c.product.name,
@@ -233,7 +240,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
       price: Number(c.product.sale_price),
     }));
 
-    // 1. Guardar en base de datos para entrega garantizada al vendedor específico
+    // 1. Guardar en base de datos para entrega garantizada al módulo Órdenes y al POS del vendedor
     const { data: inserted } = await supabase
       .from('client_screen_orders')
       .insert({
@@ -241,6 +248,8 @@ export const PublicCustomerScreenPage: React.FC = () => {
         seller_id: sellerId || 'owner',
         order_ref: orderRef,
         customer_name: customerName,
+        order_mode: effectiveMode,
+        table_label: effectiveTable,
         items: itemsPayload,
         total: orderTotal,
         status: 'pending',
@@ -253,6 +262,8 @@ export const PublicCustomerScreenPage: React.FC = () => {
       id: inserted?.id,
       orderRef,
       customerName,
+      orderMode: effectiveMode,
+      tableLabel: effectiveTable || '',
       total: orderTotal,
       items: itemsPayload,
     };
@@ -277,6 +288,9 @@ export const PublicCustomerScreenPage: React.FC = () => {
       orderRef,
       total: orderTotal,
       customerName,
+      orderMode: effectiveMode,
+      tableLabel: effectiveTable || undefined,
+      items: [...clientCart],
     });
     setClientCart([]);
     setClientNameInput('');
@@ -332,26 +346,43 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
       {/* MODO 1B: ORDEN ENVIADA DESDE PANTALLA CLIENTE */}
       {visor.status !== 'paid' && visor.status !== 'cart' && submittedOrderInfo && (
-        <main className="flex-1 flex items-center justify-center py-10">
-          <div className="max-w-lg w-full rounded-3xl bg-white border-2 border-sky-300 p-8 text-center shadow-xl space-y-5">
-            <div className="w-16 h-16 rounded-2xl bg-sky-100 text-sky-700 mx-auto flex items-center justify-center">
-              <Ticket className="w-9 h-9" />
+        <main className="flex-1 flex items-center justify-center py-6">
+          <div className="max-w-lg w-full rounded-3xl bg-white border-2 border-sky-300 p-7 text-center shadow-xl space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-sky-100 text-sky-700 mx-auto flex items-center justify-center">
+              <Ticket className="w-8 h-8" />
             </div>
             <div>
               <span className="text-xs font-black uppercase tracking-widest text-sky-600">
-                {needsOrderTicket ? 'Orden Generada' : 'Pedido Enviado a Caja'}
+                Ticket de Orden Generado
               </span>
               <h2 className="text-4xl font-black text-slate-900 mt-1">
-                {needsOrderTicket ? `ORDEN ${submittedOrderInfo.orderRef}` : '¡Pedido Recibido!'}
+                ORDEN {submittedOrderInfo.orderRef}
               </h2>
+              <div className="mt-2 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-sky-50 border border-sky-200 text-xs font-extrabold text-sky-800">
+                {submittedOrderInfo.orderMode === 'dine_in'
+                  ? `Para la Mesa (${submittedOrderInfo.tableLabel || 'Mesa 1'})`
+                  : 'Para Llevar / Retirar en Caja'}
+              </div>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              {needsOrderTicket
-                ? `Tu pedido ya llegó a ${activeSeller}. Pasa por caja para abonar (${formatCurrency(submittedOrderInfo.total, currency)}) y recibir tu ticket oficial.`
-                : `Tu pedido ya llegó al asesor (${activeSeller}). Acércate a caja para elegir tu forma de pago (QR, Efectivo o Tarjeta) y recibir tu comprobante.`}
+
+            <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-left space-y-1.5 max-h-40 overflow-y-auto">
+              {submittedOrderInfo.items.map((it, idx) => (
+                <div key={idx} className="flex justify-between text-xs text-slate-700">
+                  <span className="font-bold">
+                    {it.qty}x {it.product.name}
+                  </span>
+                  <span className="font-extrabold">
+                    {formatCurrency(Number(it.product.sale_price) * it.qty, currency)}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Muestra este ticket en caja a <strong>{activeSeller}</strong> para abonar por QR, Efectivo o Tarjeta y recibir tu pedido.
             </p>
             <div className="bg-sky-50 rounded-2xl p-4 border border-sky-200">
-              <span className="text-xs text-sky-700 font-bold block">Total Estimado</span>
+              <span className="text-xs text-sky-700 font-bold block">Total a Pagar</span>
               <span className="text-3xl font-black text-sky-900">
                 {formatCurrency(submittedOrderInfo.total, currency)}
               </span>
@@ -591,6 +622,56 @@ export const PublicCustomerScreenPage: React.FC = () => {
                     </div>
                   ))}
                 </div>
+
+                {needsOrderTicket && (
+                  <div className="space-y-2">
+                    <label className="block text-[11px] font-bold text-slate-500">
+                      ¿Dónde consumirás tu pedido?
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setOrderMode('dine_in')}
+                        className={`py-2 px-3 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
+                          orderMode === 'dine_in'
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        Para la Mesa
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOrderMode('takeaway')}
+                        className={`py-2 px-3 rounded-xl text-xs font-black border cursor-pointer transition-colors ${
+                          orderMode === 'takeaway'
+                            ? 'bg-sky-600 text-white border-sky-600'
+                            : 'bg-slate-50 text-slate-700 border-slate-200'
+                        }`}
+                      >
+                        Para Llevar
+                      </button>
+                    </div>
+                    {orderMode === 'dine_in' && (
+                      <div className="flex flex-wrap gap-1 pt-1">
+                        {['Mesa 1', 'Mesa 2', 'Mesa 3', 'Mesa 4', 'Mesa 5', 'Mesa 6', 'Mesa 7', 'Mesa 8'].map((m) => (
+                          <button
+                            key={m}
+                            type="button"
+                            onClick={() => setTableLabel(m)}
+                            className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                              tableLabel === m
+                                ? 'bg-sky-100 text-sky-800 border-sky-400'
+                                : 'bg-white text-slate-600 border-slate-200'
+                            }`}
+                          >
+                            {m}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <div>
                   <label className="block text-[11px] font-bold text-slate-500 mb-1">
