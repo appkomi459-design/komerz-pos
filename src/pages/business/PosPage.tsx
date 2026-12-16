@@ -2209,6 +2209,37 @@ export const PosPage: React.FC = () => {
                     />
                   </div>
                 </div>
+
+                {/* 4. Stock Inicial y Stock Mínimo */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                      Stock Inicial
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="0"
+                      value={newProdStock}
+                      onChange={(e) => setNewProdStock(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
+                      Stock Mínimo
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="5"
+                      value={newProdMinStock}
+                      onChange={(e) => setNewProdMinStock(e.target.value)}
+                      className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
               </div>
 
               {/* COLUMNA DERECHA: CÓDIGO DE BARRAS, SKU, NOMBRE, DESCRIPCIÓN Y STOCK */}
@@ -2308,37 +2339,6 @@ export const PosPage: React.FC = () => {
                   value={newProdUnit}
                   onChange={setNewProdUnit}
                 />
-
-                {/* 4. Stock Inicial y Stock Mínimo */}
-                <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div>
-                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
-                      Stock Inicial
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="0"
-                      value={newProdStock}
-                      onChange={(e) => setNewProdStock(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
-                      Stock Mínimo
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      placeholder="5"
-                      value={newProdMinStock}
-                      onChange={(e) => setNewProdMinStock(e.target.value)}
-                      className="w-full bg-slate-50 dark:bg-zinc-800 text-slate-900 dark:text-zinc-100 text-xs font-bold rounded-xl border border-slate-300 dark:border-zinc-700 px-3 py-2.5 focus:outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
               </div>
             </div>
 
