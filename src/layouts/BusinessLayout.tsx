@@ -377,6 +377,7 @@ export const BusinessLayout: React.FC = () => {
         items: [
           { name: t('nav.reports', 'Reportes'), path: '/app/reports', icon: BarChart3, activeGradient: 'bg-gradient-to-r from-[#2980b9] to-[#2c3e50] shadow-blue-600/30 text-white' },
           { name: t('nav.employees', 'Vendedores'), path: '/app/employees', icon: Users, activeGradient: 'bg-gradient-to-r from-blue-600 to-indigo-700 shadow-blue-600/30 text-white' },
+          { name: t('nav.stock_control', 'Control Stock'), path: '/app/stock-control', icon: Boxes, activeGradient: 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-600/30 text-white' },
           { name: t('nav.seller_reports', 'Reporte Vendedores'), path: '/app/seller-reports', icon: TrendingUp, activeGradient: 'bg-gradient-to-r from-[#11998e] to-[#38ef7d] shadow-emerald-600/30 text-white' },
           { name: t('nav.branches', 'Sucursales'), path: '/app/branches', icon: Building2, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
         ],

@@ -51,6 +51,12 @@ import { ScanResultCard, type ScanResultData } from '@/components/common/ScanRes
 import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
+import {
+  isSecondaryBranchSession,
+  applyBranchStockOverlay,
+  upsertBranchStock,
+  type BranchStockRow,
+} from '@/utils/branchStock';
 
 interface CartItem {
   product: Product;
@@ -65,9 +71,12 @@ interface CartItem {
 }
 
 export const PosPage: React.FC = () => {
-  const { activeBusiness, settings, mainBranch, activeMembership, updateSettings } = useBusiness();
+  const { activeBusiness, settings, mainBranch, activeMembership, currentRole, updateSettings } = useBusiness();
   const { user } = useAuth();
   const { t } = useLanguage();
+
+  const activeBranchId = activeMembership?.branch_id || mainBranch?.id || null;
+  const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
 
   // Giro / Tipo de negocio activo con detección inteligente
   const businessType: BusinessType | string = useMemo(() => {
@@ -513,7 +522,7 @@ export const PosPage: React.FC = () => {
     if (!activeBusiness) return;
     try {
       setLoading(true);
-      const [prodRes, catRes, custRes] = await Promise.all([
+      const [prodRes, catRes, custRes, branchStockRes] = await Promise.all([
         supabase
           .from('products')
           .select('*')
@@ -530,10 +539,27 @@ export const PosPage: React.FC = () => {
           .select('id, name, identification')
           .eq('business_id', activeBusiness.id)
           .eq('is_active', true)
-          .order('name', { ascending: true })
+          .order('name', { ascending: true }),
+        isSecondaryBranch && activeBranchId
+          ? supabase
+              .from('branch_stocks')
+              .select('*')
+              .eq('business_id', activeBusiness.id)
+              .eq('branch_id', activeBranchId)
+          : Promise.resolve({ data: [] as BranchStockRow[] }),
       ]);
 
-      if (prodRes.data) setProducts(prodRes.data as Product[]);
+      if (prodRes.data) {
+        const branchStocks = (branchStockRes?.data || []) as BranchStockRow[];
+        const resolved = applyBranchStockOverlay(
+          prodRes.data as (Product & { branch_id?: string | null })[],
+          branchStocks,
+          activeBranchId,
+          mainBranch?.id,
+          isSecondaryBranch
+        );
+        setProducts(resolved as Product[]);
+      }
       if (catRes.data) setCategories(catRes.data);
       if (custRes.data) setAvailableCustomers(custRes.data);
     } catch (err) {
@@ -954,13 +980,23 @@ export const PosPage: React.FC = () => {
           total_price: item.product.sale_price * item.quantity,
         });
 
-        // Reduce stock in products table
-        await supabase
-          .from('products')
-          .update({
-            stock: Math.max(0, item.product.stock - item.quantity),
-          })
-          .eq('id', item.product.id);
+        // Reduce stock in branch_stocks (sucursal secundaria) or products (sucursal principal)
+        const nextStock = Math.max(0, item.product.stock - item.quantity);
+        if (isSecondaryBranch && activeBranchId) {
+          await upsertBranchStock({
+            businessId: activeBusiness.id,
+            branchId: activeBranchId,
+            productId: item.product.id,
+            stock: nextStock,
+          });
+        } else {
+          await supabase
+            .from('products')
+            .update({
+              stock: nextStock,
+            })
+            .eq('id', item.product.id);
+        }
       }
 
       // 3. Log audit event
@@ -1093,20 +1129,24 @@ export const PosPage: React.FC = () => {
           : '';
       const finalDescription = [clothingMeta, newProdDescription.trim()].filter(Boolean).join(' — ');
 
+      const initialStockVal = parseFloat(newProdStock) || 0;
+      const minStockVal = parseFloat(newProdMinStock) || 5;
+
       const { data, error } = await supabase
         .from('products')
         .insert({
           business_id: activeBusiness.id,
+          branch_id: isSecondaryBranch && activeBranchId ? activeBranchId : null,
           category_id: newProdCategoryId || null,
           name: newProdName.trim(),
           description: finalDescription || null,
           unit: newProdUnit.trim() || unitConfig.defaultUnit,
           sale_price: parseFloat(newProdPrice) || 0,
           cost_price: parseFloat(newProdCost) || 0,
-          stock: parseFloat(newProdStock) || 0,
+          stock: isSecondaryBranch ? 0 : initialStockVal,
           sku: generatedSku,
           barcode: newProdBarcode.trim() || null,
-          min_stock: parseFloat(newProdMinStock) || 5,
+          min_stock: minStockVal,
           expiration_date: newProdExpirationDate || null,
           image_url: newProdImage || null,
           is_active: true,
@@ -1115,6 +1155,17 @@ export const PosPage: React.FC = () => {
         .single();
 
       if (error) throw error;
+
+      if (isSecondaryBranch && activeBranchId && data) {
+        await upsertBranchStock({
+          businessId: activeBusiness.id,
+          branchId: activeBranchId,
+          productId: data.id,
+          stock: initialStockVal,
+          minStock: minStockVal,
+          expirationDate: newProdExpirationDate || null,
+        });
+      }
 
       setIsNewProductModalOpen(false);
       setNewProdName('');
@@ -1134,7 +1185,10 @@ export const PosPage: React.FC = () => {
 
       await fetchCatalog();
       if (data) {
-        addToCart(data as Product);
+        addToCart({
+          ...(data as Product),
+          stock: initialStockVal,
+        });
       }
     } catch (err: any) {
       appNotify(`Error al crear producto: ${err.message}`, 'error', 'Error al crear');
@@ -1154,12 +1208,21 @@ export const PosPage: React.FC = () => {
       if (addQty <= 0) return;
 
       const newTotal = stockModalProduct.stock + addQty;
-      const { error } = await supabase
-        .from('products')
-        .update({ stock: newTotal })
-        .eq('id', stockModalProduct.id);
+      if (isSecondaryBranch && activeBranchId && activeBusiness?.id) {
+        await upsertBranchStock({
+          businessId: activeBusiness.id,
+          branchId: activeBranchId,
+          productId: stockModalProduct.id,
+          stock: newTotal,
+        });
+      } else {
+        const { error } = await supabase
+          .from('products')
+          .update({ stock: newTotal })
+          .eq('id', stockModalProduct.id);
 
-      if (error) throw error;
+        if (error) throw error;
+      }
 
       setStockModalProduct(null);
       setStockToAdd('10');

@@ -49,13 +49,21 @@ import { PlanLimitModal } from '@/components/subscription/PlanLimitModal';
 import { appNotify } from '@/utils/appNotify';
 import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
+import {
+  isSecondaryBranchSession,
+  applyBranchStockOverlay,
+  upsertBranchStock,
+  type BranchStockRow,
+} from '@/utils/branchStock';
 
 export const ProductsPage: React.FC = () => {
-  const { activeBusiness, settings, currentRole, subscription } = useBusiness();
+  const { activeBusiness, settings, currentRole, subscription, mainBranch, activeMembership } = useBusiness();
   const planLimits = getPlanLimits(subscription);
   const [limitModalOpen, setLimitModalOpen] = useState(false);
   const { t } = useLanguage();
   const isCashier = currentRole === 'cashier';
+  const activeBranchId = activeMembership?.branch_id || mainBranch?.id || null;
+  const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -172,7 +180,7 @@ export const ProductsPage: React.FC = () => {
     try {
       setLoading(true);
 
-      const [prodsRes, catsRes] = await Promise.all([
+      const [prodsRes, catsRes, branchStockRes] = await Promise.all([
         supabase
           .from('products')
           .select('*, category:categories(*)')
@@ -183,9 +191,26 @@ export const ProductsPage: React.FC = () => {
           .select('*')
           .eq('business_id', activeBusiness.id)
           .eq('is_active', true),
+        isSecondaryBranch && activeBranchId
+          ? supabase
+              .from('branch_stocks')
+              .select('*')
+              .eq('business_id', activeBusiness.id)
+              .eq('branch_id', activeBranchId)
+          : Promise.resolve({ data: [] as BranchStockRow[] }),
       ]);
 
-      if (prodsRes.data) setProducts(prodsRes.data as Product[]);
+      if (prodsRes.data) {
+        const branchStocks = (branchStockRes?.data || []) as BranchStockRow[];
+        const resolved = applyBranchStockOverlay(
+          prodsRes.data as (Product & { branch_id?: string | null })[],
+          branchStocks,
+          activeBranchId,
+          mainBranch?.id,
+          isSecondaryBranch
+        );
+        setProducts(resolved as Product[]);
+      }
       if (catsRes.data) setCategories(catsRes.data as Category[]);
     } catch (err) {
       console.error('Error fetching products:', err);
@@ -248,29 +273,48 @@ export const ProductsPage: React.FC = () => {
           : '';
       const finalDescription = [clothingMeta, description.trim()].filter(Boolean).join(' — ');
 
-      const { error: insertError } = await supabase.from('products').insert({
-        business_id: activeBusiness.id,
-        category_id: categoryId || null,
-        name: name.trim(),
-        description: finalDescription || null,
-        unit: unit.trim() || unitConfig.defaultUnit,
-        sku: generatedSku,
-        barcode: barcode.trim() || null,
-        cost_price: parseFloat(costPrice) || 0,
-        sale_price: parseFloat(salePrice) || 0,
-        stock: parseFloat(stock) || 0,
-        min_stock: parseFloat(minStock) || 5,
-        expiration_date: expirationDate || null,
-        m2_per_box: m2PerBox ? parseFloat(m2PerBox) : null,
-        active_ingredient: activeIngredient.trim() || null,
-        batch_number: batchNumber.trim() || null,
-        wholesale_min_qty: wholesaleMinQty ? parseFloat(wholesaleMinQty) : null,
-        wholesale_price: wholesalePrice ? parseFloat(wholesalePrice) : null,
-        image_url: productImage || null,
-        is_active: true,
-      });
+      const initialStockVal = parseFloat(stock) || 0;
+      const minStockVal = parseFloat(minStock) || 5;
+
+      const { data: createdProd, error: insertError } = await supabase
+        .from('products')
+        .insert({
+          business_id: activeBusiness.id,
+          branch_id: isSecondaryBranch && activeBranchId ? activeBranchId : null,
+          category_id: categoryId || null,
+          name: name.trim(),
+          description: finalDescription || null,
+          unit: unit.trim() || unitConfig.defaultUnit,
+          sku: generatedSku,
+          barcode: barcode.trim() || null,
+          cost_price: parseFloat(costPrice) || 0,
+          sale_price: parseFloat(salePrice) || 0,
+          stock: isSecondaryBranch ? 0 : initialStockVal,
+          min_stock: minStockVal,
+          expiration_date: expirationDate || null,
+          m2_per_box: m2PerBox ? parseFloat(m2PerBox) : null,
+          active_ingredient: activeIngredient.trim() || null,
+          batch_number: batchNumber.trim() || null,
+          wholesale_min_qty: wholesaleMinQty ? parseFloat(wholesaleMinQty) : null,
+          wholesale_price: wholesalePrice ? parseFloat(wholesalePrice) : null,
+          image_url: productImage || null,
+          is_active: true,
+        })
+        .select('id')
+        .single();
 
       if (insertError) throw insertError;
+
+      if (isSecondaryBranch && activeBranchId && createdProd) {
+        await upsertBranchStock({
+          businessId: activeBusiness.id,
+          branchId: activeBranchId,
+          productId: createdProd.id,
+          stock: initialStockVal,
+          minStock: minStockVal,
+          expirationDate: expirationDate || null,
+        });
+      }
 
       // Reset form
       setName('');
@@ -351,30 +395,41 @@ export const ProductsPage: React.FC = () => {
 
     try {
       setUpdating(true);
-      const { error: updateErr } = await supabase
-        .from('products')
-        .update({
-          name: editName.trim(),
-          description: editDescription.trim() || null,
-          unit: editUnit.trim() || unitConfig.defaultUnit,
-          category_id: editCategoryId || null,
-          sku: editSku.trim() || null,
-          barcode: editBarcode.trim() || null,
-          cost_price: parseFloat(editCostPrice) || 0,
-          sale_price: parseFloat(editSalePrice) || 0,
+      if (isSecondaryBranch && activeBranchId && activeBusiness?.id) {
+        await upsertBranchStock({
+          businessId: activeBusiness.id,
+          branchId: activeBranchId,
+          productId: editingProduct.id,
           stock: parseFloat(editStock) || 0,
-          min_stock: parseFloat(editMinStock) || 5,
-          expiration_date: editExpirationDate || null,
-          m2_per_box: editM2PerBox ? parseFloat(editM2PerBox) : null,
-          active_ingredient: editActiveIngredient.trim() || null,
-          batch_number: editBatchNumber.trim() || null,
-          wholesale_min_qty: editWholesaleMinQty ? parseFloat(editWholesaleMinQty) : null,
-          wholesale_price: editWholesalePrice ? parseFloat(editWholesalePrice) : null,
-          image_url: editProductImage || null,
-        })
-        .eq('id', editingProduct.id);
+          minStock: parseFloat(editMinStock) || 5,
+          expirationDate: editExpirationDate || null,
+        });
+      } else {
+        const { error: updateErr } = await supabase
+          .from('products')
+          .update({
+            name: editName.trim(),
+            description: editDescription.trim() || null,
+            unit: editUnit.trim() || unitConfig.defaultUnit,
+            category_id: editCategoryId || null,
+            sku: editSku.trim() || null,
+            barcode: editBarcode.trim() || null,
+            cost_price: parseFloat(editCostPrice) || 0,
+            sale_price: parseFloat(editSalePrice) || 0,
+            stock: parseFloat(editStock) || 0,
+            min_stock: parseFloat(editMinStock) || 5,
+            expiration_date: editExpirationDate || null,
+            m2_per_box: editM2PerBox ? parseFloat(editM2PerBox) : null,
+            active_ingredient: editActiveIngredient.trim() || null,
+            batch_number: editBatchNumber.trim() || null,
+            wholesale_min_qty: editWholesaleMinQty ? parseFloat(editWholesaleMinQty) : null,
+            wholesale_price: editWholesalePrice ? parseFloat(editWholesalePrice) : null,
+            image_url: editProductImage || null,
+          })
+          .eq('id', editingProduct.id);
 
-      if (updateErr) throw updateErr;
+        if (updateErr) throw updateErr;
+      }
 
       setEditingProduct(null);
       await fetchProductsAndCategories();
@@ -687,7 +742,7 @@ export const ProductsPage: React.FC = () => {
           </button>
 
           {/* Botón Nuevo Producto */}
-          {!isCashier && (
+          {(!isCashier || isSecondaryBranch) && (
             <button
               onClick={() => {
                 if (products.length >= planLimits.maxProducts) {
@@ -1044,7 +1099,7 @@ export const ProductsPage: React.FC = () => {
                         <Badge variant={p.is_active ? 'emerald' : 'gray'} size="sm">{p.is_active ? 'ACTIVO' : 'INACT.'}</Badge>
                       </div>
                     </div>
-                    {!isCashier ? (
+                    {(!isCashier || isSecondaryBranch) ? (
                       <div className="flex flex-col gap-1.5 flex-shrink-0">
                         <button onClick={() => handleOpenEdit(p)} className="w-9 h-9 rounded-xl border border-blue-200 dark:border-blue-900/60 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-blue-700 dark:text-blue-300 flex items-center justify-center transition-all cursor-pointer active:scale-90" title="Editar">
                           <Edit3 className="w-4 h-4 stroke-[2.5]" />
