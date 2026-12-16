@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import {
-  FileText, Plus, Search, Printer, Truck, CheckCircle2, Trash2, X, ShoppingBag,
+  FileText, Plus, Search, Printer, Truck, CheckCircle2, Trash2, X, ShoppingBag, MessageCircle,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -257,6 +257,214 @@ export const QuotesPage: React.FC = () => {
     navigate('/app/deliveries');
   };
 
+  const generateQuoteImageBlob = (q: QuoteRecord): Promise<Blob | null> => {
+    return new Promise((resolve) => {
+      const width = 900;
+      const rowHeight = 46;
+      const headerHeight = 250;
+      const footerHeight = q.notes ? 230 : 185;
+      const height = headerHeight + Math.max(1, q.items.length) * rowHeight + footerHeight;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return resolve(null);
+
+      // Fondo blanco
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, width, height);
+
+      // Barra superior azul
+      const grad = ctx.createLinearGradient(0, 0, width, 125);
+      grad.addColorStop(0, '#0284c7');
+      grad.addColorStop(1, '#4f46e5');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, 125);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 30px Arial, sans-serif';
+      ctx.fillText(activeBusiness?.name || 'Komerz POS', 36, 52);
+
+      ctx.font = '16px Arial, sans-serif';
+      ctx.fillStyle = '#e0f2fe';
+      const bizMeta = [activeBusiness?.address, activeBusiness?.phone ? `Tel: ${activeBusiness.phone}` : '']
+        .filter(Boolean)
+        .join(' · ');
+      ctx.fillText(bizMeta || 'Cotización / Proforma Oficial', 36, 84);
+
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#bae6fd';
+      ctx.font = 'bold 14px Arial, sans-serif';
+      ctx.fillText('COTIZACIÓN / PROFORMA', width - 36, 40);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 28px Arial, sans-serif';
+      ctx.fillText(q.quote_number, width - 36, 74);
+      ctx.font = '14px Arial, sans-serif';
+      ctx.fillText(
+        `Fecha: ${new Date(q.created_at).toLocaleDateString('es-BO')}${q.valid_until ? ` · Válida hasta: ${q.valid_until}` : ''}`,
+        width - 36,
+        102
+      );
+      ctx.textAlign = 'left';
+
+      // Caja cliente
+      ctx.fillStyle = '#f8fafc';
+      ctx.strokeStyle = '#e2e8f0';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(36, 145, width - 72, 62);
+      ctx.strokeRect(36, 145, width - 72, 62);
+
+      ctx.fillStyle = '#0f172a';
+      ctx.font = 'bold 17px Arial, sans-serif';
+      ctx.fillText(`Cliente: ${q.customer_name}`, 52, 174);
+      ctx.fillStyle = '#475569';
+      ctx.font = '14px Arial, sans-serif';
+      const custSub = [
+        q.customer_nit ? `NIT/CI: ${q.customer_nit}` : '',
+        q.customer_phone ? `Tel: ${q.customer_phone}` : '',
+      ]
+        .filter(Boolean)
+        .join('   |   ');
+      ctx.fillText(custSub || 'Presupuesto sujeto a disponibilidad de stock', 52, 196);
+
+      // Cabecera tabla
+      let y = 225;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(36, y, width - 72, 38);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 14px Arial, sans-serif';
+      ctx.fillText('CANT.', 50, y + 24);
+      ctx.fillText('DESCRIPCIÓN', 145, y + 24);
+      ctx.textAlign = 'right';
+      ctx.fillText('P. UNIT.', 710, y + 24);
+      ctx.fillText('SUBTOTAL', width - 50, y + 24);
+      ctx.textAlign = 'left';
+
+      y += 38;
+      q.items.forEach((item, idx) => {
+        if (idx % 2 === 1) {
+          ctx.fillStyle = '#f8fafc';
+          ctx.fillRect(36, y, width - 72, rowHeight);
+        }
+        ctx.strokeStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(36, y + rowHeight);
+        ctx.lineTo(width - 36, y + rowHeight);
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 15px Arial, sans-serif';
+        ctx.fillText(`${item.qty} ${item.unit || ''}`.trim(), 50, y + 29);
+
+        ctx.font = '15px Arial, sans-serif';
+        const label = item.name.length > 42 ? item.name.slice(0, 40) + '...' : item.name;
+        ctx.fillText(label, 145, y + 29);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#475569';
+        ctx.fillText(formatCurrency(item.price, currency), 710, y + 29);
+        ctx.fillStyle = '#0f172a';
+        ctx.font = 'bold 15px Arial, sans-serif';
+        ctx.fillText(formatCurrency(item.subtotal, currency), width - 50, y + 29);
+        ctx.textAlign = 'left';
+
+        y += rowHeight;
+      });
+
+      // Totales
+      y += 22;
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#475569';
+      ctx.font = '16px Arial, sans-serif';
+      ctx.fillText(`Subtotal: ${formatCurrency(q.subtotal, currency)}`, width - 50, y + 18);
+
+      if (q.discount > 0) {
+        y += 26;
+        ctx.fillStyle = '#059669';
+        ctx.fillText(`Descuento: -${formatCurrency(q.discount, currency)}`, width - 50, y + 18);
+      }
+
+      y += 36;
+      ctx.fillStyle = '#e0f2fe';
+      ctx.fillRect(width - 340, y - 4, 304, 48);
+      ctx.fillStyle = '#0369a1';
+      ctx.font = 'bold 22px Arial, sans-serif';
+      ctx.fillText(`TOTAL: ${formatCurrency(q.total, currency)}`, width - 50, y + 27);
+      ctx.textAlign = 'left';
+
+      if (q.notes) {
+        ctx.fillStyle = '#475569';
+        ctx.font = '14px Arial, sans-serif';
+        ctx.fillText(`Notas: ${q.notes.slice(0, 95)}`, 36, y + 72);
+      }
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '13px Arial, sans-serif';
+      ctx.fillText('Generado con Komerz POS · ¡Gracias por su preferencia!', 36, height - 24);
+
+      canvas.toBlob((blob) => resolve(blob), 'image/png');
+    });
+  };
+
+  const sendQuoteWhatsApp = async (q: QuoteRecord) => {
+    try {
+      const blob = await generateQuoteImageBlob(q);
+      const cleanPhone = (q.customer_phone || '').replace(/\D/g, '');
+      const textMsg =
+        `Hola ${q.customer_name}, te compartimos tu *Proforma ${q.quote_number}* de *${activeBusiness?.name || 'nuestro negocio'}* ` +
+        `por un total de *${formatCurrency(q.total, currency)}*.` +
+        (q.valid_until ? ` Válida hasta: ${q.valid_until}.` : '');
+
+      if (blob) {
+        const file = new File([blob], `Proforma-${q.quote_number}.png`, { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({
+            files: [file],
+            title: `Proforma ${q.quote_number}`,
+            text: textMsg,
+          });
+          return;
+        }
+
+        // En PC: copiar imagen al portapapeles (si el navegador lo permite) y descargar PNG + abrir WhatsApp
+        let copiedToClipboard = false;
+        try {
+          if (navigator.clipboard && 'write' in navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            copiedToClipboard = true;
+          }
+        } catch {
+          copiedToClipboard = false;
+        }
+
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Proforma-${q.quote_number}.png`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        appNotify(
+          copiedToClipboard
+            ? 'Imagen copiada y descargada. En WhatsApp presiona Ctrl+V para enviarla.'
+            : 'Imagen descargada. Adjúntala en el chat de WhatsApp que se abrió.',
+          'success',
+          'Proforma lista para WhatsApp'
+        );
+      }
+
+      const encoded = encodeURIComponent(textMsg);
+      window.open(cleanPhone ? `https://wa.me/${cleanPhone}?text=${encoded}` : `https://wa.me/?text=${encoded}`, '_blank');
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        appNotify('No se pudo compartir la imagen, intenta descargar el PDF', 'warning');
+      }
+    }
+  };
+
   const printQuotePDF = (q: QuoteRecord) => {
     const win = window.open('', '_blank', 'width=850,height=900');
     if (!win) {
@@ -415,6 +623,13 @@ export const QuotesPage: React.FC = () => {
                   <span className="text-lg font-black text-slate-900">{formatCurrency(q.total, currency)}</span>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  <button
+                    onClick={() => sendQuoteWhatsApp(q)}
+                    className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 shadow-sm"
+                    title="Enviar imagen de cotización por WhatsApp"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                  </button>
                   <button
                     onClick={() => printQuotePDF(q)}
                     className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1"

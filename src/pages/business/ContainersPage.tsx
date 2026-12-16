@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { PackageCheck, Plus, CheckCircle2, Trash2, RotateCcw } from 'lucide-react';
+import { PackageCheck, Plus, CheckCircle2, Trash2, RotateCcw, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { Card } from '@/components/ui/Card';
@@ -202,6 +202,19 @@ export const ContainersPage: React.FC = () => {
                 <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
                   {pending > 0 ? (
                     <>
+                      <button
+                        onClick={() => {
+                          const phone = (l.customer_phone || '').replace(/\D/g, '');
+                          const msg = encodeURIComponent(
+                            `Hola ${l.customer_name}, te saludamos de *${activeBusiness?.name || 'nuestro negocio'}*. ` +
+                              `Te recordamos que tienes *${pending}* envase(s) pendiente(s) de devolución (${l.container_type}). ¡Muchas gracias!`
+                          );
+                          window.open(phone ? `https://wa.me/${phone}?text=${msg}` : `https://wa.me/?text=${msg}`, '_blank');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center gap-1"
+                      >
+                        <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+                      </button>
                       <button
                         onClick={() => registerReturnOne(l, false)}
                         className="px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-bold flex items-center gap-1"
