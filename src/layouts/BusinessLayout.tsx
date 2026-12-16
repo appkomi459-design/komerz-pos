@@ -179,7 +179,7 @@ export const BusinessLayout: React.FC = () => {
             .from('client_screen_orders')
             .select('*', { count: 'exact', head: true })
             .eq('business_id', activeBusiness.id)
-            .eq('status', 'pending'),
+            .in('status', ['pending', 'loaded']),
           supabase
             .from('products')
             .select('id, stock, min_stock, expiration_date')
@@ -280,7 +280,7 @@ export const BusinessLayout: React.FC = () => {
       )
       .subscribe();
 
-    const pollTimer = setInterval(loadPendingOrders, 10000);
+    const pollTimer = setInterval(loadPendingOrders, 5000);
 
     return () => {
       active = false;
@@ -786,6 +786,36 @@ export const BusinessLayout: React.FC = () => {
                 <Shield className="w-3.5 h-3.5 text-purple-500" />
                 <span>Super Admin</span>
               </Link>
+            )}
+
+            {pendingClientOrdersCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/app/orders')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black shadow-sm shadow-sky-600/25 cursor-pointer animate-pulse"
+                title="Tienes órdenes pendientes de cobro"
+              >
+                <ClipboardList className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Órdenes</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-white text-sky-700 text-[10px] font-black leading-none">
+                  {pendingClientOrdersCount}
+                </span>
+              </button>
+            )}
+
+            {pendingOrdersCount > 0 && (
+              <button
+                type="button"
+                onClick={() => navigate('/app/catalog-orders')}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black shadow-sm shadow-emerald-600/25 cursor-pointer animate-pulse"
+                title="Tienes pedidos de WhatsApp pendientes"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">WhatsApp</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-white text-emerald-700 text-[10px] font-black leading-none">
+                  {pendingOrdersCount}
+                </span>
+              </button>
             )}
 
             {/* Notifications Bell */}
