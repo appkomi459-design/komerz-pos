@@ -279,7 +279,23 @@ export const PosPage: React.FC = () => {
   // Quick modals state (Nuevo Producto Horizontal)
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [isCustomerScreenModalOpen, setIsCustomerScreenModalOpen] = useState(false);
+  const [incomingClientOrder, setIncomingClientOrder] = useState<{
+    orderRef: string;
+    customerName: string;
+    total: number;
+    items: Array<{ product_id: string; name: string; qty: number; price: number }>;
+  } | null>(null);
   const visorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const productsRef = useRef<Product[]>([]);
+  const cartLengthRef = useRef(0);
+
+  useEffect(() => {
+    productsRef.current = products;
+  }, [products]);
+
+  useEffect(() => {
+    cartLengthRef.current = cart.length;
+  }, [cart.length]);
 
   const sellerDisplayName = useMemo(() => {
     try {
@@ -297,10 +313,47 @@ export const PosPage: React.FC = () => {
     return `${window.location.origin}/visor/${activeBusiness.id}/${sellerKey}?v=${encodeURIComponent(sellerDisplayName)}`;
   }, [activeBusiness?.id, user?.id, sellerDisplayName]);
 
+  const loadIncomingOrderIntoCart = (orderPayload: {
+    orderRef: string;
+    customerName: string;
+    total: number;
+    items: Array<{ product_id: string; name: string; qty: number; price: number }>;
+  }) => {
+    const newCartItems: CartItem[] = [];
+    orderPayload.items.forEach((it) => {
+      const prod = productsRef.current.find((p) => p.id === it.product_id);
+      if (prod) {
+        newCartItems.push({ product: prod, quantity: it.qty });
+      }
+    });
+    if (newCartItems.length > 0) {
+      setCart(newCartItems);
+      if (orderPayload.customerName && orderPayload.customerName !== 'Consumidor Final') {
+        setCustomerName(orderPayload.customerName);
+      }
+      setIncomingClientOrder(null);
+      appNotify(`Pedido ${orderPayload.orderRef} cargado al carrito. Elige el método de pago para cobrar.`, 'success', 'Pantalla Cliente');
+    }
+  };
+
   useEffect(() => {
     if (!activeBusiness?.id) return;
     const channelName = `pos-visor-${activeBusiness.id}-${user?.id || 'owner'}`;
     const ch = supabase.channel(channelName);
+    ch.on('broadcast', { event: 'client_order_submitted' }, ({ payload }) => {
+      const incoming = payload as {
+        orderRef: string;
+        customerName: string;
+        total: number;
+        items: Array<{ product_id: string; name: string; qty: number; price: number }>;
+      };
+      if (cartLengthRef.current === 0) {
+        loadIncomingOrderIntoCart(incoming);
+      } else {
+        setIncomingClientOrder(incoming);
+        appNotify(`Nuevo pedido ${incoming.orderRef} desde Pantalla Cliente`, 'info', 'Pantalla Cliente');
+      }
+    });
     ch.subscribe();
     visorChannelRef.current = ch;
     return () => {
@@ -1517,6 +1570,35 @@ export const PosPage: React.FC = () => {
               <X className="w-4 h-4 text-white" />
             </button>
           </div>
+
+          {incomingClientOrder && (
+            <div className="mx-3 mt-3 p-3 rounded-2xl bg-emerald-50 border-2 border-emerald-300 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs font-black text-emerald-900">
+                  Pedido {incomingClientOrder.orderRef} desde Pantalla Cliente
+                </p>
+                <p className="text-[11px] text-emerald-700 truncate">
+                  {incomingClientOrder.customerName} · {formatCurrency(incomingClientOrder.total, currency)}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => loadIncomingOrderIntoCart(incomingClientOrder)}
+                  className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-black cursor-pointer"
+                >
+                  Cargar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIncomingClientOrder(null)}
+                  className="p-1 text-slate-400 hover:text-rose-500 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* 2. Barra de Cliente Compacta (Fija arriba, accesible y no compite con la lista de productos) */}
           <div className="bg-slate-100/90 dark:bg-zinc-800/90 px-3.5 py-1.5 border-b border-slate-200 dark:border-zinc-700/80 flex items-center justify-between text-xs flex-shrink-0">
