@@ -12,6 +12,7 @@ export type BusinessType =
   | 'butchery'
   | 'bakery'
   | 'icecream'
+  | 'liquor'
   | 'general';
 
 export type BusinessStatus = 'active' | 'suspended' | 'trial' | 'cancelled';

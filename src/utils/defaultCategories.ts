@@ -14,6 +14,7 @@ export const BUSINESS_TYPE_LABELS: Record<string, string> = {
   bakery: 'Panadería / Pastelería',
   icecream: 'Heladería / Gelatería',
   butchery: 'Carnicería / Frigorífico',
+  liquor: 'Licorería / Bebidas',
   retail: 'Comercio General / Retail',
   general: 'Otro Giro Comercial',
 };
@@ -98,6 +99,16 @@ export const SUGGESTED_CATEGORIES_BY_TYPE: Record<BusinessType | string, Suggest
     { name: 'Menudencias', description: 'Hígado, corazón y cortes especiales' },
     { name: 'Carbón y Condimentos', description: 'Carbón, sal parrillera y adobos' },
     { name: 'Congelados', description: 'Hamburguesas, milanesas y nuggets' },
+  ],
+  liquor: [
+    { name: 'Cervezas', description: 'Botellas, latas, packs y cajas' },
+    { name: 'Vinos y Espumantes', description: 'Tintos, blancos, rosados y champañas' },
+    { name: 'Licores y Destilados', description: 'Whisky, ron, vodka, fernet y singani' },
+    { name: 'Gaseosas y Aguas', description: 'Refrescos, energizantes y mezcladores' },
+    { name: 'Combos y Promociones', description: 'Paquetes con hielo o mezcladores' },
+    { name: 'Hielo y Vasos', description: 'Bolsas de hielo, vasos y descartables' },
+    { name: 'Snacks', description: 'Papas, maní, piqueos y cigarros' },
+    { name: 'Envases Retornables', description: 'Cajas y botellas sujetas a devolución' },
   ],
   retail: [
     { name: 'Destacados', description: 'Productos más buscados de la tienda' },

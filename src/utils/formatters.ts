@@ -92,6 +92,7 @@ export const BUSINESS_TYPES = [
   { value: 'bakery', label: 'Panadería / Pastelería (Horneadas, Peso, Porciones)' },
   { value: 'icecream', label: 'Heladería / Gelatería (Sabores, Conos, Vasos, Kilos)' },
   { value: 'butchery', label: 'Carnicería / Frigorífico (Cortes, Pesaje balanza, Kg/Lb)' },
+  { value: 'liquor', label: 'Licorería / Bebidas (Envases Retornables, Cajas, Botellas)' },
   { value: 'retail', label: 'Comercio General / Retail' },
   { value: 'general', label: 'Otro Giro Comercial' },
 ];
