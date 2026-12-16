@@ -54,6 +54,18 @@ interface ClientCartItem {
   qty: number;
 }
 
+interface ActiveClientTicket {
+  id: string;
+  order_ref: string;
+  customer_name: string;
+  order_mode: 'takeaway' | 'dine_in';
+  table_label?: string | null;
+  items: { product_id?: string; name: string; qty: number; price: number }[];
+  total: number;
+  status: 'pending' | 'loaded' | 'completed' | 'cancelled';
+  created_at: string;
+}
+
 export const PublicCustomerScreenPage: React.FC = () => {
   const { businessId, sellerId } = useParams<{ businessId: string; sellerId?: string }>();
   const [searchParams] = useSearchParams();
@@ -81,8 +93,63 @@ export const PublicCustomerScreenPage: React.FC = () => {
     tableLabel?: string;
     items: ClientCartItem[];
   } | null>(null);
+  const [activeTickets, setActiveTickets] = useState<ActiveClientTicket[]>([]);
+  const [ticketsModalOpen, setTicketsModalOpen] = useState(false);
 
   const channelRef = React.useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const ticketStorageKey = businessId ? `komerz_client_tickets_${businessId}` : '';
+
+  const readSavedTicketIds = React.useCallback((): string[] => {
+    if (!ticketStorageKey) return [];
+    try {
+      const raw = localStorage.getItem(ticketStorageKey);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+    } catch {
+      return [];
+    }
+  }, [ticketStorageKey]);
+
+  const writeSavedTicketIds = React.useCallback(
+    (ids: string[]) => {
+      if (!ticketStorageKey) return;
+      try {
+        if (ids.length === 0) {
+          localStorage.removeItem(ticketStorageKey);
+        } else {
+          localStorage.setItem(ticketStorageKey, JSON.stringify(Array.from(new Set(ids))));
+        }
+      } catch {}
+    },
+    [ticketStorageKey]
+  );
+
+  const syncActiveTickets = React.useCallback(
+    async (explicitIds?: string[]) => {
+      if (!businessId) return;
+      const ids = explicitIds ?? readSavedTicketIds();
+      if (ids.length === 0) {
+        setActiveTickets([]);
+        return;
+      }
+      try {
+        const { data, error } = await supabase
+          .from('client_screen_orders')
+          .select('*')
+          .eq('business_id', businessId)
+          .in('id', ids)
+          .in('status', ['pending', 'loaded'])
+          .order('created_at', { ascending: false });
+
+        if (error) return;
+        const rows = (data || []) as ActiveClientTicket[];
+        setActiveTickets(rows);
+        // Eliminar del almacenamiento cualquier ticket ya cobrado o cancelado
+        writeSavedTicketIds(rows.map((r) => r.id));
+      } catch {}
+    },
+    [businessId, readSavedTicketIds, writeSavedTicketIds]
+  );
 
   const [visor, setVisor] = useState<VisorPayload>({
     status: 'idle',
@@ -181,6 +248,31 @@ export const PublicCustomerScreenPage: React.FC = () => {
       supabase.removeChannel(channel);
     };
   }, [businessId, sellerId, sellerNameParam]);
+
+  useEffect(() => {
+    if (!businessId) return;
+    syncActiveTickets();
+
+    const ch = supabase
+      .channel(`client-tickets-sync-${businessId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'client_screen_orders', filter: `business_id=eq.${businessId}` },
+        () => {
+          syncActiveTickets();
+        }
+      )
+      .subscribe();
+
+    const timer = setInterval(() => {
+      syncActiveTickets();
+    }, 8000);
+
+    return () => {
+      clearInterval(timer);
+      supabase.removeChannel(ch);
+    };
+  }, [businessId, syncActiveTickets]);
 
   const visibleShowcase = useMemo(() => {
     if (searchTerm.trim()) return filteredProducts.slice(0, 18);
@@ -307,6 +399,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
       bc.close();
     } catch {}
 
+    if (inserted?.id) {
+      const nextIds = Array.from(new Set([inserted.id, ...readSavedTicketIds()]));
+      writeSavedTicketIds(nextIds);
+      syncActiveTickets(nextIds);
+    }
+
     setSubmittedOrderInfo({
       orderRef,
       total: orderTotal,
@@ -334,13 +432,28 @@ export const PublicCustomerScreenPage: React.FC = () => {
             </p>
           </div>
         </div>
-        <div className="px-4 py-2 rounded-full bg-sky-50 border border-sky-200 text-xs font-extrabold text-sky-700 flex items-center gap-2">
-          <Monitor className="w-4 h-4 text-sky-600" />
-          {visor.status === 'cart'
-            ? 'Cobro en Curso'
-            : visor.status === 'paid'
-            ? 'Compra Confirmada'
-            : 'Autoservicio Táctil'}
+        <div className="flex items-center gap-2.5 flex-wrap">
+          {activeTickets.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setTicketsModalOpen(true)}
+              className="px-4 py-2 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-black flex items-center gap-2 shadow-md shadow-sky-600/25 cursor-pointer transition-all"
+            >
+              <Ticket className="w-4 h-4" />
+              <span>Mis Tickets</span>
+              <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-sky-700 text-[11px] font-black flex items-center justify-center">
+                {activeTickets.length}
+              </span>
+            </button>
+          )}
+          <div className="px-4 py-2 rounded-full bg-sky-50 border border-sky-200 text-xs font-extrabold text-sky-700 flex items-center gap-2">
+            <Monitor className="w-4 h-4 text-sky-600" />
+            {visor.status === 'cart'
+              ? 'Cobro en Curso'
+              : visor.status === 'paid'
+              ? 'Compra Confirmada'
+              : 'Autoservicio Táctil'}
+          </div>
         </div>
       </header>
 
@@ -802,6 +915,107 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm cursor-pointer shadow-md shadow-sky-600/20"
               >
                 Agregar al Pedido ({formatCurrency(Number(detailProduct.sale_price) * detailQty, currency)})
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL MIS TICKETS ACTIVOS */}
+      {ticketsModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <div className="max-w-lg w-full rounded-3xl bg-white border border-sky-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div className="flex items-center justify-between px-5 py-4 border-b border-sky-100 bg-sky-50/70">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-sky-600 text-white">
+                  <Ticket className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">Mis Tickets Activos</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Muestra tu ticket en caja. Desaparece automáticamente al pagarse.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTicketsModalOpen(false)}
+                className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4">
+              {activeTickets.length === 0 ? (
+                <div className="text-center py-8 text-slate-400 text-sm font-semibold">
+                  No tienes tickets pendientes por pagar.
+                </div>
+              ) : (
+                activeTickets.map((tk) => (
+                  <div
+                    key={tk.id}
+                    className="rounded-2xl border-2 border-sky-200 bg-gradient-to-b from-sky-50/40 to-white p-4 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="text-[10px] font-black uppercase tracking-wider text-sky-600 block">
+                          Ticket de Compra
+                        </span>
+                        <h4 className="text-2xl font-black text-slate-900">ORDEN {tk.order_ref}</h4>
+                        <span className="inline-flex items-center mt-1 px-2.5 py-0.5 rounded-full bg-sky-100 text-sky-800 text-[11px] font-extrabold">
+                          {tk.order_mode === 'dine_in'
+                            ? `Para la Mesa · ${tk.table_label || 'Mesa 1'}`
+                            : 'Para Llevar / Retirar en Caja'}
+                        </span>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${
+                          tk.status === 'loaded'
+                            ? 'bg-sky-100 text-sky-800 border-sky-200'
+                            : 'bg-amber-100 text-amber-800 border-amber-200'
+                        }`}
+                      >
+                        {tk.status === 'loaded' ? 'En Caja' : 'Pendiente de Pago'}
+                      </span>
+                    </div>
+
+                    <div className="bg-slate-50 border border-slate-200/80 rounded-xl p-3 space-y-1.5">
+                      {(tk.items || []).map((it, idx) => (
+                        <div key={idx} className="flex justify-between text-xs text-slate-700">
+                          <span className="font-bold">
+                            {it.qty}x {it.name}
+                          </span>
+                          <span className="font-extrabold">
+                            {formatCurrency(Number(it.price || 0) * Number(it.qty || 0), currency)}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                      <span className="text-[11px] text-slate-400 font-semibold">
+                        {new Date(tk.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      <div className="text-right">
+                        <span className="text-[10px] font-bold text-slate-400 uppercase block">Total a Pagar</span>
+                        <span className="text-lg font-black text-sky-800">
+                          {formatCurrency(tk.total, currency)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            <div className="p-4 border-t border-slate-100 bg-slate-50/70">
+              <button
+                type="button"
+                onClick={() => setTicketsModalOpen(false)}
+                className="w-full py-3 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm cursor-pointer shadow-sm"
+              >
+                Seguir pidiendo / Cerrar
               </button>
             </div>
           </div>
