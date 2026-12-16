@@ -11,6 +11,7 @@ import {
   X,
   Printer,
   FileSpreadsheet,
+  Eye,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -85,6 +86,30 @@ export const CreditsPage: React.FC = () => {
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState('cash');
   const [payNotes, setPayNotes] = useState('');
+
+  const [detailTarget, setDetailTarget] = useState<CreditRecord | null>(null);
+  const [detailPayments, setDetailPayments] = useState<
+    Array<{ id: string; amount: number; payment_method: string; notes?: string; created_by?: string; created_at: string }>
+  >([]);
+  const [loadingPayments, setLoadingPayments] = useState(false);
+
+  const openDetailModal = async (credit: CreditRecord) => {
+    setDetailTarget(credit);
+    setDetailPayments([]);
+    setLoadingPayments(true);
+    try {
+      const { data } = await supabase
+        .from('credit_payments')
+        .select('*')
+        .eq('credit_id', credit.id)
+        .order('created_at', { ascending: false });
+      setDetailPayments((data || []) as any[]);
+    } catch {
+      setDetailPayments([]);
+    } finally {
+      setLoadingPayments(false);
+    }
+  };
 
   const currency = activeBusiness?.currency || 'BOB';
   const businessKind = normalizeBusinessKind(activeBusiness?.business_type);
@@ -501,39 +526,54 @@ export const CreditsPage: React.FC = () => {
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 align-top max-w-xs">
-                      {c.project_name && (
-                        <div className="text-xs font-bold text-amber-700 mb-1">
-                          {c.project_name}
+                    <td className="py-3.5 px-4 align-middle max-w-[240px]">
+                      <button
+                        type="button"
+                        onClick={() => openDetailModal(c)}
+                        className="w-full text-left group flex items-center justify-between gap-2 rounded-xl bg-slate-100/80 hover:bg-amber-50 border border-slate-200/80 hover:border-amber-300 px-3 py-2 transition-colors cursor-pointer"
+                        title="Ver detalle completo de productos fiados y abonos"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xs font-bold text-slate-800 truncate">
+                            {c.project_name || 'Detalle del fiado'}
+                          </div>
+                          {c.notes && (
+                            <div className="text-[11px] text-slate-500 truncate">
+                              {c.notes}
+                            </div>
+                          )}
                         </div>
-                      )}
-                      {c.notes ? (
-                        <div className="text-xs text-slate-700 bg-slate-100/80 border border-slate-200/80 rounded-lg px-2.5 py-1.5 leading-relaxed">
-                          {c.notes}
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-400 italic">Sin detalle adicional</span>
-                      )}
+                        <span className="shrink-0 p-1 rounded-lg bg-white text-amber-700 border border-slate-200 group-hover:border-amber-300 shadow-2xs">
+                          <Eye className="w-3.5 h-3.5" />
+                        </span>
+                      </button>
                     </td>
 
-                    <td className="py-3.5 px-4 align-top text-right font-bold text-slate-800 whitespace-nowrap">
+                    <td className="py-3.5 px-4 align-middle text-right font-bold text-slate-800 whitespace-nowrap">
                       {formatCurrency(c.total_amount, currency)}
                     </td>
-                    <td className="py-3.5 px-4 align-top text-right font-bold text-emerald-600 whitespace-nowrap">
+                    <td className="py-3.5 px-4 align-middle text-right font-bold text-emerald-600 whitespace-nowrap">
                       {formatCurrency(c.paid_amount, currency)}
                     </td>
-                    <td className="py-3.5 px-4 align-top text-right font-black text-rose-600 whitespace-nowrap">
+                    <td className="py-3.5 px-4 align-middle text-right font-black text-rose-600 whitespace-nowrap">
                       {formatCurrency(c.balance, currency)}
                     </td>
 
-                    <td className="py-3.5 px-4 align-top text-center">
-                      <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border ${STATUS_MAP[c.status].cls}`}>
+                    <td className="py-3.5 px-4 align-middle text-center whitespace-nowrap">
+                      <span className={`inline-block px-2.5 py-1 rounded-full text-[11px] font-bold border whitespace-nowrap ${STATUS_MAP[c.status].cls}`}>
                         {STATUS_MAP[c.status].label}
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 align-top">
-                      <div className="flex items-center justify-end gap-1.5 flex-wrap">
+                    <td className="py-3.5 px-4 align-middle">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        <button
+                          onClick={() => openDetailModal(c)}
+                          className="p-1.5 rounded-xl bg-slate-100 hover:bg-amber-100 text-slate-700 hover:text-amber-800"
+                          title="Ver detalle de productos y abonos"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
                         {c.status !== 'paid' ? (
                           <>
                             <button
@@ -804,6 +844,130 @@ export const CreditsPage: React.FC = () => {
             </Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal
+        isOpen={!!detailTarget}
+        onClose={() => setDetailTarget(null)}
+        title={`Detalle de Fiado — ${detailTarget?.customer_name || ''}`}
+      >
+        {detailTarget && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <div>
+                <div className="text-sm font-extrabold text-slate-900">{detailTarget.customer_name}</div>
+                <div className="text-xs text-slate-500">
+                  {detailTarget.customer_phone || 'Sin teléfono'} · Registrado:{' '}
+                  {new Date(detailTarget.created_at).toLocaleDateString('es-BO')}
+                  {detailTarget.due_date ? ` · Vence: ${detailTarget.due_date}` : ''}
+                </div>
+              </div>
+              <span className={`px-2.5 py-1 rounded-full text-xs font-bold border ${STATUS_MAP[detailTarget.status].cls}`}>
+                {STATUS_MAP[detailTarget.status].label}
+              </span>
+            </div>
+
+            {detailTarget.project_name && (
+              <div>
+                <span className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
+                  {isHardware ? 'Obra / Referencia' : 'Referencia'}
+                </span>
+                <p className="text-sm font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+                  {detailTarget.project_name}
+                </p>
+              </div>
+            )}
+
+            <div>
+              <span className="text-[11px] font-bold uppercase text-slate-400 block mb-1">
+                Productos Fiados y Notas
+              </span>
+              <div className="text-xs text-slate-700 bg-white border border-slate-200 rounded-xl p-3 leading-relaxed whitespace-pre-wrap">
+                {detailTarget.notes || 'Sin detalle adicional registrado.'}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 bg-slate-900 text-white rounded-xl p-3 text-center">
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Total</span>
+                <span className="text-sm font-bold">{formatCurrency(detailTarget.total_amount, currency)}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Abonado</span>
+                <span className="text-sm font-bold text-emerald-400">{formatCurrency(detailTarget.paid_amount, currency)}</span>
+              </div>
+              <div>
+                <span className="text-[10px] uppercase text-slate-400 block">Saldo</span>
+                <span className="text-sm font-black text-rose-400">{formatCurrency(detailTarget.balance, currency)}</span>
+              </div>
+            </div>
+
+            <div>
+              <span className="text-[11px] font-bold uppercase text-slate-400 block mb-1.5">
+                Historial de Abonos
+              </span>
+              {loadingPayments ? (
+                <p className="text-xs text-slate-400">Cargando abonos...</p>
+              ) : detailPayments.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">Aún no se han registrado abonos para esta cuenta.</p>
+              ) : (
+                <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                  {detailPayments.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between text-xs bg-emerald-50/60 border border-emerald-100 rounded-lg px-3 py-2"
+                    >
+                      <div>
+                        <span className="font-bold text-emerald-800">{formatCurrency(p.amount, currency)}</span>
+                        <span className="text-slate-500 ml-2">
+                          ({p.payment_method === 'cash' ? 'Efectivo' : p.payment_method === 'transfer' ? 'QR / Transf.' : 'Tarjeta'})
+                        </span>
+                        {p.notes && <span className="text-slate-500 ml-1">· {p.notes}</span>}
+                      </div>
+                      <span className="text-[11px] text-slate-400">
+                        {new Date(p.created_at).toLocaleDateString('es-BO')}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => printSheetPDF([detailTarget], `Estado de Cuenta — ${detailTarget.customer_name}`)}
+              >
+                <Printer className="w-4 h-4 mr-1.5" /> Imprimir
+              </Button>
+              {detailTarget.status !== 'paid' && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => sendWhatsAppReminder(detailTarget)}
+                    className="border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+                  >
+                    <MessageCircle className="w-4 h-4 mr-1.5" /> WhatsApp
+                  </Button>
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      const target = detailTarget;
+                      setDetailTarget(null);
+                      setPayTarget(target);
+                      setPayAmount(String(target.balance));
+                    }}
+                    className="bg-amber-600 hover:bg-amber-700 text-white"
+                  >
+                    <DollarSign className="w-4 h-4 mr-1.5" /> Registrar Abono
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );
