@@ -33,7 +33,8 @@ interface MemberRow {
   branch_id: string | null;
   role: string;
   is_active: boolean;
-  profiles?: { full_name?: string | null; email?: string | null } | null;
+  full_name: string;
+  email: string;
 }
 
 interface ProductBase {
@@ -59,9 +60,16 @@ export const BranchStockControlPage: React.FC = () => {
   const [products, setProducts] = useState<ProductBase[]>([]);
   const [branchStocks, setBranchStocks] = useState<BranchStockRow[]>([]);
   const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [selectedSellerId, setSelectedSellerId] = useState<string>('all');
   const [filterMode, setFilterMode] = useState<'all' | 'low' | 'expiring'>('all');
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+
+  // Modal carga masiva (todos los productos de una vez)
+  const [bulkModalOpen, setBulkModalOpen] = useState(false);
+  const [bulkQuantities, setBulkQuantities] = useState<Record<string, string>>({});
+  const [bulkDeductFromMain, setBulkDeductFromMain] = useState(false);
+  const [savingBulk, setSavingBulk] = useState(false);
 
   // Modal para agregar stock a la sucursal
   const [modalProduct, setModalProduct] = useState<(ProductBase & { branchStock: number; branchMin: number; branchExp: string | null }) | null>(null);
@@ -77,14 +85,36 @@ export const BranchStockControlPage: React.FC = () => {
     try {
       const [brRes, memRes, prodRes, bsRes] = await Promise.all([
         supabase.from('branches').select('id, name, is_main, is_active').eq('business_id', activeBusiness.id).order('is_main', { ascending: false }),
-        supabase.from('business_members').select('id, user_id, branch_id, role, is_active, profiles:profiles(full_name, email)').eq('business_id', activeBusiness.id).eq('is_active', true),
+        supabase.from('business_members').select('id, user_id, branch_id, role, is_active').eq('business_id', activeBusiness.id).eq('is_active', true),
         supabase.from('products').select('id, name, sku, unit, sale_price, stock, min_stock, expiration_date, branch_id, is_active, category:categories(name)').eq('business_id', activeBusiness.id).eq('is_active', true).order('name'),
         supabase.from('branch_stocks').select('*').eq('business_id', activeBusiness.id),
       ]);
 
+      const rawMembers = (memRes.data || []) as Array<{ id: string; user_id: string; branch_id: string | null; role: string; is_active: boolean }>;
+      const userIds = Array.from(new Set(rawMembers.map((m) => m.user_id).filter(Boolean)));
+      const profilesMap = new Map<string, { full_name?: string | null; email?: string | null }>();
+      if (userIds.length > 0) {
+        const { data: profData } = await supabase
+          .from('profiles')
+          .select('id, full_name, email')
+          .in('id', userIds);
+        (profData || []).forEach((p: { id: string; full_name?: string | null; email?: string | null }) => {
+          profilesMap.set(p.id, p);
+        });
+      }
+
+      const enrichedMembers: MemberRow[] = rawMembers.map((m) => {
+        const prof = profilesMap.get(m.user_id);
+        return {
+          ...m,
+          full_name: prof?.full_name || prof?.email || 'Vendedor',
+          email: prof?.email || '',
+        };
+      });
+
       const brList = (brRes.data || []) as BranchRow[];
       setBranches(brList);
-      setMembers((memRes.data || []) as unknown as MemberRow[]);
+      setMembers(enrichedMembers);
       setProducts((prodRes.data || []) as unknown as ProductBase[]);
       setBranchStocks((bsRes.data || []) as BranchStockRow[]);
 
@@ -108,15 +138,25 @@ export const BranchStockControlPage: React.FC = () => {
     [branches, selectedBranchId]
   );
 
+  const allSellers = useMemo(
+    () => members.filter((m) => m.role === 'cashier'),
+    [members]
+  );
+
   const branchSellers = useMemo(() => {
     if (!selectedBranch) return [];
-    return members.filter((m) => {
-      if (m.role !== 'cashier') return false;
+    return allSellers.filter((m) => {
       if (m.branch_id === selectedBranch.id) return true;
       if (!m.branch_id && selectedBranch.is_main) return true;
       return false;
     });
-  }, [members, selectedBranch]);
+  }, [allSellers, selectedBranch]);
+
+  const handleSelectSeller = (seller: MemberRow) => {
+    setSelectedSellerId(seller.id);
+    const targetBranchId = seller.branch_id || mainBranch?.id || '';
+    if (targetBranchId) setSelectedBranchId(targetBranchId);
+  };
 
   const getExpirationStatus = (exp?: string | null) => {
     if (!exp) return { status: 'none' as const, days: 0 };
@@ -199,6 +239,64 @@ export const BranchStockControlPage: React.FC = () => {
     setDeductFromMain(false);
   };
 
+  const openBulkModal = () => {
+    const initial: Record<string, string> = {};
+    for (const item of branchItems) {
+      initial[item.id] = '0';
+    }
+    setBulkQuantities(initial);
+    setBulkDeductFromMain(false);
+    setBulkModalOpen(true);
+  };
+
+  const handleSaveBulkStock = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedBranch || !activeBusiness?.id) return;
+
+    const toUpdate = branchItems.filter((item) => (parseFloat(bulkQuantities[item.id] || '0') || 0) > 0);
+    if (toUpdate.length === 0) {
+      appNotify('Ingresa al menos una cantidad mayor a 0 para agregar.', 'warning', 'Carga Masiva');
+      return;
+    }
+
+    setSavingBulk(true);
+    try {
+      for (const item of toUpdate) {
+        const addVal = parseFloat(bulkQuantities[item.id] || '0') || 0;
+        const nextBranchStock = item.branchStock + addVal;
+
+        if (selectedBranch.is_main) {
+          await supabase.from('products').update({ stock: nextBranchStock }).eq('id', item.id);
+        } else {
+          await upsertBranchStock({
+            businessId: activeBusiness.id,
+            branchId: selectedBranch.id,
+            productId: item.id,
+            stock: nextBranchStock,
+            minStock: item.branchMin,
+            expirationDate: item.branchExp,
+          });
+          if (bulkDeductFromMain && mainBranch?.id !== selectedBranch.id) {
+            const nextMain = Math.max(0, Number(item.stock) - addVal);
+            await supabase.from('products').update({ stock: nextMain }).eq('id', item.id);
+          }
+        }
+      }
+
+      appNotify(
+        `Se agregó stock a ${toUpdate.length} producto(s) en ${selectedBranch.name}.`,
+        'success',
+        'Carga Masiva'
+      );
+      setBulkModalOpen(false);
+      await loadData();
+    } catch (err: any) {
+      appNotify(err?.message || 'Error en carga masiva de stock', 'error', 'Control Stock');
+    } finally {
+      setSavingBulk(false);
+    }
+  };
+
   const handleSaveBranchStock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!modalProduct || !selectedBranch || !activeBusiness?.id) return;
@@ -265,43 +363,99 @@ export const BranchStockControlPage: React.FC = () => {
             </p>
           </div>
         </div>
-        <Button variant="outline" onClick={loadData} className="flex items-center gap-2 self-start sm:self-auto">
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Actualizar
-        </Button>
+        <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
+          {selectedBranch && branchItems.length > 0 && (
+            <Button
+              onClick={openBulkModal}
+              className="bg-sky-600 hover:bg-sky-700 text-white flex items-center gap-2"
+            >
+              <Plus className="w-4 h-4" />
+              Cargar Todos de una Vez
+            </Button>
+          )}
+          <Button variant="outline" onClick={loadData} className="flex items-center gap-2">
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Actualizar
+          </Button>
+        </div>
       </div>
 
       {/* Selector de Sucursal */}
-      <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-        {branches.map((b) => {
-          const sellersInBranch = members.filter(
-            (m) => m.role === 'cashier' && (m.branch_id === b.id || (!m.branch_id && b.is_main))
-          ).length;
-          const isSelected = b.id === selectedBranchId;
-          return (
+      <div className="space-y-2.5">
+        <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
+          {branches.map((b) => {
+            const sellersInBranch = allSellers.filter(
+              (m) => m.branch_id === b.id || (!m.branch_id && b.is_main)
+            ).length;
+            const isSelected = b.id === selectedBranchId;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => {
+                  setSelectedBranchId(b.id);
+                  setSelectedSellerId('all');
+                }}
+                className={`px-4 py-2.5 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
+                  isSelected
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-md'
+                    : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300'
+                }`}
+              >
+                <Building2 className="w-4 h-4" />
+                <span>{b.name}</span>
+                {b.is_main && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-500 text-[10px]">
+                    Principal
+                  </span>
+                )}
+                <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                  {sellersInBranch} vend.
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Filtro rápido por Vendedor */}
+        {allSellers.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            <span className="text-[11px] font-black text-slate-500 uppercase flex items-center gap-1 shrink-0">
+              <Users className="w-3.5 h-3.5 text-sky-600" /> Por Vendedor:
+            </span>
             <button
-              key={b.id}
               type="button"
-              onClick={() => setSelectedBranchId(b.id)}
-              className={`px-4 py-2.5 rounded-2xl border text-xs font-black whitespace-nowrap transition-all flex items-center gap-2 cursor-pointer ${
-                isSelected
-                  ? 'bg-slate-900 text-white border-slate-900 shadow-md'
-                  : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300'
+              onClick={() => setSelectedSellerId('all')}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer border ${
+                selectedSellerId === 'all'
+                  ? 'bg-sky-600 text-white border-sky-600'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-sky-300'
               }`}
             >
-              <Building2 className="w-4 h-4" />
-              <span>{b.name}</span>
-              {b.is_main && (
-                <span className="px-1.5 py-0.5 rounded-md bg-emerald-500/20 text-emerald-500 text-[10px]">
-                  Principal
-                </span>
-              )}
-              <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${isSelected ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'}`}>
-                {sellersInBranch} vend.
-              </span>
+              Todos
             </button>
-          );
-        })}
+            {allSellers.map((s) => {
+              const sellerBranchName = branches.find((b) => b.id === (s.branch_id || mainBranch?.id))?.name || 'Principal';
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => handleSelectSeller(s)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap cursor-pointer border flex items-center gap-1.5 ${
+                    selectedSellerId === s.id
+                      ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                      : 'bg-white text-slate-700 border-slate-200 hover:border-sky-300'
+                  }`}
+                >
+                  <span>{s.full_name}</span>
+                  <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${selectedSellerId === s.id ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                    {sellerBranchName}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Vendedores asignados a esta sucursal */}
@@ -325,7 +479,7 @@ export const BranchStockControlPage: React.FC = () => {
                     key={s.id}
                     className="px-3 py-1 rounded-full bg-white border border-sky-200 text-xs font-bold text-sky-800"
                   >
-                    {s.profiles?.full_name || s.profiles?.email || 'Vendedor'}
+                    {s.full_name}
                   </span>
                 ))
               )}
@@ -536,6 +690,127 @@ export const BranchStockControlPage: React.FC = () => {
               </Button>
               <Button type="submit" disabled={saving} className="flex-1 bg-sky-600 hover:bg-sky-700 text-white flex items-center justify-center gap-1.5">
                 <CheckCircle2 className="w-4 h-4" /> {saving ? 'Guardando...' : 'Guardar Stock'}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* Modal Carga Masiva (Todos los productos de una vez) */}
+      {bulkModalOpen && selectedBranch && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+          <form
+            onSubmit={handleSaveBulkStock}
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full p-6 space-y-4 max-h-[88vh] flex flex-col"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <span className="text-[10px] font-black uppercase text-sky-600">
+                  Carga Masiva · {selectedBranch.name}
+                </span>
+                <h3 className="text-lg font-black text-slate-900">
+                  Agregar Stock a Todos los Productos
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setBulkModalOpen(false)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => {
+                  const next: Record<string, string> = {};
+                  branchItems.forEach((i) => { next[i.id] = '10'; });
+                  setBulkQuantities(next);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold cursor-pointer"
+              >
+                +10 a todos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next: Record<string, string> = {};
+                  branchItems.forEach((i) => { next[i.id] = '5'; });
+                  setBulkQuantities(next);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 text-xs font-bold cursor-pointer"
+              >
+                +5 a todos
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const next: Record<string, string> = {};
+                  branchItems.forEach((i) => { next[i.id] = '0'; });
+                  setBulkQuantities(next);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer"
+              >
+                Limpiar (0)
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto space-y-2 pr-1">
+              {branchItems.map((item) => (
+                <div
+                  key={item.id}
+                  className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-black text-slate-900 truncate">{item.name}</div>
+                    <div className="text-[11px] text-slate-500">
+                      Actual en {selectedBranch.name}: <strong>{item.branchStock}</strong> {item.unit || 'unid.'}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="text-[11px] font-bold text-slate-400">+</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="any"
+                      value={bulkQuantities[item.id] ?? '0'}
+                      onChange={(e) =>
+                        setBulkQuantities((prev) => ({ ...prev, [item.id]: e.target.value }))
+                      }
+                      className="w-24 px-3 py-1.5 rounded-xl bg-white border border-slate-300 text-sm font-black text-center"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {!selectedBranch.is_main && (
+              <label className="flex items-center gap-2.5 p-3 rounded-2xl bg-slate-50 border border-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={bulkDeductFromMain}
+                  onChange={(e) => setBulkDeductFromMain(e.target.checked)}
+                  className="rounded text-sky-600"
+                />
+                <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                  <ArrowRightLeft className="w-3.5 h-3.5 text-sky-600" />
+                  Descontar estas cantidades de Sucursal Principal (traspaso)
+                </span>
+              </label>
+            )}
+
+            <div className="flex gap-2 pt-1">
+              <Button type="button" variant="outline" onClick={() => setBulkModalOpen(false)} className="flex-1">
+                Cancelar
+              </Button>
+              <Button
+                type="submit"
+                disabled={savingBulk}
+                className="flex-1 bg-sky-600 hover:bg-sky-700 text-white flex items-center justify-center gap-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                {savingBulk ? 'Guardando...' : 'Guardar Todo'}
               </Button>
             </div>
           </form>
