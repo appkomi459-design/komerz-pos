@@ -137,7 +137,7 @@ export function getSpecializedModulesForBusiness(businessType?: string | null): 
     kind,
     quotes: kind === 'hardware' || kind === 'general',
     credits: kind === 'hardware' || kind === 'minimarket' || kind === 'liquor' || kind === 'general',
-    kitchen: kind === 'restaurant',
+    kitchen: kind === 'restaurant' || kind === 'icecream' || kind === 'bakery',
     bakeryOrders: kind === 'bakery',
     butchery: kind === 'butchery',
     containers: false,

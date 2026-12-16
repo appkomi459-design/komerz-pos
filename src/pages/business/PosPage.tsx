@@ -28,6 +28,9 @@ import {
   ChevronUp,
   Camera,
   Eye,
+  Monitor,
+  Copy,
+  ExternalLink,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { supabase } from '@/integrations/supabase/client';
@@ -275,6 +278,36 @@ export const PosPage: React.FC = () => {
 
   // Quick modals state (Nuevo Producto Horizontal)
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
+  const [isCustomerScreenModalOpen, setIsCustomerScreenModalOpen] = useState(false);
+  const visorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+
+  const sellerDisplayName = useMemo(() => {
+    try {
+      const saved = activeBusiness?.id
+        ? localStorage.getItem(`komerz_cashier_name_${activeBusiness.id}_${user?.id || 'default'}`)
+        : '';
+      if (saved && saved.trim()) return saved.trim();
+    } catch {}
+    return user?.user_metadata?.full_name || (user?.email ? user.email.split('@')[0] : 'Caja Principal');
+  }, [activeBusiness?.id, user?.id, user?.user_metadata?.full_name, user?.email]);
+
+  const customerScreenUrl = useMemo(() => {
+    if (!activeBusiness?.id) return '';
+    const sellerKey = user?.id || 'owner';
+    return `${window.location.origin}/visor/${activeBusiness.id}/${sellerKey}?v=${encodeURIComponent(sellerDisplayName)}`;
+  }, [activeBusiness?.id, user?.id, sellerDisplayName]);
+
+  useEffect(() => {
+    if (!activeBusiness?.id) return;
+    const channelName = `pos-visor-${activeBusiness.id}-${user?.id || 'owner'}`;
+    const ch = supabase.channel(channelName);
+    ch.subscribe();
+    visorChannelRef.current = ch;
+    return () => {
+      visorChannelRef.current = null;
+      supabase.removeChannel(ch);
+    };
+  }, [activeBusiness?.id, user?.id]);
   const [newProdName, setNewProdName] = useState('');
   const [newProdDescription, setNewProdDescription] = useState('');
   const [newProdUnit, setNewProdUnit] = useState<string>(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
@@ -684,6 +717,30 @@ export const PosPage: React.FC = () => {
     total = baseAfterDiscount;
   }
 
+  useEffect(() => {
+    const ch = visorChannelRef.current;
+    if (!ch || completedSale) return;
+    ch.send({
+      type: 'broadcast',
+      event: 'visor_update',
+      payload: {
+        status: cart.length > 0 ? 'cart' : 'idle',
+        sellerName: sellerDisplayName,
+        customerName,
+        items: cart.map((c) => ({
+          name: c.product.name,
+          qty: c.quantity,
+          price: c.product.sale_price,
+          subtotal: Number((c.product.sale_price * c.quantity).toFixed(2)),
+          image_url: c.product.image_url || null,
+        })),
+        subtotal,
+        discountAmount,
+        total,
+      },
+    }).catch(() => {});
+  }, [cart, subtotal, discountAmount, total, customerName, sellerDisplayName, completedSale]);
+
   const totalItemsCount = cart.reduce((acc, item) => acc + item.quantity, 0);
 
   const handleCheckout = async () => {
@@ -829,6 +886,24 @@ export const PosPage: React.FC = () => {
         orderNumber,
         tableNumber: isRestaurantMode ? selectedTable : undefined,
       });
+
+      if (visorChannelRef.current) {
+        visorChannelRef.current
+          .send({
+            type: 'broadcast',
+            event: 'visor_update',
+            payload: {
+              status: 'paid',
+              sellerName: cashierName,
+              customerName,
+              items: [],
+              subtotal,
+              discountAmount,
+              total,
+            },
+          })
+          .catch(() => {});
+      }
 
       // Reset
       setCart([]);
@@ -1055,9 +1130,20 @@ export const PosPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-400 bg-white dark:bg-[#181615] px-4 py-2 rounded-2xl border-2 border-slate-200 dark:border-zinc-800 shadow-sm">
-          <Calendar className="w-4 h-4 text-rose-500" />
-          <span>{formatFullDate()}</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setIsCustomerScreenModalOpen(true)}
+            className="flex items-center gap-2 text-xs font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 px-3.5 py-2 rounded-2xl border-2 border-emerald-200 dark:border-emerald-800 shadow-sm cursor-pointer transition-colors"
+            title="Abrir Pantalla Cliente individual de este vendedor"
+          >
+            <Monitor className="w-4 h-4" />
+            <span>Pantalla Cliente</span>
+          </button>
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-400 bg-white dark:bg-[#181615] px-4 py-2 rounded-2xl border-2 border-slate-200 dark:border-zinc-800 shadow-sm">
+            <Calendar className="w-4 h-4 text-rose-500" />
+            <span>{formatFullDate()}</span>
+          </div>
         </div>
       </div>
 
@@ -3867,6 +3953,59 @@ export const PosPage: React.FC = () => {
         }}
         productName={pendingClothingProduct?.name || 'Prenda de Vestir'}
       />
+
+      {/* Modal Link Individual de Pantalla Cliente para este Vendedor */}
+      <Modal
+        isOpen={isCustomerScreenModalOpen}
+        onClose={() => setIsCustomerScreenModalOpen(false)}
+        title="Pantalla Cliente (Enlace Individual)"
+      >
+        <div className="space-y-4">
+          <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 text-xs text-emerald-900 space-y-1.5">
+            <p className="font-extrabold text-sm">
+              Vendedor / Caja activa: {sellerDisplayName}
+            </p>
+            <p>
+              Abre este link en una tablet, segundo monitor o celular mirando al cliente (no necesita iniciar sesión).
+              Mientras no cobras muestra tus productos con foto y precio; apenas agregas productos aquí, el cliente ve en vivo su compra y el total sin mezclarse con otros vendedores.
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">Tu Link Personal de Pantalla Cliente</label>
+            <input
+              type="text"
+              readOnly
+              value={customerScreenUrl}
+              onClick={(e) => (e.target as HTMLInputElement).select()}
+              className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-xl text-slate-700"
+            />
+          </div>
+
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(customerScreenUrl);
+                  appNotify('Link copiado. Ábrelo en el dispositivo del cliente.', 'success', 'Pantalla Cliente');
+                } catch {}
+              }}
+            >
+              <Copy className="w-4 h-4 mr-1.5" /> Copiar Link
+            </Button>
+            <a
+              href={customerScreenUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+            >
+              <ExternalLink className="w-4 h-4 mr-1.5" /> Abrir Pantalla
+            </a>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 };

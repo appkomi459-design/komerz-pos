@@ -15,6 +15,7 @@ import { PublicCatalogPage }        from '@/pages/public/PublicCatalogPage';
 import { PublicInvoicePage }        from '@/pages/public/PublicInvoicePage';
 import { PublicKitchenDisplayPage } from '@/pages/public/PublicKitchenDisplayPage';
 import { PublicOrderBoardPage }     from '@/pages/public/PublicOrderBoardPage';
+import { PublicCustomerScreenPage } from '@/pages/public/PublicCustomerScreenPage';
 import { PrivacyPolicyPage }        from '@/pages/public/PrivacyPolicyPage';
 import { LoginPage }          from '@/pages/auth/LoginPage';
 import { RegisterPage }       from '@/pages/auth/RegisterPage';
@@ -171,6 +172,8 @@ export const AppRoutes: React.FC = () => (
     <Route path="/factura/:invoiceNumber" element={<PublicInvoicePage />} />
     <Route path="/kds/:businessId" element={<PublicKitchenDisplayPage />} />
     <Route path="/turnos/:businessId" element={<PublicOrderBoardPage />} />
+    <Route path="/visor/:businessId" element={<PublicCustomerScreenPage />} />
+    <Route path="/visor/:businessId/:sellerId" element={<PublicCustomerScreenPage />} />
     <Route path="/privacidad"    element={<PrivacyPolicyPage />} />
 
     {/* 1. Landing pública */}
