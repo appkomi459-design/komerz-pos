@@ -52,6 +52,7 @@ import {
 import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
 import { appNotify } from '@/utils/appNotify';
 import { initNotificationAudioUnlock, playOrderNotificationSound } from '@/utils/notificationSound';
+import { isSecondaryBranchSession } from '@/utils/branchStock';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -152,9 +153,26 @@ export const BusinessLayout: React.FC = () => {
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
   const [stockAlertCount, setStockAlertCount] = useState(0);
+  const [assignedBranchName, setAssignedBranchName] = useState<string>('');
   const prevWhatsappCountRef = useRef<number | null>(null);
   const prevClientCountRef = useRef<number | null>(null);
   const prevStockAlertRef = useRef<number | null>(null);
+  const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
+
+  useEffect(() => {
+    if (!activeMembership?.branch_id || activeMembership.branch_id === mainBranch?.id) {
+      setAssignedBranchName('');
+      return;
+    }
+    supabase
+      .from('branches')
+      .select('name')
+      .eq('id', activeMembership.branch_id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (data?.name) setAssignedBranchName(data.name);
+      });
+  }, [activeMembership?.branch_id, mainBranch?.id]);
 
   useEffect(() => {
     return initNotificationAudioUnlock();
@@ -169,7 +187,7 @@ export const BusinessLayout: React.FC = () => {
 
     const loadPendingOrders = async () => {
       try {
-        const [{ count: waCount }, { count: clientCount }, { data: prodRows }] = await Promise.all([
+        const [{ count: waCount }, { count: clientCount }, { data: prodRows }, { data: bsRows }] = await Promise.all([
           supabase
             .from('catalog_orders')
             .select('*', { count: 'exact', head: true })
@@ -182,9 +200,16 @@ export const BusinessLayout: React.FC = () => {
             .in('status', ['pending', 'loaded']),
           supabase
             .from('products')
-            .select('id, stock, min_stock, expiration_date')
+            .select('id, stock, min_stock, expiration_date, branch_id')
             .eq('business_id', activeBusiness.id)
             .eq('is_active', true),
+          isSecondaryBranch && activeMembership?.branch_id
+            ? supabase
+                .from('branch_stocks')
+                .select('product_id, stock, min_stock, expiration_date')
+                .eq('business_id', activeBusiness.id)
+                .eq('branch_id', activeMembership.branch_id)
+            : Promise.resolve({ data: [] as Array<{ product_id: string; stock: number; min_stock: number; expiration_date?: string | null }> }),
         ]);
 
         if (!active) return;
@@ -212,18 +237,36 @@ export const BusinessLayout: React.FC = () => {
           const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
           let alertTotal = 0;
 
-          for (const p of prodRows) {
-            const isLow = Number(p.stock ?? 0) <= Number(p.min_stock ?? 5);
-            let isExpiring = false;
-            if (p.expiration_date) {
-              const parts = String(p.expiration_date).slice(0, 10).split('-').map(Number);
-              if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
-                const expDate = new Date(parts[0], parts[1] - 1, parts[2]);
-                const diffDays = Math.round((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-                if (diffDays <= 15) isExpiring = true;
+          if (isSecondaryBranch && activeMembership?.branch_id) {
+            const bsList = Array.isArray(bsRows) ? bsRows : [];
+            for (const b of bsList) {
+              const isLow = Number(b.stock ?? 0) <= Number(b.min_stock ?? 5);
+              let isExpiring = false;
+              if (b.expiration_date) {
+                const parts = String(b.expiration_date).slice(0, 10).split('-').map(Number);
+                if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+                  const expDate = new Date(parts[0], parts[1] - 1, parts[2]);
+                  const diffDays = Math.round((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                  if (diffDays <= 15) isExpiring = true;
+                }
               }
+              if (isLow || isExpiring) alertTotal += 1;
             }
-            if (isLow || isExpiring) alertTotal += 1;
+          } else {
+            for (const p of prodRows) {
+              if (p.branch_id && mainBranch?.id && p.branch_id !== mainBranch.id) continue;
+              const isLow = Number(p.stock ?? 0) <= Number(p.min_stock ?? 5);
+              let isExpiring = false;
+              if (p.expiration_date) {
+                const parts = String(p.expiration_date).slice(0, 10).split('-').map(Number);
+                if (parts.length === 3 && parts.every((n) => Number.isFinite(n))) {
+                  const expDate = new Date(parts[0], parts[1] - 1, parts[2]);
+                  const diffDays = Math.round((expDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                  if (diffDays <= 15) isExpiring = true;
+                }
+              }
+              if (isLow || isExpiring) alertTotal += 1;
+            }
           }
 
           if (prevStockAlertRef.current !== null && alertTotal > prevStockAlertRef.current) {
@@ -287,7 +330,7 @@ export const BusinessLayout: React.FC = () => {
       clearInterval(pollTimer);
       supabase.removeChannel(ch);
     };
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, isSecondaryBranch, activeMembership?.branch_id, mainBranch?.id]);
 
   const navSections = useMemo(() => {
     const canUseCash =
@@ -730,7 +773,7 @@ export const BusinessLayout: React.FC = () => {
             {/* Branch Pill */}
             <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-zinc-800 text-xs font-medium text-gray-600 dark:text-zinc-300 border border-gray-200/50 dark:border-zinc-700/50">
               <MapPin className="w-3.5 h-3.5 text-emerald-500" />
-              <span>{mainBranch?.name || 'Sucursal Principal'}</span>
+              <span>{assignedBranchName || mainBranch?.name || 'Sucursal Principal'}</span>
             </div>
 
             {/* Plan & Days Counter Pill */}

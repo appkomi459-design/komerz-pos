@@ -520,6 +520,7 @@ export const PosPage: React.FC = () => {
 
   const fetchCatalog = async () => {
     if (!activeBusiness) return;
+    if (!mainBranch) return;
     try {
       setLoading(true);
       const [prodRes, catRes, custRes, branchStockRes] = await Promise.all([
@@ -571,7 +572,7 @@ export const PosPage: React.FC = () => {
 
   useEffect(() => {
     fetchCatalog();
-  }, [activeBusiness]);
+  }, [activeBusiness?.id, mainBranch?.id, activeMembership?.branch_id, currentRole]);
 
   const handleSendToKitchenKDS = async () => {
     if (!activeBusiness?.id || cart.length === 0) return;

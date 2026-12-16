@@ -42,7 +42,10 @@ export function applyBranchStockOverlay<
     }
 
     return products
-      .filter((p) => !p.branch_id || p.branch_id === activeBranchId)
+      .filter((p) => {
+        if (p.branch_id && p.branch_id !== activeBranchId) return false;
+        return stockMap.has(p.id) || p.branch_id === activeBranchId;
+      })
       .map((p) => {
         const bs = stockMap.get(p.id);
         return {

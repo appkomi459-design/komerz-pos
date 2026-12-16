@@ -177,6 +177,7 @@ export const ProductsPage: React.FC = () => {
 
   const fetchProductsAndCategories = async () => {
     if (!activeBusiness) return;
+    if (!mainBranch) return;
     try {
       setLoading(true);
 
@@ -221,7 +222,7 @@ export const ProductsPage: React.FC = () => {
 
   useEffect(() => {
     fetchProductsAndCategories();
-  }, [activeBusiness]);
+  }, [activeBusiness?.id, mainBranch?.id, activeMembership?.branch_id, currentRole]);
 
   const generateSkuCode = () => {
     const code = `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
