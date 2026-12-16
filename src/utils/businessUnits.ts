@@ -167,3 +167,42 @@ export function saveCustomUnit(businessId: string, kind: NormalizedBusinessKind,
   } catch {}
   return next;
 }
+
+function getCustomList(storageKey: string): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(storageKey);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveCustomListItem(storageKey: string, value: string): string[] {
+  const clean = value.trim();
+  if (!clean || typeof window === 'undefined') return getCustomList(storageKey);
+  const existing = getCustomList(storageKey);
+  if (existing.some((u) => u.toLowerCase() === clean.toLowerCase())) return existing;
+  const next = [...existing, clean];
+  try {
+    window.localStorage.setItem(storageKey, JSON.stringify(next));
+  } catch {}
+  return next;
+}
+
+export function getCustomSizes(businessId?: string | null): string[] {
+  return businessId ? getCustomList(`komerz_custom_sizes_${businessId}`) : [];
+}
+
+export function saveCustomSize(businessId: string, size: string): string[] {
+  return saveCustomListItem(`komerz_custom_sizes_${businessId}`, size);
+}
+
+export function getCustomColors(businessId?: string | null): string[] {
+  return businessId ? getCustomList(`komerz_custom_colors_${businessId}`) : [];
+}
+
+export function saveCustomColor(businessId: string, color: string): string[] {
+  return saveCustomListItem(`komerz_custom_colors_${businessId}`, color);
+}

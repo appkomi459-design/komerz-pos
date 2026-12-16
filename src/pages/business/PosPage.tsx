@@ -45,7 +45,8 @@ import { ClothingVariantModal } from '@/components/pos/ClothingVariantModal';
 import { useBarcodeScanner } from '@/hooks/useBarcodeScanner';
 import { BarcodeCameraModal } from '@/components/common/BarcodeCameraModal';
 import { ScanResultCard, type ScanResultData } from '@/components/common/ScanResultCard';
-import { getBusinessUnitConfig, CLOTHING_SIZES, CLOTHING_COLORS } from '@/utils/businessUnits';
+import { getBusinessUnitConfig } from '@/utils/businessUnits';
+import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 
 interface CartItem {
@@ -2275,52 +2276,15 @@ export const PosPage: React.FC = () => {
                   />
                 </div>
 
-                {/* Características de Ropa / Calzado (solo cuando el negocio es Tienda de Ropa) */}
+                {/* Características de Ropa / Calzado (solo cuando el negocio es Tienda de Ropa o Zapatería) */}
                 {unitConfig.kind === 'clothing' && (
-                  <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800/50 space-y-2.5">
-                    <div>
-                      <span className="block text-[10px] font-black uppercase text-purple-700 dark:text-purple-300 mb-1">
-                        Talla (Ropa / Calzado)
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {CLOTHING_SIZES.map((sz) => (
-                          <button
-                            key={sz}
-                            type="button"
-                            onClick={() => setNewProdClothingSize((prev) => (prev === sz ? '' : sz))}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
-                              newProdClothingSize === sz
-                                ? 'bg-purple-600 text-white border-purple-600'
-                                : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
-                            }`}
-                          >
-                            {sz}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div>
-                      <span className="block text-[10px] font-black uppercase text-purple-700 dark:text-purple-300 mb-1">
-                        Color
-                      </span>
-                      <div className="flex flex-wrap gap-1">
-                        {CLOTHING_COLORS.map((col) => (
-                          <button
-                            key={col}
-                            type="button"
-                            onClick={() => setNewProdClothingColor((prev) => (prev === col ? '' : col))}
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer ${
-                              newProdClothingColor === col
-                                ? 'bg-indigo-600 text-white border-indigo-600'
-                                : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700'
-                            }`}
-                          >
-                            {col}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
+                  <ClothingVariantsSelector
+                    businessId={activeBusiness?.id}
+                    size={newProdClothingSize}
+                    color={newProdClothingColor}
+                    onChangeSize={setNewProdClothingSize}
+                    onChangeColor={setNewProdClothingColor}
+                  />
                 )}
 
                 {/* 3. Descripción (Opcional) */}
