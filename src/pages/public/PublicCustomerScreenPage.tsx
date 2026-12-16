@@ -252,22 +252,22 @@ export const PublicCustomerScreenPage: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white p-4 sm:p-6 flex flex-col">
-      <header className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-lg shadow-emerald-500/20">
+    <div className="min-h-screen bg-gradient-to-b from-sky-50/60 via-white to-slate-50 text-slate-900 p-4 sm:p-6 flex flex-col">
+      <header className="bg-white/90 backdrop-blur-sm border border-sky-100 rounded-3xl px-5 py-4 shadow-xs flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3.5">
+          <div className="p-3 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/20">
             <Store className="w-6 h-6" />
           </div>
           <div>
-            <h1 className="text-xl sm:text-3xl font-black tracking-tight">{businessName}</h1>
-            <p className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5">
-              <UserCheck className="w-3.5 h-3.5 text-emerald-400" />
-              Atendido por: <strong className="text-emerald-300">{activeSeller}</strong>
+            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">{businessName}</h1>
+            <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
+              <UserCheck className="w-3.5 h-3.5 text-sky-600" />
+              Atendido por: <strong className="text-sky-700">{activeSeller}</strong>
             </p>
           </div>
         </div>
-        <div className="px-3.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-xs font-bold text-slate-300 flex items-center gap-2">
-          <Monitor className="w-4 h-4 text-emerald-400" />
+        <div className="px-4 py-2 rounded-full bg-sky-50 border border-sky-200 text-xs font-extrabold text-sky-700 flex items-center gap-2">
+          <Monitor className="w-4 h-4 text-sky-600" />
           {visor.status === 'cart'
             ? 'Cobro en Curso'
             : visor.status === 'paid'
@@ -279,17 +279,19 @@ export const PublicCustomerScreenPage: React.FC = () => {
       {/* MODO 1: COMPRA CONFIRMADA */}
       {visor.status === 'paid' && (
         <main className="flex-1 flex items-center justify-center py-10">
-          <div className="max-w-lg w-full rounded-3xl bg-gradient-to-br from-emerald-600 to-teal-700 p-8 sm:p-12 text-center shadow-2xl shadow-emerald-600/30 space-y-4">
-            <CheckCircle2 className="w-16 h-16 mx-auto text-white" />
-            <h2 className="text-3xl sm:text-4xl font-black">¡Gracias por su compra!</h2>
-            <p className="text-emerald-100 text-sm font-semibold">
+          <div className="max-w-lg w-full rounded-3xl bg-white border-2 border-sky-200 p-8 sm:p-12 text-center shadow-xl space-y-5">
+            <div className="w-20 h-20 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 mx-auto flex items-center justify-center">
+              <CheckCircle2 className="w-12 h-12" />
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900">¡Gracias por su compra!</h2>
+            <p className="text-slate-500 text-sm font-semibold">
               {visor.customerName && visor.customerName !== 'Consumidor Final'
                 ? `Cliente: ${visor.customerName}`
                 : 'Su pago fue procesado correctamente'}
             </p>
-            <div className="bg-black/20 rounded-2xl p-4">
-              <span className="text-xs uppercase font-bold text-emerald-100 block">Total Pagado</span>
-              <span className="text-4xl sm:text-5xl font-black">
+            <div className="bg-sky-50 border border-sky-200 rounded-2xl p-5">
+              <span className="text-xs uppercase font-bold text-sky-700 block">Total Pagado</span>
+              <span className="text-4xl sm:text-5xl font-black text-sky-900">
                 {formatCurrency(visor.total, currency)}
               </span>
             </div>
@@ -300,32 +302,32 @@ export const PublicCustomerScreenPage: React.FC = () => {
       {/* MODO 1B: ORDEN ENVIADA DESDE PANTALLA CLIENTE */}
       {visor.status !== 'paid' && visor.status !== 'cart' && submittedOrderInfo && (
         <main className="flex-1 flex items-center justify-center py-10">
-          <div className="max-w-lg w-full rounded-3xl bg-slate-900 border-2 border-emerald-500 p-8 text-center shadow-2xl space-y-5">
-            <div className="w-16 h-16 rounded-2xl bg-emerald-500 text-slate-950 mx-auto flex items-center justify-center">
+          <div className="max-w-lg w-full rounded-3xl bg-white border-2 border-sky-300 p-8 text-center shadow-xl space-y-5">
+            <div className="w-16 h-16 rounded-2xl bg-sky-100 text-sky-700 mx-auto flex items-center justify-center">
               <Ticket className="w-9 h-9" />
             </div>
             <div>
-              <span className="text-xs font-black uppercase tracking-widest text-emerald-400">
+              <span className="text-xs font-black uppercase tracking-widest text-sky-600">
                 {needsOrderTicket ? 'Orden Generada' : 'Pedido Enviado a Caja'}
               </span>
-              <h2 className="text-4xl font-black text-white mt-1">
+              <h2 className="text-4xl font-black text-slate-900 mt-1">
                 {needsOrderTicket ? `ORDEN ${submittedOrderInfo.orderRef}` : '¡Pedido Recibido!'}
               </h2>
             </div>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-sm text-slate-600 leading-relaxed">
               {needsOrderTicket
                 ? `Tu pedido ya llegó a ${activeSeller}. Pasa por caja para abonar (${formatCurrency(submittedOrderInfo.total, currency)}) y recibir tu ticket oficial.`
                 : `Tu pedido ya llegó al asesor (${activeSeller}). Acércate a caja para elegir tu forma de pago (QR, Efectivo o Tarjeta) y recibir tu comprobante.`}
             </p>
-            <div className="bg-slate-950 rounded-2xl p-4 border border-slate-800">
-              <span className="text-xs text-slate-400 block">Total Estimado</span>
-              <span className="text-3xl font-black text-emerald-400">
+            <div className="bg-sky-50 rounded-2xl p-4 border border-sky-200">
+              <span className="text-xs text-sky-700 font-bold block">Total Estimado</span>
+              <span className="text-3xl font-black text-sky-900">
                 {formatCurrency(submittedOrderInfo.total, currency)}
               </span>
             </div>
             <button
               onClick={() => setSubmittedOrderInfo(null)}
-              className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm cursor-pointer"
+              className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm cursor-pointer shadow-md shadow-sky-600/20"
             >
               Hacer otro pedido / Volver a productos
             </button>
@@ -336,12 +338,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
       {/* MODO 2: COBRO EN VIVO (VISOR DE CAJA DESDE EL POS) */}
       {visor.status === 'cart' && visor.items.length > 0 && (
         <main className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6 pt-6">
-          <div className="lg:col-span-8 rounded-3xl bg-slate-900 border border-slate-800 p-5 sm:p-6 flex flex-col">
-            <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-800">
-              <h2 className="text-lg sm:text-xl font-black flex items-center gap-2">
-                <ShoppingBag className="w-5 h-5 text-emerald-400" /> Detalle de su compra
+          <div className="lg:col-span-8 rounded-3xl bg-white border border-sky-100 p-5 sm:p-6 flex flex-col shadow-sm">
+            <div className="flex items-center justify-between pb-4 mb-4 border-b border-slate-100">
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 flex items-center gap-2">
+                <ShoppingBag className="w-5 h-5 text-sky-600" /> Detalle de su compra
               </h2>
-              <span className="text-xs font-bold text-slate-400">
+              <span className="px-3 py-1 rounded-full bg-sky-50 text-sky-700 text-xs font-bold border border-sky-200">
                 {visor.items.reduce((s, i) => s + i.qty, 0)} producto(s)
               </span>
             </div>
@@ -350,28 +352,28 @@ export const PublicCustomerScreenPage: React.FC = () => {
               {visor.items.map((item, idx) => (
                 <div
                   key={idx}
-                  className="flex items-center justify-between gap-3 rounded-2xl bg-slate-950/70 border border-slate-800 p-3.5"
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50/80 border border-slate-200/80 p-3.5"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     {item.image_url ? (
                       <img
                         src={item.image_url}
                         alt={item.name}
-                        className="w-12 h-12 rounded-xl object-cover shrink-0 bg-slate-800"
+                        className="w-12 h-12 rounded-xl object-cover shrink-0 bg-white border border-slate-200"
                       />
                     ) : (
-                      <div className="w-12 h-12 rounded-xl bg-slate-800 flex items-center justify-center shrink-0">
-                        <ShoppingBag className="w-5 h-5 text-slate-500" />
+                      <div className="w-12 h-12 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
+                        <ShoppingBag className="w-5 h-5 text-sky-500" />
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="text-base sm:text-lg font-extrabold text-white truncate">{item.name}</div>
-                      <div className="text-xs text-slate-400">
+                      <div className="text-base sm:text-lg font-extrabold text-slate-900 truncate">{item.name}</div>
+                      <div className="text-xs text-slate-500">
                         {item.qty} × {formatCurrency(item.price, currency)}
                       </div>
                     </div>
                   </div>
-                  <div className="text-lg sm:text-xl font-black text-emerald-400 shrink-0">
+                  <div className="text-lg sm:text-xl font-black text-sky-700 shrink-0">
                     {formatCurrency(item.subtotal, currency)}
                   </div>
                 </div>
@@ -379,21 +381,21 @@ export const PublicCustomerScreenPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="lg:col-span-4 rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 border border-emerald-500/40 p-6 flex flex-col justify-between">
+          <div className="lg:col-span-4 rounded-3xl bg-gradient-to-br from-white to-sky-50 border-2 border-sky-200 p-6 flex flex-col justify-between shadow-sm">
             <div className="space-y-4">
               <div>
                 <span className="text-xs font-bold uppercase text-slate-400">Cliente</span>
-                <p className="text-lg font-extrabold text-white mt-0.5">
+                <p className="text-lg font-extrabold text-slate-900 mt-0.5">
                   {visor.customerName || 'Consumidor Final'}
                 </p>
               </div>
-              <div className="border-t border-slate-700 pt-4 space-y-2 text-sm">
-                <div className="flex justify-between text-slate-300">
+              <div className="border-t border-sky-200/70 pt-4 space-y-2 text-sm">
+                <div className="flex justify-between text-slate-600">
                   <span>Subtotal</span>
-                  <span className="font-bold">{formatCurrency(visor.subtotal, currency)}</span>
+                  <span className="font-bold text-slate-800">{formatCurrency(visor.subtotal, currency)}</span>
                 </div>
                 {(visor.discountAmount || 0) > 0 && (
-                  <div className="flex justify-between text-emerald-400">
+                  <div className="flex justify-between text-emerald-600">
                     <span>Descuento</span>
                     <span className="font-bold">-{formatCurrency(visor.discountAmount || 0, currency)}</span>
                   </div>
@@ -401,8 +403,8 @@ export const PublicCustomerScreenPage: React.FC = () => {
               </div>
             </div>
 
-            <div className="mt-6 rounded-2xl bg-emerald-500 text-slate-950 p-5 text-center shadow-xl shadow-emerald-500/20">
-              <span className="text-xs font-black uppercase tracking-wider block">Total a Pagar</span>
+            <div className="mt-6 rounded-2xl bg-sky-600 text-white p-5 text-center shadow-lg shadow-sky-600/20">
+              <span className="text-xs font-black uppercase tracking-wider text-sky-100 block">Total a Pagar</span>
               <span className="text-4xl sm:text-5xl font-black tracking-tight block mt-1">
                 {formatCurrency(visor.total, currency)}
               </span>
@@ -416,23 +418,23 @@ export const PublicCustomerScreenPage: React.FC = () => {
         <main className="flex-1 pt-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className={`${clientCart.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col space-y-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-amber-300">
-                <Sparkles className="w-5 h-5" /> Toca un producto para ver detalles y pedir
+              <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-slate-800">
+                <Sparkles className="w-5 h-5 text-sky-500" /> Toca un producto para ver detalles y pedir
               </h2>
               <div className="relative sm:w-80">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   type="text"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Buscar producto..."
-                  className="w-full pl-9 pr-4 py-2 rounded-xl bg-slate-900 border border-slate-700 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-emerald-500"
+                  className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 shadow-2xs focus:outline-none focus:border-sky-400 focus:ring-2 focus:ring-sky-100"
                 />
               </div>
             </div>
 
             {visibleShowcase.length === 0 ? (
-              <div className="flex-1 flex items-center justify-center text-slate-500 text-lg font-semibold py-16">
+              <div className="flex-1 flex items-center justify-center text-slate-400 text-lg font-semibold py-16 bg-white rounded-3xl border border-slate-200">
                 No hay productos disponibles con esa búsqueda.
               </div>
             ) : (
@@ -440,21 +442,21 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 {visibleShowcase.map((p) => (
                   <div
                     key={p.id}
-                    className="rounded-3xl bg-slate-900 border border-slate-800 hover:border-emerald-500/60 overflow-hidden flex flex-col shadow-lg transition-all"
+                    className="rounded-3xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-md overflow-hidden flex flex-col shadow-xs transition-all"
                   >
                     <div
                       onClick={() => {
                         setDetailProduct(p);
                         setDetailQty(1);
                       }}
-                      className="h-40 sm:h-44 bg-slate-800/70 relative flex items-center justify-center overflow-hidden cursor-pointer"
+                      className="h-40 sm:h-44 bg-sky-50/40 relative flex items-center justify-center overflow-hidden cursor-pointer border-b border-slate-100"
                     >
                       {p.image_url ? (
                         <img src={p.image_url} alt={p.name} className="w-full h-full object-cover" />
                       ) : (
-                        <ShoppingBag className="w-12 h-12 text-slate-600" />
+                        <ShoppingBag className="w-12 h-12 text-sky-300" />
                       )}
-                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-slate-950/85 border border-slate-700 text-[11px] font-black text-emerald-300">
+                      <span className="absolute top-3 left-3 px-2.5 py-1 rounded-full bg-white/95 border border-sky-200 text-[11px] font-extrabold text-sky-700 shadow-2xs">
                         Stock: {p.stock}
                       </span>
                       <button
@@ -464,7 +466,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                           setDetailProduct(p);
                           setDetailQty(1);
                         }}
-                        className="absolute top-3 right-3 p-2 rounded-full bg-slate-950/85 hover:bg-emerald-600 text-white border border-slate-700 cursor-pointer"
+                        className="absolute top-3 right-3 p-2 rounded-full bg-white/95 hover:bg-sky-600 text-slate-700 hover:text-white border border-slate-200 shadow-2xs cursor-pointer transition-colors"
                         title="Ver detalles"
                       >
                         <Eye className="w-4 h-4" />
@@ -473,24 +475,24 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
                     <div className="p-4 flex-1 flex flex-col justify-between gap-3">
                       <div>
-                        <h3 className="text-base font-black text-white line-clamp-2">{p.name}</h3>
+                        <h3 className="text-base font-extrabold text-slate-900 line-clamp-2">{p.name}</h3>
                         {p.description && (
-                          <p className="text-xs text-slate-400 mt-1 line-clamp-2">{p.description}</p>
+                          <p className="text-xs text-slate-500 mt-1 line-clamp-2">{p.description}</p>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-800">
+                      <div className="flex items-center justify-between gap-2 pt-2.5 border-t border-slate-100">
                         <div>
                           <span className="text-[10px] font-bold text-slate-400 uppercase block">
                             {p.unit || 'Unidad'}
                           </span>
-                          <span className="text-xl font-black text-emerald-400">
+                          <span className="text-xl font-black text-sky-700">
                             {formatCurrency(p.sale_price, currency)}
                           </span>
                         </div>
                         <button
                           type="button"
                           onClick={() => addToClientCart(p, 1)}
-                          className="px-4 py-2.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-md shadow-emerald-600/20"
+                          className="px-4 py-2.5 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-xs font-black flex items-center gap-1.5 cursor-pointer shadow-sm shadow-sky-600/20"
                         >
                           <Plus className="w-4 h-4" /> Pedir
                         </button>
@@ -504,16 +506,16 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
           {/* PANEL DE PEDIDO TÁCTIL DEL CLIENTE */}
           {clientCart.length > 0 && (
-            <aside className="lg:col-span-4 rounded-3xl bg-slate-900 border-2 border-emerald-500/50 p-5 flex flex-col justify-between space-y-4 h-fit lg:sticky lg:top-6">
+            <aside className="lg:col-span-4 rounded-3xl bg-white border-2 border-sky-200 p-5 flex flex-col justify-between space-y-4 h-fit lg:sticky lg:top-6 shadow-lg shadow-sky-500/5">
               <div className="space-y-3">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-800">
-                  <h3 className="text-lg font-black text-white flex items-center gap-2">
-                    <ShoppingBag className="w-5 h-5 text-emerald-400" /> Tu Pedido
+                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                  <h3 className="text-lg font-black text-slate-900 flex items-center gap-2">
+                    <ShoppingBag className="w-5 h-5 text-sky-600" /> Tu Pedido
                   </h3>
                   <button
                     type="button"
                     onClick={() => setClientCart([])}
-                    className="text-xs font-bold text-rose-400 hover:underline cursor-pointer"
+                    className="text-xs font-bold text-rose-500 hover:underline cursor-pointer"
                   >
                     Vaciar
                   </button>
@@ -523,11 +525,11 @@ export const PublicCustomerScreenPage: React.FC = () => {
                   {clientCart.map((c) => (
                     <div
                       key={c.product.id}
-                      className="rounded-2xl bg-slate-950/80 border border-slate-800 p-3 flex items-center justify-between gap-2"
+                      className="rounded-2xl bg-sky-50/50 border border-sky-100 p-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0 flex-1">
-                        <div className="text-xs font-extrabold text-white truncate">{c.product.name}</div>
-                        <div className="text-[11px] text-emerald-400 font-bold">
+                        <div className="text-xs font-extrabold text-slate-900 truncate">{c.product.name}</div>
+                        <div className="text-[11px] text-sky-700 font-bold">
                           {formatCurrency(Number(c.product.sale_price) * c.qty, currency)}
                         </div>
                       </div>
@@ -535,22 +537,22 @@ export const PublicCustomerScreenPage: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => updateClientQty(c.product.id, -1)}
-                          className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+                          className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
-                        <span className="w-6 text-center text-sm font-black">{c.qty}</span>
+                        <span className="w-6 text-center text-sm font-black text-slate-900">{c.qty}</span>
                         <button
                           type="button"
                           onClick={() => updateClientQty(c.product.id, 1)}
-                          className="w-8 h-8 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+                          className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
                           onClick={() => updateClientQty(c.product.id, -9999)}
-                          className="p-1.5 text-rose-400 hover:text-rose-300 cursor-pointer"
+                          className="p-1.5 text-rose-500 hover:text-rose-700 cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -560,7 +562,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-bold text-slate-500 mb-1">
                     Tu Nombre (Opcional)
                   </label>
                   <input
@@ -568,22 +570,22 @@ export const PublicCustomerScreenPage: React.FC = () => {
                     value={clientNameInput}
                     onChange={(e) => setClientNameInput(e.target.value)}
                     placeholder="Ej. Carlos"
-                    className="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder:text-slate-500"
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
                   />
                 </div>
               </div>
 
-              <div className="pt-3 border-t border-slate-800 space-y-3">
+              <div className="pt-3 border-t border-slate-100 space-y-3">
                 <div className="flex items-center justify-between">
-                  <span className="text-sm font-bold text-slate-300">Total Pedido:</span>
-                  <span className="text-2xl font-black text-emerald-400">
+                  <span className="text-sm font-bold text-slate-600">Total Pedido:</span>
+                  <span className="text-2xl font-black text-sky-700">
                     {formatCurrency(clientTotal, currency)}
                   </span>
                 </div>
                 <button
                   type="button"
                   onClick={handleSubmitClientOrder}
-                  className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 cursor-pointer"
+                  className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md shadow-sky-600/20 cursor-pointer"
                 >
                   <Send className="w-4 h-4" />
                   {needsOrderTicket ? 'Generar Orden y Enviar a Caja' : 'Enviar Pedido al Asesor / Caja'}
@@ -596,9 +598,9 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
       {/* MODAL DE DETALLE DEL PRODUCTO (TÁCTIL) */}
       {detailProduct && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-3xl bg-slate-900 border border-slate-700 overflow-hidden shadow-2xl">
-            <div className="h-56 bg-slate-800 relative flex items-center justify-center">
+        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="max-w-md w-full rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-2xl">
+            <div className="h-56 bg-sky-50 relative flex items-center justify-center">
               {detailProduct.image_url ? (
                 <img
                   src={detailProduct.image_url}
@@ -606,12 +608,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
                   className="w-full h-full object-cover"
                 />
               ) : (
-                <ShoppingBag className="w-16 h-16 text-slate-600" />
+                <ShoppingBag className="w-16 h-16 text-sky-300" />
               )}
               <button
                 type="button"
                 onClick={() => setDetailProduct(null)}
-                className="absolute top-3 right-3 p-2 rounded-full bg-slate-950/80 text-white hover:bg-rose-600 cursor-pointer"
+                className="absolute top-3 right-3 p-2 rounded-full bg-white/90 text-slate-700 hover:bg-rose-500 hover:text-white shadow-sm cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -619,37 +621,37 @@ export const PublicCustomerScreenPage: React.FC = () => {
             <div className="p-6 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <h3 className="text-xl font-black text-white">{detailProduct.name}</h3>
-                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold">
+                  <h3 className="text-xl font-black text-slate-900">{detailProduct.name}</h3>
+                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-xs font-bold">
                     Disponible en stock: {detailProduct.stock} {detailProduct.unit || 'unid.'}
                   </span>
                 </div>
-                <span className="text-2xl font-black text-emerald-400">
+                <span className="text-2xl font-black text-sky-700">
                   {formatCurrency(detailProduct.sale_price, currency)}
                 </span>
               </div>
 
-              <p className="text-sm text-slate-300 leading-relaxed">
+              <p className="text-sm text-slate-600 leading-relaxed">
                 {detailProduct.description || 'Producto disponible para compra inmediata en tienda.'}
               </p>
 
-              <div className="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-2xl p-3">
-                <span className="text-xs font-bold text-slate-400 uppercase">Cantidad</span>
+              <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                <span className="text-xs font-bold text-slate-500 uppercase">Cantidad</span>
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
                     onClick={() => setDetailQty((q) => Math.max(1, q - 1))}
-                    className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <span className="text-lg font-black w-8 text-center">{detailQty}</span>
+                  <span className="text-lg font-black text-slate-900 w-8 text-center">{detailQty}</span>
                   <button
                     type="button"
                     onClick={() =>
                       setDetailQty((q) => Math.min(Math.max(1, Number(detailProduct.stock) || 999), q + 1))
                     }
-                    className="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 flex items-center justify-center cursor-pointer"
+                    className="w-9 h-9 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -662,7 +664,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                   addToClientCart(detailProduct, detailQty);
                   setDetailProduct(null);
                 }}
-                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm cursor-pointer"
+                className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm cursor-pointer shadow-md shadow-sky-600/20"
               >
                 Agregar al Pedido ({formatCurrency(Number(detailProduct.sale_price) * detailQty, currency)})
               </button>
