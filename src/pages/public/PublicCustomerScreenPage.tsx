@@ -222,29 +222,60 @@ export const PublicCustomerScreenPage: React.FC = () => {
   );
 
   const handleSubmitClientOrder = async () => {
-    if (clientCart.length === 0 || !channelRef.current) return;
+    if (clientCart.length === 0 || !businessId) return;
     const orderRef = `#${Math.floor(10 + Math.random() * 90)}`;
     const customerName = clientNameInput.trim() || 'Consumidor Final';
+    const orderTotal = Number(clientTotal.toFixed(2));
+    const itemsPayload = clientCart.map((c) => ({
+      product_id: c.product.id,
+      name: c.product.name,
+      qty: c.qty,
+      price: Number(c.product.sale_price),
+    }));
 
-    await channelRef.current.send({
-      type: 'broadcast',
-      event: 'client_order_submitted',
-      payload: {
-        orderRef,
-        customerName,
-        total: Number(clientTotal.toFixed(2)),
-        items: clientCart.map((c) => ({
-          product_id: c.product.id,
-          name: c.product.name,
-          qty: c.qty,
-          price: Number(c.product.sale_price),
-        })),
-      },
-    });
+    // 1. Guardar en base de datos para entrega garantizada al vendedor específico
+    const { data: inserted } = await supabase
+      .from('client_screen_orders')
+      .insert({
+        business_id: businessId,
+        seller_id: sellerId || 'owner',
+        order_ref: orderRef,
+        customer_name: customerName,
+        items: itemsPayload,
+        total: orderTotal,
+        status: 'pending',
+      })
+      .select('id')
+      .maybeSingle();
+
+    // 2. Enviar también Broadcast inmediato + BroadcastChannel local
+    const payload = {
+      id: inserted?.id,
+      orderRef,
+      customerName,
+      total: orderTotal,
+      items: itemsPayload,
+    };
+
+    if (channelRef.current) {
+      channelRef.current
+        .send({
+          type: 'broadcast',
+          event: 'client_order_submitted',
+          payload,
+        })
+        .catch(() => {});
+    }
+
+    try {
+      const bc = new BroadcastChannel(`pos-visor-${businessId}-${sellerId || 'owner'}`);
+      bc.postMessage({ event: 'client_order_submitted', payload });
+      bc.close();
+    } catch {}
 
     setSubmittedOrderInfo({
       orderRef,
-      total: Number(clientTotal.toFixed(2)),
+      total: orderTotal,
       customerName,
     });
     setClientCart([]);

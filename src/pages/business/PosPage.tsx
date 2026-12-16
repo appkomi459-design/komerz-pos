@@ -280,11 +280,13 @@ export const PosPage: React.FC = () => {
   const [isNewProductModalOpen, setIsNewProductModalOpen] = useState(false);
   const [isCustomerScreenModalOpen, setIsCustomerScreenModalOpen] = useState(false);
   const [incomingClientOrder, setIncomingClientOrder] = useState<{
+    id?: string;
     orderRef: string;
     customerName: string;
     total: number;
     items: Array<{ product_id: string; name: string; qty: number; price: number }>;
   } | null>(null);
+  const handledClientOrderIdsRef = useRef<Set<string>>(new Set());
   const visorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const productsRef = useRef<Product[]>([]);
   const cartLengthRef = useRef(0);
@@ -313,7 +315,8 @@ export const PosPage: React.FC = () => {
     return `${window.location.origin}/visor/${activeBusiness.id}/${sellerKey}?v=${encodeURIComponent(sellerDisplayName)}`;
   }, [activeBusiness?.id, user?.id, sellerDisplayName]);
 
-  const loadIncomingOrderIntoCart = (orderPayload: {
+  const loadIncomingOrderIntoCart = async (orderPayload: {
+    id?: string;
     orderRef: string;
     customerName: string;
     total: number;
@@ -332,33 +335,102 @@ export const PosPage: React.FC = () => {
         setCustomerName(orderPayload.customerName);
       }
       setIncomingClientOrder(null);
+      if (orderPayload.id) {
+        handledClientOrderIdsRef.current.add(orderPayload.id);
+        await supabase.from('client_screen_orders').update({ status: 'loaded' }).eq('id', orderPayload.id);
+      }
       appNotify(`Pedido ${orderPayload.orderRef} cargado al carrito. Elige el método de pago para cobrar.`, 'success', 'Pantalla Cliente');
     }
   };
 
   useEffect(() => {
     if (!activeBusiness?.id) return;
-    const channelName = `pos-visor-${activeBusiness.id}-${user?.id || 'owner'}`;
-    const ch = supabase.channel(channelName);
-    ch.on('broadcast', { event: 'client_order_submitted' }, ({ payload }) => {
-      const incoming = payload as {
-        orderRef: string;
-        customerName: string;
-        total: number;
-        items: Array<{ product_id: string; name: string; qty: number; price: number }>;
-      };
-      if (cartLengthRef.current === 0) {
+    const sellerKey = user?.id || 'owner';
+    const channelName = `pos-visor-${activeBusiness.id}-${sellerKey}`;
+
+    const handleIncomingOrder = (incoming: {
+      id?: string;
+      orderRef: string;
+      customerName: string;
+      total: number;
+      items: Array<{ product_id: string; name: string; qty: number; price: number }>;
+    }) => {
+      if (incoming.id && handledClientOrderIdsRef.current.has(incoming.id)) return;
+      if (incoming.id) handledClientOrderIdsRef.current.add(incoming.id);
+
+      if (cartLengthRef.current === 0 && productsRef.current.length > 0) {
         loadIncomingOrderIntoCart(incoming);
       } else {
         setIncomingClientOrder(incoming);
         appNotify(`Nuevo pedido ${incoming.orderRef} desde Pantalla Cliente`, 'info', 'Pantalla Cliente');
       }
+    };
+
+    const fetchPendingClientOrders = async () => {
+      const { data } = await supabase
+        .from('client_screen_orders')
+        .select('*')
+        .eq('business_id', activeBusiness.id)
+        .eq('seller_id', sellerKey)
+        .eq('status', 'pending')
+        .order('created_at', { ascending: true })
+        .limit(5);
+      if (data && data.length > 0) {
+        const latest = data[data.length - 1] as any;
+        handleIncomingOrder({
+          id: latest.id,
+          orderRef: latest.order_ref,
+          customerName: latest.customer_name,
+          total: Number(latest.total),
+          items: latest.items || [],
+        });
+      }
+    };
+
+    fetchPendingClientOrders();
+
+    const ch = supabase.channel(channelName);
+    ch.on('broadcast', { event: 'client_order_submitted' }, ({ payload }) => {
+      handleIncomingOrder(payload as any);
     });
+    ch.on(
+      'postgres_changes',
+      { event: 'INSERT', schema: 'public', table: 'client_screen_orders', filter: `business_id=eq.${activeBusiness.id}` },
+      (payload) => {
+        const row = payload.new as any;
+        if (row && row.seller_id === sellerKey && row.status === 'pending') {
+          handleIncomingOrder({
+            id: row.id,
+            orderRef: row.order_ref,
+            customerName: row.customer_name,
+            total: Number(row.total),
+            items: row.items || [],
+          });
+        }
+      }
+    );
     ch.subscribe();
     visorChannelRef.current = ch;
+
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel(channelName);
+      bc.onmessage = (ev) => {
+        if (ev.data?.event === 'client_order_submitted' && ev.data?.payload) {
+          handleIncomingOrder(ev.data.payload);
+        }
+      };
+    } catch {}
+
+    const pollTimer = setInterval(fetchPendingClientOrders, 4500);
+
     return () => {
       visorChannelRef.current = null;
       supabase.removeChannel(ch);
+      clearInterval(pollTimer);
+      try {
+        bc?.close();
+      } catch {}
     };
   }, [activeBusiness?.id, user?.id]);
   const [newProdName, setNewProdName] = useState('');
