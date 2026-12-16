@@ -7,6 +7,7 @@ export interface SuggestedCategory {
 
 export const BUSINESS_TYPE_LABELS: Record<string, string> = {
   clothing: 'Tienda de Ropa y Calzado',
+  shoes: 'Zapatería / Calzado',
   minimarket: 'Minimarket / Supermercado',
   hardware: 'Ferretería / Construcción',
   pharmacy: 'Farmacia / Droguería',
@@ -29,6 +30,16 @@ export const SUGGESTED_CATEGORIES_BY_TYPE: Record<BusinessType | string, Suggest
     { name: 'Ropa Deportiva', description: 'Conjuntos y prendas fitness' },
     { name: 'Niños', description: 'Moda infantil y juvenil' },
     { name: 'Ofertas', description: 'Prendas en promoción y liquidación' },
+  ],
+  shoes: [
+    { name: 'Zapatillas / Tenis', description: 'Calzado urbano y deportivo' },
+    { name: 'Zapatos Casuales', description: 'Mocasines, oxfords y uso diario' },
+    { name: 'Zapatos Formales', description: 'Vestir, tacos y eventos' },
+    { name: 'Botas y Botines', description: 'Cuero, sintético e invierno' },
+    { name: 'Sandalias y Ojotas', description: 'Verano y descanso' },
+    { name: 'Calzado Infantil', description: 'Niños, niñas y escolar' },
+    { name: 'Accesorios', description: 'Plantillas, cordones, medias y cremas' },
+    { name: 'Ofertas', description: 'Pares en promoción y liquidación' },
   ],
   minimarket: [
     { name: 'Bebidas', description: 'Gaseosas, aguas, jugos y energizantes' },

@@ -85,6 +85,7 @@ export function formatDateShort(dateString: string | null | undefined): string {
 
 export const BUSINESS_TYPES = [
   { value: 'clothing', label: 'Tienda de Ropa y Calzado (Tallas, Colores, Género)' },
+  { value: 'shoes', label: 'Zapatería / Calzado (Tallas, Colores, Pares)' },
   { value: 'minimarket', label: 'Minimarket / Supermercado (Código de Barras, Pack)' },
   { value: 'hardware', label: 'Ferretería / Construcción (Unidades, Metros, Kilos)' },
   { value: 'pharmacy', label: 'Farmacia / Droguería (Lotes, Vencimiento, Fórmulas)' },

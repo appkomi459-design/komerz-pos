@@ -8,6 +8,7 @@ export type BusinessType =
   | 'pharmacy'
   | 'stationery'
   | 'clothing'
+  | 'shoes'
   | 'services'
   | 'butchery'
   | 'bakery'

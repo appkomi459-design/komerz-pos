@@ -26,7 +26,7 @@ export function normalizeBusinessKind(raw?: string | null): NormalizedBusinessKi
   if (s === 'butchery' || s.includes('carnic') || s.includes('carnis') || s.includes('frigorif')) return 'butchery';
   if (s === 'bakery' || s.includes('panad') || s.includes('pastel')) return 'bakery';
   if (s === 'icecream' || s.includes('helad') || s.includes('postre') || s.includes('gelat')) return 'icecream';
-  if (s === 'clothing' || s.includes('ropa') || s.includes('boutique') || s.includes('calzado') || s.includes('moda')) return 'clothing';
+  if (s === 'clothing' || s === 'shoes' || s.includes('ropa') || s.includes('boutique') || s.includes('calzado') || s.includes('zapat') || s.includes('moda')) return 'clothing';
   if (s === 'liquor' || s.includes('licor') || s.includes('bebida')) return 'liquor';
   if (s === 'minimarket' || s.includes('mini') || s.includes('tienda') || s.includes('abarrote') || s.includes('super')) return 'minimarket';
   return 'general';
@@ -118,7 +118,7 @@ export function getBusinessUnitConfig(businessType?: string | null): BusinessUni
   }
 }
 
-export const CLOTHING_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '36', '38', '40', '42'] as const;
+export const CLOTHING_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '35', '36', '37', '38', '39', '40', '41', '42', '43', '44'] as const;
 export const CLOTHING_COLORS = ['Negro', 'Blanco', 'Azul', 'Rojo', 'Beige', 'Gris', 'Verde'] as const;
 
 export interface SpecializedModuleVisibility {
