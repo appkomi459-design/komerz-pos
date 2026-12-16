@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation, Link } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -51,6 +51,7 @@ import {
 } from 'lucide-react';
 import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
 import { appNotify } from '@/utils/appNotify';
+import { initNotificationAudioUnlock, playOrderNotificationSound } from '@/utils/notificationSound';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -149,23 +150,56 @@ export const BusinessLayout: React.FC = () => {
   };
 
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
+  const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
+  const prevWhatsappCountRef = useRef<number | null>(null);
+  const prevClientCountRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return initNotificationAudioUnlock();
+  }, []);
 
   useEffect(() => {
     if (!activeBusiness?.id) return;
     let active = true;
+    prevWhatsappCountRef.current = null;
+    prevClientCountRef.current = null;
 
     const loadPendingOrders = async () => {
       try {
-        const { count } = await supabase
-          .from('catalog_orders')
-          .select('*', { count: 'exact', head: true })
-          .eq('business_id', activeBusiness.id)
-          .eq('status', 'pending');
-        if (active && typeof count === 'number') {
-          setPendingOrdersCount(count);
+        const [{ count: waCount }, { count: clientCount }] = await Promise.all([
+          supabase
+            .from('catalog_orders')
+            .select('*', { count: 'exact', head: true })
+            .eq('business_id', activeBusiness.id)
+            .eq('status', 'pending'),
+          supabase
+            .from('client_screen_orders')
+            .select('*', { count: 'exact', head: true })
+            .eq('business_id', activeBusiness.id)
+            .eq('status', 'pending'),
+        ]);
+
+        if (!active) return;
+
+        if (typeof waCount === 'number') {
+          if (prevWhatsappCountRef.current !== null && waCount > prevWhatsappCountRef.current) {
+            playOrderNotificationSound('whatsapp');
+            appNotify('Nuevo pedido recibido por WhatsApp', 'info', 'Pedidos WhatsApp');
+          }
+          prevWhatsappCountRef.current = waCount;
+          setPendingOrdersCount(waCount);
+        }
+
+        if (typeof clientCount === 'number') {
+          if (prevClientCountRef.current !== null && clientCount > prevClientCountRef.current) {
+            playOrderNotificationSound('store');
+            appNotify('Nueva orden recibida en tienda / mesa', 'info', 'Órdenes');
+          }
+          prevClientCountRef.current = clientCount;
+          setPendingClientOrdersCount(clientCount);
         }
       } catch {
-        // Silencioso si la tabla aún no existe
+        // Silencioso si alguna tabla aún no existe
       }
     };
 
@@ -185,10 +219,25 @@ export const BusinessLayout: React.FC = () => {
           loadPendingOrders();
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'client_screen_orders',
+          filter: `business_id=eq.${activeBusiness.id}`,
+        },
+        () => {
+          loadPendingOrders();
+        }
+      )
       .subscribe();
+
+    const pollTimer = setInterval(loadPendingOrders, 10000);
 
     return () => {
       active = false;
+      clearInterval(pollTimer);
       supabase.removeChannel(ch);
     };
   }, [activeBusiness?.id]);
@@ -210,7 +259,7 @@ export const BusinessLayout: React.FC = () => {
             ...(canUseCash
               ? [{ name: t('nav.cash', 'Mi Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-teal-600 to-emerald-600 shadow-emerald-600/30 text-white' }]
               : []),
-            { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
+            { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, badge: pendingClientOrdersCount, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
             { name: t('nav.seller_panel', 'Mi Panel de Vendedor'), path: '/app', icon: LayoutDashboard, exact: true, activeGradient: 'bg-gradient-to-r from-blue-600 to-indigo-600 shadow-blue-600/30 text-white' },
             { name: t('nav.stock_check', 'Consultar Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
@@ -234,7 +283,7 @@ export const BusinessLayout: React.FC = () => {
           ...(canUseCash
             ? [{ name: t('nav.cash', 'Caja'), path: '/app/cash', icon: Wallet, activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white' }]
             : []),
-          { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
+          { name: t('nav.orders', 'Órdenes'), path: '/app/orders', icon: ClipboardList, badge: pendingClientOrdersCount, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
           { name: t('nav.products', 'Productos / Stock'), path: '/app/products', icon: Package, activeGradient: 'bg-gradient-to-r from-[#00c6ff] to-[#0072ff] shadow-cyan-600/30 text-white' },
           { name: t('nav.categories', 'Categorías'), path: '/app/categories', icon: Tags, activeGradient: 'bg-gradient-to-r from-[#8e2de2] to-[#4a00e0] shadow-purple-600/30 text-white' },
           { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
@@ -306,7 +355,7 @@ export const BusinessLayout: React.FC = () => {
         ],
       },
     ];
-  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount, activeBusiness?.business_type]);
+  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount, pendingClientOrdersCount, activeBusiness?.business_type]);
 
   // Abrir automáticamente la sección si el usuario navega a una de sus rutas
   useEffect(() => {
@@ -554,7 +603,7 @@ export const BusinessLayout: React.FC = () => {
                             }
                           }}
                           title={collapsed ? item.name : undefined}
-                          className={`flex items-center gap-2.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all group ${
+                          className={`relative flex items-center gap-2.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all group ${
                             isActive
                               ? `${item.activeGradient} shadow-md`
                               : 'text-gray-600 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800/70 hover:text-gray-900 dark:hover:text-zinc-100'
@@ -571,7 +620,12 @@ export const BusinessLayout: React.FC = () => {
                           </div>
                           {!collapsed && <span className="truncate flex-1">{item.name}</span>}
                           {!collapsed && item.badge > 0 && (
-                            <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black leading-none shadow-xs">
+                            <span className="min-w-[20px] text-center px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-black leading-none shadow-sm animate-pulse">
+                              {item.badge}
+                            </span>
+                          )}
+                          {collapsed && item.badge > 0 && (
+                            <span className="absolute top-1 right-1.5 min-w-[16px] text-center px-1 py-0.5 rounded-full bg-rose-500 text-white text-[9px] font-black leading-none shadow-sm animate-pulse">
                               {item.badge}
                             </span>
                           )}
