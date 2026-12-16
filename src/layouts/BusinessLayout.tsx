@@ -48,11 +48,14 @@ import {
   Scale,
   PackageCheck,
   ClipboardList,
+  Palette,
 } from 'lucide-react';
 import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
 import { appNotify } from '@/utils/appNotify';
 import { initNotificationAudioUnlock, playOrderNotificationSound } from '@/utils/notificationSound';
 import { isSecondaryBranchSession } from '@/utils/branchStock';
+import { getSavedThemeId, resolvePanelTheme, type FestiveThemeId } from '@/utils/panelThemes';
+import { ThemeAnimationsOverlay } from '@/components/common/ThemeAnimationsOverlay';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useTheme } from '@/contexts/ThemeContext';
@@ -154,10 +157,23 @@ export const BusinessLayout: React.FC = () => {
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
   const [stockAlertCount, setStockAlertCount] = useState(0);
   const [assignedBranchName, setAssignedBranchName] = useState<string>('');
+  const [activeThemeId, setActiveThemeId] = useState<FestiveThemeId>(() => getSavedThemeId(activeBusiness?.id));
   const prevWhatsappCountRef = useRef<number | null>(null);
   const prevClientCountRef = useRef<number | null>(null);
   const prevStockAlertRef = useRef<number | null>(null);
   const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
+
+  useEffect(() => {
+    setActiveThemeId(getSavedThemeId(activeBusiness?.id));
+    const onThemeChanged = () => setActiveThemeId(getSavedThemeId(activeBusiness?.id));
+    window.addEventListener('komerz-theme-changed', onThemeChanged);
+    return () => window.removeEventListener('komerz-theme-changed', onThemeChanged);
+  }, [activeBusiness?.id]);
+
+  const panelTheme = useMemo(
+    () => resolvePanelTheme(activeBusiness?.business_type, activeThemeId),
+    [activeBusiness?.business_type, activeThemeId]
+  );
 
   useEffect(() => {
     if (!activeMembership?.branch_id || activeMembership.branch_id === mainBranch?.id) {
@@ -431,6 +447,7 @@ export const BusinessLayout: React.FC = () => {
         collapsible: true,
         items: [
           { name: t('nav.settings', 'Configuración'), path: '/app/settings', icon: Settings, activeGradient: 'bg-gradient-to-r from-[#4b6cb7] to-[#182848] shadow-slate-600/30 text-white' },
+          { name: t('nav.themes', 'Temáticas'), path: '/app/themes', icon: Palette, activeGradient: 'bg-gradient-to-r from-fuchsia-500 to-indigo-600 shadow-fuchsia-600/30 text-white' },
           { name: t('nav.trash', 'Papelera'), path: '/app/trash', icon: Trash2, activeGradient: 'bg-gradient-to-r from-rose-600 to-orange-500 shadow-rose-600/30 text-white' },
         ],
       },
@@ -498,7 +515,8 @@ export const BusinessLayout: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen flex bg-[#f5f0e6] dark:bg-[#121110] text-slate-950 dark:text-zinc-100 transition-colors duration-200 relative overflow-x-hidden">
+    <div className={`min-h-screen flex ${panelTheme.mainBg} text-slate-950 dark:text-zinc-100 transition-colors duration-300 relative overflow-x-hidden`}>
+      <ThemeAnimationsOverlay themeConfig={panelTheme} />
       {/* Ambient Aurora Mesh Gradients */}
       <div className="fixed inset-0 pointer-events-none z-0 overflow-hidden">
         <div className="absolute -top-40 -right-40 w-[500px] h-[500px] bg-rose-400/15 dark:bg-rose-500/10 rounded-full blur-3xl" />
@@ -516,7 +534,7 @@ export const BusinessLayout: React.FC = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 flex flex-col bg-white dark:bg-[#181514] border-r border-gray-200 dark:border-zinc-800 transition-all duration-300 ease-in-out lg:static ${
+        className={`fixed top-0 bottom-0 left-0 z-50 flex flex-col ${panelTheme.sidebarBg} border-r ${panelTheme.borderAccent} transition-all duration-300 ease-in-out lg:static ${
           collapsed ? 'w-20' : 'w-68'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
@@ -761,7 +779,7 @@ export const BusinessLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header */}
-        <header className="h-18 bg-white/80 dark:bg-[#141416]/80 backdrop-blur-md border-b border-gray-200 dark:border-zinc-800 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+        <header className={`h-18 ${panelTheme.headerBg} backdrop-blur-md border-b ${panelTheme.borderAccent} px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30`}>
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}

@@ -483,6 +483,23 @@ export const ProductsPage: React.FC = () => {
     if (!confirmed) return;
 
     try {
+      if (isSecondaryBranch && activeBranchId) {
+        await supabase
+          .from('branch_stocks')
+          .delete()
+          .eq('branch_id', activeBranchId)
+          .eq('product_id', p.id);
+
+        if ((p as Product & { branch_id?: string | null }).branch_id === activeBranchId) {
+          const { error: delErr } = await supabase.from('products').delete().eq('id', p.id);
+          if (delErr) {
+            await supabase.from('products').update({ is_active: false }).eq('id', p.id);
+          }
+        }
+        await fetchProductsAndCategories();
+        return;
+      }
+
       // Intento de eliminación física
       const { error: delErr } = await supabase
         .from('products')
@@ -1240,7 +1257,7 @@ export const ProductsPage: React.FC = () => {
                           )}
                         </td>
                         <td className="px-2 py-2.5 text-center align-middle whitespace-nowrap no-print">
-                          {isCashier ? (
+                          {isCashier && !isSecondaryBranch ? (
                             <button
                               type="button"
                               onClick={() => setDetailProduct(p)}

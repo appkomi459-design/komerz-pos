@@ -59,6 +59,7 @@ import { ButcheryYieldPage }     from '@/pages/business/ButcheryYieldPage';
 import { ContainersPage }        from '@/pages/business/ContainersPage';
 import { OrdersPage }            from '@/pages/business/OrdersPage';
 import { BranchStockControlPage } from '@/pages/business/BranchStockControlPage';
+import { ThemesPage }             from '@/pages/business/ThemesPage';
 import { TrashPage }             from '@/pages/business/TrashPage';
 
 // Super Admin Pages
@@ -248,6 +249,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="seller-reports" element={<SellerReportsPage />} />
       <Route path="branches"     element={<BranchesPage />} />
       <Route path="settings"     element={<SettingsPage />} />
+      <Route path="themes"       element={<ThemesPage />} />
       <Route path="trash"        element={<TrashPage />} />
       <Route path="subscription" element={<SubscriptionPage />} />
       <Route path="komerz-web"   element={<KomerzWebPage />} />
