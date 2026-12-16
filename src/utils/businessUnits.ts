@@ -136,10 +136,34 @@ export function getSpecializedModulesForBusiness(businessType?: string | null): 
   return {
     kind,
     quotes: kind === 'hardware' || kind === 'general',
-    credits: kind === 'hardware' || kind === 'minimarket' || kind === 'general',
+    credits: kind === 'hardware' || kind === 'minimarket' || kind === 'liquor' || kind === 'general',
     kitchen: kind === 'restaurant',
     bakeryOrders: kind === 'bakery',
     butchery: kind === 'butchery',
-    containers: kind === 'liquor',
+    containers: false,
   };
+}
+
+export function getCustomUnits(businessId?: string | null, kind?: NormalizedBusinessKind): string[] {
+  if (typeof window === 'undefined' || !businessId) return [];
+  try {
+    const key = `komerz_custom_units_${businessId}_${kind || 'general'}`;
+    const raw = window.localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string' && x.trim()) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveCustomUnit(businessId: string, kind: NormalizedBusinessKind, unitName: string): string[] {
+  const clean = unitName.trim();
+  if (!clean || typeof window === 'undefined' || !businessId) return getCustomUnits(businessId, kind);
+  const existing = getCustomUnits(businessId, kind);
+  if (existing.some((u) => u.toLowerCase() === clean.toLowerCase())) return existing;
+  const next = [...existing, clean];
+  try {
+    window.localStorage.setItem(`komerz_custom_units_${businessId}_${kind}`, JSON.stringify(next));
+  } catch {}
+  return next;
 }

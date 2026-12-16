@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { UnitSelector } from '@/components/products/UnitSelector';
 import { createPortal } from 'react-dom';
 import {
   Package,
@@ -1747,32 +1748,12 @@ export const ProductsPage: React.FC = () => {
                   />
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200">
-                      Unidad de Venta
-                    </label>
-                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                      {unitConfig.label}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {unitConfig.units.map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        onClick={() => setUnit(u)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all cursor-pointer ${
-                          unit === u
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-amber-400'
-                        }`}
-                      >
-                        {u}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <UnitSelector
+                  businessId={activeBusiness?.id}
+                  businessType={activeBusiness?.business_type}
+                  value={unit}
+                  onChange={setUnit}
+                />
 
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   <div>
@@ -2059,32 +2040,12 @@ export const ProductsPage: React.FC = () => {
                   />
                 </div>
 
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="block text-xs font-black text-slate-800 dark:text-zinc-200">
-                      Unidad de Venta
-                    </label>
-                    <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                      {unitConfig.label}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {unitConfig.units.map((u) => (
-                      <button
-                        key={u}
-                        type="button"
-                        onClick={() => setEditUnit(u)}
-                        className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-all cursor-pointer ${
-                          editUnit === u
-                            ? 'bg-amber-600 text-white border-amber-600 shadow-xs'
-                            : 'bg-slate-50 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-amber-400'
-                        }`}
-                      >
-                        {u}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <UnitSelector
+                  businessId={activeBusiness?.id}
+                  businessType={activeBusiness?.business_type}
+                  value={editUnit}
+                  onChange={setEditUnit}
+                />
 
                 <div>
                   <label className="block text-xs font-black text-slate-800 dark:text-zinc-200 mb-1">
