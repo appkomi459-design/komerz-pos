@@ -535,7 +535,11 @@ export const BusinessLayout: React.FC = () => {
 
       {/* Sidebar */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 flex flex-col ${panelTheme.sidebarBg} border-r ${panelTheme.borderAccent} transition-all duration-300 ease-in-out lg:static ${
+        className={`fixed top-0 bottom-0 left-0 z-50 flex flex-col ${
+          theme === 'dark'
+            ? 'bg-[#181514] border-r border-zinc-800 text-zinc-100'
+            : `${panelTheme.sidebarBg} border-r ${panelTheme.borderAccent}`
+        } transition-all duration-300 ease-in-out lg:static ${
           collapsed ? 'w-20' : 'w-68'
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
@@ -780,18 +784,18 @@ export const BusinessLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Top Header */}
-        <header className={`h-18 ${panelTheme.headerBg} backdrop-blur-md border-b ${panelTheme.borderAccent} px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30`}>
+        <header className="h-18 bg-white/80 dark:bg-[#141416]/80 backdrop-blur-md border-b border-gray-200 dark:border-zinc-800 px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-white/80 hover:bg-white/10 cursor-pointer"
+              className="lg:hidden p-2 rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             {/* Branch Pill */}
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold text-white border border-white/20">
-              <MapPin className="w-3.5 h-3.5 text-emerald-300" />
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-zinc-800 text-xs font-medium text-gray-600 dark:text-zinc-300 border border-gray-200/50 dark:border-zinc-700/50">
+              <MapPin className="w-3.5 h-3.5 text-emerald-500" />
               <span>{assignedBranchName || mainBranch?.name || 'Sucursal Principal'}</span>
             </div>
 
@@ -887,30 +891,30 @@ export const BusinessLayout: React.FC = () => {
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
-              className="p-2.5 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl border border-gray-200 dark:border-zinc-800 text-gray-600 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
               title="Cambiar modo claro/oscuro"
             >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
             </button>
 
             {/* User Profile Menu */}
             <div className="relative">
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
-                className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-white/10 transition-colors cursor-pointer group"
+                className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer group"
               >
-                <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/25 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shadow-xs">
                   {profile?.full_name?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase() || 'U'}
                 </div>
                 <div className="hidden md:block text-left">
-                  <p className="text-xs font-bold text-white leading-tight">
+                  <p className="text-xs font-bold text-gray-800 dark:text-zinc-200 leading-tight">
                     {profile?.full_name || user?.email?.split('@')[0]}
                   </p>
-                  <p className="text-[10px] text-white/70">
+                  <p className="text-[10px] text-gray-400 dark:text-zinc-500">
                     {getRoleName(currentRole)}
                   </p>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-white/70 group-hover:text-white hidden md:block" />
+                <ChevronDown className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-zinc-300 hidden md:block" />
               </button>
 
               {userMenuOpen && (
