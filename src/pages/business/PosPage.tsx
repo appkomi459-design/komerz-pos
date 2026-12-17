@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import { UnitSelector } from '@/components/products/UnitSelector';
 import {
   ShoppingCart,
@@ -74,6 +75,8 @@ export const PosPage: React.FC = () => {
   const { activeBusiness, settings, mainBranch, activeMembership, currentRole, updateSettings } = useBusiness();
   const { user } = useAuth();
   const { t } = useLanguage();
+  const outletCtx = useOutletContext<{ sidebarCollapsed?: boolean } | null>();
+  const sidebarCollapsed = Boolean(outletCtx?.sidebarCollapsed);
 
   const activeBranchId = activeMembership?.branch_id || mainBranch?.id || null;
   const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
@@ -1496,7 +1499,13 @@ export const PosPage: React.FC = () => {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5 items-start">
+            <div
+              className={`grid gap-3.5 items-start ${
+                sidebarCollapsed
+                  ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5'
+                  : 'grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4'
+              }`}
+            >
               {filteredProducts.map((product) => {
                 const inCartItem = cart.find((c) => c.product.id === product.id);
                 const isOutOfStock = product.stock <= 0;
@@ -1682,14 +1691,14 @@ export const PosPage: React.FC = () => {
           )}
         </button>
 
-        {/* Panel carrito: bottom-drawer en móvil / columna lateral en desktop */}
+        {/* Panel carrito: bottom-drawer en móvil / columna lateral adaptable en desktop */}
         <div className={`
-          lg:static lg:w-[380px] xl:w-[410px] lg:flex lg:flex-col lg:h-[calc(100vh-120px)] lg:max-h-[820px] lg:min-h-[480px] lg:sticky lg:top-3 lg:flex-shrink-0 lg:translate-y-0
+          lg:static lg:w-[390px] xl:w-[420px] lg:flex lg:flex-col lg:h-auto lg:min-h-[480px] lg:self-start lg:flex-shrink-0 lg:translate-y-0
           fixed bottom-0 left-0 right-0 z-50 flex flex-col
           bg-white dark:bg-[#181615] rounded-t-3xl lg:rounded-3xl border-2 border-slate-900/90 dark:border-zinc-700 shadow-2xl overflow-hidden
           transition-transform duration-300 ease-out
           ${mobileCartOpen ? 'translate-y-0' : 'translate-y-full lg:translate-y-0'}
-          max-h-[88vh] lg:max-h-[820px]
+          max-h-[88vh] lg:max-h-none
         `}>
           {/* Handle de drag — solo visible en móvil */}
           <div className="lg:hidden flex justify-center pt-2.5 pb-1 bg-slate-900 flex-shrink-0">
@@ -1862,8 +1871,8 @@ export const PosPage: React.FC = () => {
             </div>
           )}
 
-          {/* 3. Lista de productos — chips ultra-delgados, sin scroll, se encogen para caber */}
-          <div className="flex-shrink overflow-hidden px-1.5 pt-1 pb-0 bg-slate-50/60 dark:bg-zinc-900/40">
+          {/* 3. Lista de productos — crece naturalmente hacia abajo y con ítems más legibles */}
+          <div className="flex-1 overflow-y-auto lg:overflow-visible px-2.5 py-2 bg-slate-50/60 dark:bg-zinc-900/40">
             {cart.length === 0 ? (
               <div className="flex flex-col items-center justify-center text-center text-slate-400 dark:text-zinc-500 py-6 px-4">
                 <div className="w-12 h-12 rounded-2xl bg-slate-200/60 dark:bg-zinc-800 flex items-center justify-center mb-2">
@@ -1877,52 +1886,56 @@ export const PosPage: React.FC = () => {
                 </p>
               </div>
             ) : (
-              <div className="space-y-[3px]">
+              <div className="space-y-1.5">
                 {cart.map((item) => (
                   <div
                     key={item.product.id}
-                    className="h-8 px-1.5 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 flex items-center gap-1.5 overflow-hidden"
+                    className="min-h-[52px] px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-600 flex items-center gap-2.5 shadow-2xs"
                   >
-                    {/* Miniatura 24×24 */}
-                    <div className="w-6 h-6 rounded-md bg-slate-100 dark:bg-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0">
+                    {/* Miniatura 40×40 */}
+                    <div className="w-10 h-10 rounded-lg bg-slate-100 dark:bg-zinc-700 flex items-center justify-center overflow-hidden flex-shrink-0 border border-slate-200/60 dark:border-zinc-600">
                       {item.product.image_url ? (
                         <img src={item.product.image_url} alt={item.product.name} className="w-full h-full object-cover" />
                       ) : (
-                        <Package className="w-3 h-3 text-slate-400" />
+                        <Package className="w-4 h-4 text-slate-400" />
                       )}
                     </div>
 
-                    {/* Nombre — blanco/negro 100% opaco */}
-                    <span className="flex-1 min-w-0 text-[11px] font-black text-slate-900 dark:text-white truncate leading-none">
-                      {item.product.name}
-                      {item.weightKg && <span className="text-rose-500 font-bold"> ⚖️{item.weightKg}kg</span>}
-                      {item.variant?.size && <span className="text-purple-400 font-bold"> {item.variant.size}</span>}
-                    </span>
+                    {/* Nombre más grande y claro */}
+                    <div className="flex-1 min-w-0">
+                      <span className="block text-xs sm:text-[13px] font-black text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                        {item.product.name}
+                        {item.weightKg && <span className="text-rose-500 font-bold"> ⚖️{item.weightKg}kg</span>}
+                        {item.variant?.size && <span className="text-purple-400 font-bold"> {item.variant.size}</span>}
+                      </span>
+                      <span className="text-[10px] font-bold text-slate-400">
+                        {formatCurrency(item.product.sale_price, currency)} c/u
+                      </span>
+                    </div>
 
-                    {/* Stepper mini */}
-                    <div className="inline-flex items-center flex-shrink-0 gap-px bg-slate-100 dark:bg-zinc-700 rounded-md border border-slate-200 dark:border-zinc-500 p-px">
+                    {/* Stepper cómodo */}
+                    <div className="inline-flex items-center flex-shrink-0 gap-1 bg-slate-100 dark:bg-zinc-700 rounded-lg border border-slate-200 dark:border-zinc-500 p-0.5">
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.product.id, -1)}
-                        className="w-4 h-4 rounded-sm bg-white dark:bg-zinc-600 flex items-center justify-center cursor-pointer hover:bg-slate-200 dark:hover:bg-zinc-500"
+                        className="w-6 h-6 rounded-md bg-white dark:bg-zinc-600 flex items-center justify-center cursor-pointer hover:bg-slate-200 dark:hover:bg-zinc-500"
                       >
-                        <Minus className="w-2 h-2 stroke-[3] text-slate-800 dark:text-white" />
+                        <Minus className="w-3 h-3 stroke-[3] text-slate-800 dark:text-white" />
                       </button>
-                      {/* Cantidad — blanco puro */}
-                      <span className="w-4 text-center text-[10px] font-black text-slate-900 dark:text-white leading-none">
+                      <span className="w-5 text-center text-xs font-black text-slate-900 dark:text-white leading-none">
                         {item.quantity}
                       </span>
                       <button
                         type="button"
                         onClick={() => updateQuantity(item.product.id, 1)}
-                        className="w-4 h-4 rounded-sm bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center cursor-pointer"
+                        className="w-6 h-6 rounded-md bg-emerald-600 hover:bg-emerald-500 flex items-center justify-center cursor-pointer"
                       >
-                        <Plus className="w-2 h-2 stroke-[3] text-white" />
+                        <Plus className="w-3 h-3 stroke-[3] text-white" />
                       </button>
                     </div>
 
-                    {/* Precio total — verde brillante */}
-                    <span className="text-[10px] font-black text-emerald-500 dark:text-emerald-300 font-mono whitespace-nowrap flex-shrink-0 min-w-[42px] text-right">
+                    {/* Precio total */}
+                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-300 font-mono whitespace-nowrap flex-shrink-0 min-w-[54px] text-right">
                       {formatCurrency(
                         item.weightKg
                           ? item.product.sale_price * item.weightKg
@@ -1935,9 +1948,9 @@ export const PosPage: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => removeFromCart(item.product.id)}
-                      className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-slate-300 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
+                      className="flex-shrink-0 w-6 h-6 flex items-center justify-center rounded-md text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 ))}

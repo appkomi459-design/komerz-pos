@@ -1011,7 +1011,7 @@ export const BusinessLayout: React.FC = () => {
               </div>
             </div>
           ) : (
-            <Outlet />
+            <Outlet context={{ sidebarCollapsed: collapsed }} />
           )}
         </main>
       </div>
