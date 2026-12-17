@@ -372,6 +372,7 @@ export const BusinessLayout: React.FC = () => {
             { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
             { name: t('nav.deliveries', 'Envíos'), path: '/app/deliveries', icon: Truck, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
             { name: t('nav.customers', 'Clientes'), path: '/app/customers', icon: Users, activeGradient: 'bg-gradient-to-r from-[#f2994a] to-[#f2c94c] shadow-amber-600/30 text-white' },
+            { name: t('nav.themes', 'Temáticas'), path: '/app/themes', icon: Palette, activeGradient: 'bg-gradient-to-r from-fuchsia-500 to-indigo-600 shadow-fuchsia-600/30 text-white' },
           ],
         },
       ];
@@ -539,13 +540,13 @@ export const BusinessLayout: React.FC = () => {
         } ${mobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
       >
         {/* Sidebar Header & Business Switcher */}
-        <div className="h-18 px-3.5 flex items-center justify-between border-b border-gray-100 dark:border-zinc-800 relative gap-2">
+        <div className="h-18 px-3.5 flex items-center justify-between border-b border-white/10 relative gap-2">
           <div className="flex-1 min-w-0 relative">
             <button
               onClick={() => setBusinessMenuOpen(!businessMenuOpen)}
-              className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors text-left w-full group cursor-pointer"
+              className="flex items-center gap-2 p-1.5 rounded-xl hover:bg-white/10 transition-colors text-left w-full group cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-emerald-600 to-teal-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm font-bold overflow-hidden">
+              <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/20 text-white flex items-center justify-center flex-shrink-0 shadow-sm font-bold overflow-hidden">
                 {activeBusiness?.logo_url ? (
                   <img
                     src={activeBusiness.logo_url}
@@ -559,12 +560,12 @@ export const BusinessLayout: React.FC = () => {
 
               {!collapsed && (
                 <div className="flex-1 min-w-0 pr-1">
-                  <p className="text-xs font-bold text-gray-900 dark:text-zinc-100 truncate group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
+                  <p className="text-xs font-bold text-white truncate group-hover:text-emerald-300 transition-colors">
                     {activeBusiness?.name || 'Mi Negocio'}
                   </p>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                    <p className="text-[10px] text-gray-500 dark:text-zinc-400 capitalize truncate">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 flex-shrink-0" />
+                    <p className="text-[10px] text-white/70 capitalize truncate">
                       {activeBusiness?.business_type || 'Comercio'}
                     </p>
                   </div>
@@ -572,7 +573,7 @@ export const BusinessLayout: React.FC = () => {
               )}
 
               {!collapsed && (
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-zinc-300 transition-transform flex-shrink-0" />
+                <ChevronDown className="w-3.5 h-3.5 text-white/60 group-hover:text-white transition-transform flex-shrink-0" />
               )}
             </button>
 
@@ -653,28 +654,28 @@ export const BusinessLayout: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => toggleSection(sec.id)}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] uppercase font-black tracking-wider text-gray-500 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800/70 hover:text-gray-800 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-[10px] uppercase font-black tracking-wider text-white/65 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
                     >
                       <span className="flex items-center gap-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400 inline-block" />
                         {sec.title}
                       </span>
                       <ChevronDown
-                        className={`w-3.5 h-3.5 text-gray-400 transition-transform duration-200 ${
+                        className={`w-3.5 h-3.5 text-white/60 transition-transform duration-200 ${
                           isSectionOpen ? 'rotate-180' : ''
                         }`}
                       />
                     </button>
                   ) : (
-                    <p className="text-[10px] uppercase font-black tracking-wider text-gray-400 dark:text-zinc-500 px-3 mb-1.5 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500 inline-block" />
+                    <p className="text-[10px] uppercase font-black tracking-wider text-white/60 px-3 mb-1.5 flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-400 inline-block" />
                       {sec.title}
                     </p>
                   )
                 )}
 
                 {!collapsed && !sec.title && sIdx > 0 && (
-                  <div className="my-2 border-t border-gray-100 dark:border-zinc-800/80" />
+                  <div className="my-2 border-t border-white/10" />
                 )}
 
                 {isSectionOpen && (
@@ -715,14 +716,14 @@ export const BusinessLayout: React.FC = () => {
                           className={`relative flex items-center gap-2.5 px-3 py-2 rounded-2xl text-xs font-bold transition-all group ${
                             isActive
                               ? `${item.activeGradient} shadow-md`
-                              : 'text-gray-600 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800/70 hover:text-gray-900 dark:hover:text-zinc-100'
+                              : 'text-white/80 hover:bg-white/10 hover:text-white'
                           }`}
                         >
                           <div
                             className={`w-7 h-7 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${
                               isActive
-                                ? 'bg-white/20 text-white shadow-inner'
-                                : 'bg-gray-100 dark:bg-zinc-800 text-gray-500 dark:text-zinc-400 group-hover:text-gray-900 dark:group-hover:text-white'
+                                ? 'bg-white/25 text-white shadow-inner'
+                                : 'bg-white/10 text-white/80 group-hover:text-white group-hover:bg-white/15'
                             }`}
                           >
                             <Icon className="w-4 h-4" />
@@ -749,17 +750,17 @@ export const BusinessLayout: React.FC = () => {
         </div>
 
         {/* Sidebar Footer with Collapse Toggle */}
-        <div className={`p-3 border-t border-gray-200 dark:border-zinc-800 flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}>
+        <div className={`p-3 border-t border-white/10 flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2'}`}>
           {!collapsed && (
             <div className="px-2 min-w-0">
-              <span className="text-[10px] uppercase font-extrabold text-slate-600 dark:text-zinc-400 tracking-wider truncate block">
+              <span className="text-[10px] uppercase font-extrabold text-white/75 tracking-wider truncate block">
                 Plan {subscription?.plan?.name || 'Gratis'}
               </span>
             </div>
           )}
           <button
             onClick={() => setCollapsed(!collapsed)}
-            className={`hidden lg:flex items-center justify-center gap-1 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-300 dark:border-zinc-700 text-slate-700 dark:text-zinc-100 hover:bg-emerald-600 hover:text-white hover:border-emerald-600 dark:hover:bg-emerald-600 dark:hover:border-emerald-600 shadow-xs transition-all cursor-pointer active:scale-95 ${
+            className={`hidden lg:flex items-center justify-center gap-1 rounded-xl bg-white/10 border border-white/20 text-white hover:bg-white/20 shadow-xs transition-all cursor-pointer active:scale-95 ${
               collapsed ? 'w-10 h-10' : 'px-2.5 py-1.5'
             }`}
             title={collapsed ? 'Expandir barra lateral' : 'Contraer barra lateral'}
@@ -783,14 +784,14 @@ export const BusinessLayout: React.FC = () => {
           <div className="flex items-center gap-3">
             <button
               onClick={() => setMobileOpen(true)}
-              className="lg:hidden p-2 rounded-xl text-gray-500 hover:bg-gray-100 dark:hover:bg-zinc-800 cursor-pointer"
+              className="lg:hidden p-2 rounded-xl text-white/80 hover:bg-white/10 cursor-pointer"
             >
               <Menu className="w-5 h-5" />
             </button>
 
             {/* Branch Pill */}
-            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gray-100 dark:bg-zinc-800 text-xs font-medium text-gray-600 dark:text-zinc-300 border border-gray-200/50 dark:border-zinc-700/50">
-              <MapPin className="w-3.5 h-3.5 text-emerald-500" />
+            <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/15 text-xs font-bold text-white border border-white/20">
+              <MapPin className="w-3.5 h-3.5 text-emerald-300" />
               <span>{assignedBranchName || mainBranch?.name || 'Sucursal Principal'}</span>
             </div>
 
@@ -886,30 +887,30 @@ export const BusinessLayout: React.FC = () => {
             {/* Theme Toggle */}
             <button
               onClick={toggleTheme}
-              className="p-2.5 rounded-xl border border-gray-200 dark:border-zinc-800 text-gray-600 dark:text-zinc-400 hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+              className="p-2.5 rounded-xl border border-white/20 bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
               title="Cambiar modo claro/oscuro"
             >
-              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-zinc-600" />}
+              {theme === 'dark' ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-white" />}
             </button>
 
             {/* User Profile Menu */}
             <div className="relative">
               <button
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
-                className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-gray-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer group"
+                className="flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-white/10 transition-colors cursor-pointer group"
               >
-                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-bold text-sm flex items-center justify-center shadow-xs">
+                <div className="w-9 h-9 rounded-xl bg-white/20 border border-white/25 text-white font-bold text-sm flex items-center justify-center shadow-xs">
                   {profile?.full_name?.charAt(0).toUpperCase() || user?.email?.charAt(0).toUpperCase() || 'U'}
                 </div>
                 <div className="hidden md:block text-left">
-                  <p className="text-xs font-bold text-gray-800 dark:text-zinc-200 leading-tight">
+                  <p className="text-xs font-bold text-white leading-tight">
                     {profile?.full_name || user?.email?.split('@')[0]}
                   </p>
-                  <p className="text-[10px] text-gray-400 dark:text-zinc-500">
+                  <p className="text-[10px] text-white/70">
                     {getRoleName(currentRole)}
                   </p>
                 </div>
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-zinc-300 hidden md:block" />
+                <ChevronDown className="w-3.5 h-3.5 text-white/70 group-hover:text-white hidden md:block" />
               </button>
 
               {userMenuOpen && (
