@@ -13,6 +13,7 @@ import {
   Receipt,
   Printer,
   X,
+  Package,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
@@ -21,13 +22,14 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { appNotify } from '@/utils/appNotify';
 import { formatCurrency } from '@/utils/formatters';
-import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
+import { getSpecializedModulesForBusiness, normalizeBusinessKind } from '@/utils/businessUnits';
 
 interface ClientOrderItem {
   product_id?: string;
   name: string;
   qty: number;
   price: number;
+  image_url?: string | null;
 }
 
 interface ClientScreenOrder {
@@ -56,23 +58,45 @@ export const OrdersPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [orders, setOrders] = useState<ClientScreenOrder[]>([]);
+  const [productImageMap, setProductImageMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'pending' | 'completed' | 'all'>('pending');
   const [ticketOrder, setTicketOrder] = useState<ClientScreenOrder | null>(null);
 
   const currency = activeBusiness?.currency || 'BOB';
   const spec = getSpecializedModulesForBusiness(activeBusiness?.business_type);
+  const kind = normalizeBusinessKind(activeBusiness?.business_type);
+  const prepStationLabel =
+    kind === 'icecream'
+      ? 'Barra / Helados'
+      : kind === 'bakery'
+      ? 'Horno / Pastelería'
+      : 'Cocina';
 
   const loadOrders = useCallback(async () => {
     if (!activeBusiness?.id) return;
     try {
-      const { data, error } = await supabase
-        .from('client_screen_orders')
-        .select('*')
-        .eq('business_id', activeBusiness.id)
-        .order('created_at', { ascending: false })
-        .limit(80);
+      const [{ data, error }, { data: prodRows }] = await Promise.all([
+        supabase
+          .from('client_screen_orders')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .order('created_at', { ascending: false })
+          .limit(80),
+        supabase
+          .from('products')
+          .select('id, name, image_url')
+          .eq('business_id', activeBusiness.id),
+      ]);
       if (error) throw error;
+      const imgMap: Record<string, string> = {};
+      (prodRows || []).forEach((p: { id: string; name: string; image_url?: string | null }) => {
+        if (p.image_url) {
+          imgMap[p.id] = p.image_url;
+          imgMap[p.name.toLowerCase()] = p.image_url;
+        }
+      });
+      setProductImageMap(imgMap);
       setOrders((data || []) as ClientScreenOrder[]);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar órdenes', 'error', 'Órdenes');
@@ -209,11 +233,19 @@ export const OrdersPage: React.FC = () => {
         business_id: activeBusiness.id,
         order_number: ord.order_ref,
         table_label: `${label} · ${ord.customer_name}`,
-        items: (ord.items || []).map((i) => ({ name: i.name, qty: i.qty })),
+        items: (ord.items || []).map((i) => ({
+          name: i.name,
+          qty: i.qty,
+          image_url:
+            i.image_url ||
+            (i.product_id ? productImageMap[i.product_id] : undefined) ||
+            productImageMap[i.name.toLowerCase()] ||
+            null,
+        })),
         status: 'pending',
       });
       if (error) throw error;
-      appNotify(`Orden ${ord.order_ref} enviada a Pantalla de Cocina`, 'success', 'Cocina');
+      appNotify(`Orden ${ord.order_ref} (${label}) enviada a ${prepStationLabel}`, 'success', prepStationLabel);
     } catch (err: any) {
       appNotify(err?.message || 'Error al enviar a cocina', 'error');
     }
@@ -444,19 +476,19 @@ export const OrdersPage: React.FC = () => {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-base font-black text-sky-700">ORDEN {ord.order_ref}</span>
                         <span
-                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold flex items-center gap-1 ${
+                          className={`px-3 py-1 rounded-full text-xs font-black flex items-center gap-1.5 shadow-2xs ${
                             isDineIn
-                              ? 'bg-purple-100 text-purple-800 border border-purple-200'
-                              : 'bg-sky-100 text-sky-800 border border-sky-200'
+                              ? 'bg-purple-600 text-white'
+                              : 'bg-sky-600 text-white'
                           }`}
                         >
                           {isDineIn ? (
                             <>
-                              <UtensilsCrossed className="w-3 h-3" /> {ord.table_label || 'Para la Mesa'}
+                              <UtensilsCrossed className="w-3.5 h-3.5" /> PARA LA MESA · {ord.table_label || 'Mesa'}
                             </>
                           ) : (
                             <>
-                              <ShoppingBag className="w-3 h-3" /> Para Llevar
+                              <ShoppingBag className="w-3.5 h-3.5" /> PARA LLEVAR
                             </>
                           )}
                         </span>
@@ -471,15 +503,30 @@ export const OrdersPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="bg-slate-50 rounded-xl p-3 space-y-1.5 border border-slate-100">
-                    {(ord.items || []).map((it, idx) => (
-                      <div key={idx} className="flex justify-between text-xs text-slate-700">
-                        <span className="font-semibold">
-                          {it.qty}x {it.name}
-                        </span>
-                        <span className="font-bold">{formatCurrency(it.price * it.qty, currency)}</span>
-                      </div>
-                    ))}
+                  <div className="bg-slate-50 rounded-xl p-3 space-y-2 border border-slate-100">
+                    {(ord.items || []).map((it, idx) => {
+                      const imgUrl =
+                        it.image_url ||
+                        (it.product_id ? productImageMap[it.product_id] : undefined) ||
+                        productImageMap[it.name.toLowerCase()];
+                      return (
+                        <div key={idx} className="flex items-center justify-between gap-2.5 text-xs text-slate-700">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                              {imgUrl ? (
+                                <img src={imgUrl} alt={it.name} className="w-full h-full object-cover" />
+                              ) : (
+                                <Package className="w-4 h-4 text-slate-300" />
+                              )}
+                            </div>
+                            <span className="font-bold truncate">
+                              {it.qty}x {it.name}
+                            </span>
+                          </div>
+                          <span className="font-black shrink-0">{formatCurrency(it.price * it.qty, currency)}</span>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -502,10 +549,10 @@ export const OrdersPage: React.FC = () => {
                         {spec.kitchen && (
                           <button
                             onClick={() => handleSendToKitchen(ord)}
-                            className="px-2.5 py-1.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold flex items-center gap-1 cursor-pointer"
-                            title="Enviar a Pantalla de Cocina"
+                            className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black flex items-center gap-1 shadow-xs cursor-pointer"
+                            title={`Enviar a ${prepStationLabel}`}
                           >
-                            <ChefHat className="w-3.5 h-3.5" /> Cocina
+                            <ChefHat className="w-3.5 h-3.5" /> {prepStationLabel}
                           </button>
                         )}
                         <button

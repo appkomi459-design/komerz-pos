@@ -1,15 +1,18 @@
-import React, { useEffect, useState } from 'react';
-import { UtensilsCrossed, RefreshCw, Clock, Flame, CheckCircle2, Trash2, Copy, ExternalLink, Tv, ChefHat } from 'lucide-react';
+import React, { useEffect, useState, useRef } from 'react';
+import { UtensilsCrossed, RefreshCw, Clock, Flame, CheckCircle2, Trash2, Copy, ExternalLink, Tv, ChefHat, Package, Volume2 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { appNotify } from '@/utils/appNotify';
+import { normalizeBusinessKind } from '@/utils/businessUnits';
+import { initNotificationAudioUnlock, playOrderNotificationSound } from '@/utils/notificationSound';
 
 interface KitchenOrderItem {
   name: string;
   qty?: number;
   quantity?: number;
+  image_url?: string | null;
 }
 
 interface KitchenOrder {
@@ -56,19 +59,55 @@ const COLUMNS: Array<{
 export const KitchenDisplayPage: React.FC = () => {
   const { activeBusiness } = useBusiness();
   const [orders, setOrders] = useState<KitchenOrder[]>([]);
+  const [productImageMap, setProductImageMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const seenIdsRef = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    return initNotificationAudioUnlock();
+  }, []);
+
+  const kind = normalizeBusinessKind(activeBusiness?.business_type);
+  const stationTitle =
+    kind === 'icecream'
+      ? 'Barra de Helados (KDS)'
+      : kind === 'bakery'
+      ? 'Horno y Pastelería (KDS)'
+      : 'Pantalla de Cocina (KDS)';
 
   const loadOrders = async () => {
     if (!activeBusiness) return;
     try {
-      const { data, error } = await supabase
-        .from('kitchen_orders')
-        .select('*')
-        .eq('business_id', activeBusiness.id)
-        .neq('status', 'delivered')
-        .order('created_at', { ascending: true });
+      const [{ data, error }, { data: prodRows }] = await Promise.all([
+        supabase
+          .from('kitchen_orders')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .neq('status', 'delivered')
+          .order('created_at', { ascending: true }),
+        supabase
+          .from('products')
+          .select('name, image_url')
+          .eq('business_id', activeBusiness.id),
+      ]);
       if (error) throw error;
-      setOrders((data || []) as KitchenOrder[]);
+      const imgMap: Record<string, string> = {};
+      (prodRows || []).forEach((p: { name: string; image_url?: string | null }) => {
+        if (p.image_url) imgMap[p.name.toLowerCase()] = p.image_url;
+      });
+      setProductImageMap(imgMap);
+
+      const list = (data || []) as KitchenOrder[];
+      const currentIds = new Set(list.map((o) => o.id));
+      if (seenIdsRef.current !== null) {
+        const hasNew = list.some((o) => !seenIdsRef.current!.has(o.id));
+        if (hasNew) {
+          playOrderNotificationSound('store');
+          appNotify('Nuevo pedido recibido en preparación', 'info', stationTitle);
+        }
+      }
+      seenIdsRef.current = currentIds;
+      setOrders(list);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar pedidos de cocina', 'error');
     } finally {
@@ -152,15 +191,25 @@ export const KitchenDisplayPage: React.FC = () => {
             <span className="p-2.5 rounded-2xl bg-gradient-to-br from-orange-500 to-rose-600 text-white shadow-lg shadow-orange-500/20">
               <UtensilsCrossed className="w-6 h-6" />
             </span>
-            Pantalla de Cocina (KDS)
+            {stationTitle}
           </h1>
           <p className="text-sm text-slate-500 mt-1">
-            Recibe comandas desde el Punto de Venta en tiempo real y controla el avance de cada mesa.
+            Recibe comandas en tiempo real con alerta sonora y foto de cada producto.
           </p>
         </div>
-        <Button onClick={loadOrders} variant="outline" className="self-start sm:self-auto">
-          <RefreshCw className="w-4 h-4 mr-2" /> Actualizar
-        </Button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => playOrderNotificationSound('store')}
+            className="flex items-center gap-1.5"
+          >
+            <Volume2 className="w-4 h-4 text-orange-600" /> Probar Sonido
+          </Button>
+          <Button onClick={loadOrders} variant="outline">
+            <RefreshCw className="w-4 h-4 mr-2" /> Actualizar
+          </Button>
+        </div>
       </div>
 
       {activeBusiness?.id && (
@@ -251,13 +300,25 @@ export const KitchenDisplayPage: React.FC = () => {
                         </span>
                       </div>
 
-                      <div className="bg-slate-50 rounded-xl p-3 space-y-1.5">
-                        {ord.items.map((item, idx) => (
-                          <div key={idx} className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                            <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs">{item.qty ?? item.quantity ?? 1}x</span>
-                            <span>{item.name}</span>
-                          </div>
-                        ))}
+                      <div className="bg-slate-50 rounded-xl p-3 space-y-2">
+                        {ord.items.map((item, idx) => {
+                          const img = item.image_url || productImageMap[item.name.toLowerCase()];
+                          return (
+                            <div key={idx} className="flex items-center gap-2.5 text-sm font-bold text-slate-800">
+                              <div className="w-9 h-9 rounded-xl bg-white border border-slate-200 overflow-hidden flex items-center justify-center shrink-0">
+                                {img ? (
+                                  <img src={img} alt={item.name} className="w-full h-full object-cover" />
+                                ) : (
+                                  <Package className="w-4 h-4 text-slate-300" />
+                                )}
+                              </div>
+                              <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-xs shrink-0">
+                                {item.qty ?? item.quantity ?? 1}x
+                              </span>
+                              <span>{item.name}</span>
+                            </div>
+                          );
+                        })}
                       </div>
 
                       {ord.notes && (

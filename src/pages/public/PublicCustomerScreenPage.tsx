@@ -403,6 +403,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
       name: c.product.name,
       qty: c.qty,
       price: getEffectiveShowcasePrice(c.product),
+      image_url: c.product.image_url || null,
     }));
 
     // 1. Guardar en base de datos para entrega garantizada al módulo Órdenes y al POS del vendedor
