@@ -19,7 +19,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { supabase } from '@/integrations/supabase/client';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
-import { BOLIVIA_PLAN_PRICES, isBoliviaBusiness } from '@/utils/planLimits';
+import {
+  BOLIVIA_PLAN_PRICES,
+  isBoliviaBusiness,
+  resolveCountryCodeFromBusiness,
+  getLocalPlanLabel,
+} from '@/utils/planLimits';
 
 const APP_WEB_URL = 'https://komerz-pos.vercel.app';
 const WHATSAPP_NUMBER = '59178652447';
@@ -153,6 +158,15 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
     : totalUsd * BOB_RATE;
   const checkoutKey = `${planCode}_${isAnnual ? 'yearly' : 'monthly'}`;
   const hotmartUrl = HOTMART_CHECKOUT_URLS[checkoutKey];
+  const businessCountryCode = resolveCountryCodeFromBusiness(activeBusiness);
+  const localHotmartPrice = getLocalPlanLabel(
+    businessCountryCode,
+    planCode,
+    isAnnual ? 'yearly' : 'monthly'
+  );
+  const hotmartDisplay = localHotmartPrice.isLocal
+    ? `${localHotmartPrice.formatted} ${localHotmartPrice.currency}`
+    : `$${totalUsd} USD`;
 
   const handleCopyBinanceId = () => {
     navigator.clipboard?.writeText(BINANCE_PAY_ID).catch(() => {});
@@ -403,9 +417,11 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                         <ShoppingBag className="w-5 h-5" />
                       </div>
                       <div>
-                        <p className="text-sm font-black text-slate-900 dark:text-white">Hotmart</p>
+                        <p className="text-sm font-black text-slate-900 dark:text-white">
+                          Hotmart · {hotmartDisplay}
+                        </p>
                         <p className="text-xs text-slate-500 dark:text-zinc-400">
-                          Tarjeta de crédito, débito, PayPal, PIX
+                          Tarjeta de crédito, débito, PayPal, PIX (en tu moneda local)
                         </p>
                       </div>
                     </div>
@@ -422,9 +438,11 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                         ₿
                       </div>
                       <div>
-                        <p className="text-sm font-black text-slate-900 dark:text-white">Binance Pay</p>
+                        <p className="text-sm font-black text-slate-900 dark:text-white">
+                          Binance Pay · ${totalUsd} USD
+                        </p>
                         <p className="text-xs text-slate-500 dark:text-zinc-400">
-                          USDT, BTC u otras criptomonedas
+                          USDT, BTC u otras criptomonedas (en dólares)
                         </p>
                       </div>
                     </div>
@@ -468,7 +486,7 @@ export const PlanCheckoutModal: React.FC<PlanCheckoutModalProps> = ({
                     className="w-full py-3 px-4 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-black text-sm shadow-lg shadow-orange-600/20 flex items-center justify-center gap-2 transition-all active:scale-95"
                   >
                     <ShoppingBag className="w-4 h-4" />
-                    <span>Adquiere el plan aquí (${totalUsd} USD)</span>
+                    <span>Adquiere el plan aquí ({hotmartDisplay})</span>
                     <ExternalLink className="w-4 h-4" />
                   </a>
 

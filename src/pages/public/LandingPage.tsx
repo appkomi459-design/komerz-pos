@@ -30,10 +30,19 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { InteractiveSystemShowcase } from '@/components/common/InteractiveSystemShowcase';
 import { BusinessAdaptiveShowcase } from '@/components/common/BusinessAdaptiveShowcase';
+import {
+  LOCAL_PLAN_PRICES,
+  detectVisitorCountryCode,
+  getLocalPlanLabel,
+} from '@/utils/planLimits';
 
 export const LandingPage: React.FC = () => {
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [billingCycle, setBillingCycle] = useState<'monthly' | 'yearly'>('monthly');
+  const [selectedCountry, setSelectedCountry] = useState<string>(() => detectVisitorCountryCode());
+
+  const proPriceInfo = getLocalPlanLabel(selectedCountry, 'pro', billingCycle);
+  const entPriceInfo = getLocalPlanLabel(selectedCountry, 'enterprise', billingCycle);
 
   const features = [
     {
@@ -88,9 +97,18 @@ export const LandingPage: React.FC = () => {
     },
     {
       name: 'Profesional',
-      price: billingCycle === 'yearly' ? '$250' : '$25',
-      period: billingCycle === 'yearly' ? 'USD / año' : 'USD / mes',
-      savings: billingCycle === 'yearly' ? 'Ahorras $50 USD al año (2 meses gratis)' : null,
+      price: proPriceInfo.formatted,
+      period: proPriceInfo.isLocal
+        ? `${proPriceInfo.currency} / ${billingCycle === 'yearly' ? 'año' : 'mes'}`
+        : billingCycle === 'yearly'
+        ? 'USD / año'
+        : 'USD / mes',
+      savings:
+        billingCycle === 'yearly'
+          ? proPriceInfo.isLocal
+            ? 'Incluye 2 meses gratis en pago anual'
+            : 'Ahorras $50 USD al año (2 meses gratis)'
+          : null,
       description: 'El plan preferido por negocios en crecimiento que demandan más potencia.',
       features: [
         'Hasta 3 sucursales activas',
@@ -107,9 +125,18 @@ export const LandingPage: React.FC = () => {
     },
     {
       name: 'Empresarial',
-      price: billingCycle === 'yearly' ? '$750' : '$75',
-      period: billingCycle === 'yearly' ? 'USD / año' : 'USD / mes',
-      savings: billingCycle === 'yearly' ? 'Ahorras $150 USD al año (2 meses gratis)' : null,
+      price: entPriceInfo.formatted,
+      period: entPriceInfo.isLocal
+        ? `${entPriceInfo.currency} / ${billingCycle === 'yearly' ? 'año' : 'mes'}`
+        : billingCycle === 'yearly'
+        ? 'USD / año'
+        : 'USD / mes',
+      savings:
+        billingCycle === 'yearly'
+          ? entPriceInfo.isLocal
+            ? 'Incluye 2 meses gratis en pago anual'
+            : 'Ahorras $150 USD al año (2 meses gratis)'
+          : null,
       description: 'Para cadenas comerciales y empresas con operaciones de gran volumen.',
       features: [
         'Hasta 10 sucursales',
@@ -332,37 +359,53 @@ export const LandingPage: React.FC = () => {
             Comienza sin costo y escala tus recursos a medida que aumentan tus ventas.
           </p>
 
-          {/* Toggle Facturación Mensual / Anual */}
-          <div className="mt-8 inline-flex items-center p-1 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl">
-            <button
-              type="button"
-              onClick={() => setBillingCycle('monthly')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                billingCycle === 'monthly'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                  : 'text-slate-400 hover:text-white'
-              }`}
+          {/* Toggle Facturación Mensual / Anual + Selector de País */}
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <div className="inline-flex items-center p-1 rounded-2xl bg-slate-900 border border-slate-800 shadow-xl">
+              <button
+                type="button"
+                onClick={() => setBillingCycle('monthly')}
+                className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                  billingCycle === 'monthly'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Facturación Mensual
+              </button>
+              <button
+                type="button"
+                onClick={() => setBillingCycle('yearly')}
+                className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
+                  billingCycle === 'yearly'
+                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                <span>Facturación Anual</span>
+                <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
+                  billingCycle === 'yearly'
+                    ? 'bg-slate-950 text-emerald-400'
+                    : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                }`}>
+                  🎁 2 MESES GRATIS
+                </span>
+              </button>
+            </div>
+
+            <select
+              value={selectedCountry}
+              onChange={(e) => setSelectedCountry(e.target.value)}
+              aria-label="Seleccionar país o moneda"
+              className="px-4 py-2.5 rounded-2xl bg-slate-900 border border-slate-800 text-xs font-black text-white shadow-xl focus:outline-none focus:border-emerald-500 cursor-pointer"
             >
-              Facturación Mensual
-            </button>
-            <button
-              type="button"
-              onClick={() => setBillingCycle('yearly')}
-              className={`px-5 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer flex items-center gap-2 ${
-                billingCycle === 'yearly'
-                  ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/20'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>Facturación Anual</span>
-              <span className={`text-[10px] font-black px-2 py-0.5 rounded-full ${
-                billingCycle === 'yearly'
-                  ? 'bg-slate-950 text-emerald-400'
-                  : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-              }`}>
-                🎁 2 MESES GRATIS
-              </span>
-            </button>
+              {Object.values(LOCAL_PLAN_PRICES).map((c) => (
+                <option key={c.countryCode} value={c.countryCode}>
+                  {c.flag} {c.countryName} ({c.currency})
+                </option>
+              ))}
+              <option value="USD">🌎 Otros países (USD $)</option>
+            </select>
           </div>
         </div>
 

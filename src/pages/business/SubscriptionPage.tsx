@@ -12,11 +12,14 @@ import {
   BOLIVIA_PLAN_PRICES,
   isBoliviaBusiness,
   isLifetimeSubscription,
+  resolveCountryCodeFromBusiness,
+  getLocalPlanLabel,
 } from '@/utils/planLimits';
 
 export const SubscriptionPage: React.FC = () => {
   const { activeBusiness, subscription } = useBusiness();
   const isBolivia = isBoliviaBusiness(activeBusiness);
+  const businessCountryCode = resolveCountryCodeFromBusiness(activeBusiness);
   const isLifetimeActive = isLifetimeSubscription(subscription?.current_period_end);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [loading, setLoading] = useState(true);
@@ -211,19 +214,10 @@ export const SubscriptionPage: React.FC = () => {
           const isYearly = billingCycle === 'yearly';
           const isPro = p.code === 'pro';
           const isEnterprise = p.code === 'enterprise';
-          const boPrices =
-            p.code === 'pro'
-              ? BOLIVIA_PLAN_PRICES.pro
-              : p.code === 'enterprise'
-              ? BOLIVIA_PLAN_PRICES.enterprise
-              : BOLIVIA_PLAN_PRICES.free;
-          const price = isBolivia
-            ? isYearly
-              ? boPrices.yearly
-              : boPrices.monthly
-            : isYearly
-            ? p.price_yearly
-            : p.price_monthly;
+          const localLabel =
+            p.code === 'pro' || p.code === 'enterprise'
+              ? getLocalPlanLabel(businessCountryCode, p.code, isYearly ? 'yearly' : 'monthly')
+              : null;
 
           // Características base con terminología correcta
           const baseFeatures = [
@@ -281,14 +275,14 @@ export const SubscriptionPage: React.FC = () => {
 
                 {/* Precio */}
                 <div className="my-5 pb-5 border-b border-gray-100 dark:border-zinc-800">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-4xl font-black text-gray-900 dark:text-zinc-100 font-mono tracking-tight">
-                      {isBolivia
-                        ? `${price.toLocaleString('en-US')} Bs`
-                        : formatCurrency(price, 'USD')}
+                  <div className="flex items-baseline gap-1.5 flex-wrap">
+                    <span className="text-3xl sm:text-4xl font-black text-gray-900 dark:text-zinc-100 font-mono tracking-tight">
+                      {localLabel
+                        ? localLabel.formatted
+                        : formatCurrency(0, activeBusiness?.currency || 'USD')}
                     </span>
                     <span className="text-xs font-black text-gray-500 uppercase">
-                      {`/ ${isYearly ? 'año' : 'mes'}`}
+                      {localLabel?.isLocal ? `${localLabel.currency} ` : ''}{`/ ${isYearly ? 'año' : 'mes'}`}
                     </span>
                   </div>
 
@@ -307,7 +301,7 @@ export const SubscriptionPage: React.FC = () => {
 
                   {isBolivia && !isYearly && (isPro || isEnterprise) && (
                     <p className="text-[11px] text-slate-400 mt-1 font-bold">
-                      Facturado mensualmente ({price.toLocaleString('en-US')} Bs / mes) · O {boPrices.yearly.toLocaleString('en-US')} Bs / año
+                      Facturado mensualmente ({(isPro ? BOLIVIA_PLAN_PRICES.pro.monthly : BOLIVIA_PLAN_PRICES.enterprise.monthly).toLocaleString('en-US')} Bs / mes) · O {(isPro ? BOLIVIA_PLAN_PRICES.pro.yearly : BOLIVIA_PLAN_PRICES.enterprise.yearly).toLocaleString('en-US')} Bs / año
                     </p>
                   )}
 
