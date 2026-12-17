@@ -127,6 +127,7 @@ export const PublicCatalogPage: React.FC = () => {
 
   // Carrito de compras público
   const [cart, setCart] = useState<CartItem[]>([]);
+  const [detailProduct, setDetailProduct] = useState<ProductItem | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -722,9 +723,10 @@ export const PublicCatalogPage: React.FC = () => {
                   className={`border rounded-xl sm:rounded-2xl p-1.5 sm:p-3 flex flex-col justify-between gap-1.5 sm:gap-2.5 transition-all group overflow-hidden min-w-0 ${theme.cardBg}`}
                 >
                   <div className="min-w-0">
-                    {/* FOTO */}
+                    {/* FOTO (tocar para ver detalle completo sin recortes) */}
                     <div
-                      className={`w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden flex items-center justify-center relative mb-1.5 sm:mb-2.5 border ${
+                      onClick={() => setDetailProduct(p)}
+                      className={`w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden flex items-center justify-center relative mb-1.5 sm:mb-2.5 border cursor-pointer ${
                         theme.isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-slate-100 border-slate-200/70'
                       }`}
                     >
@@ -1220,6 +1222,79 @@ export const PublicCatalogPage: React.FC = () => {
                 )}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE DETALLE DEL PRODUCTO (IMAGEN COMPLETA SIN RECORTES) */}
+      {detailProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4"
+          onClick={() => setDetailProduct(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-white text-slate-900 border border-slate-200 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col"
+          >
+            <div className="min-h-[200px] max-h-[52vh] bg-slate-50 relative flex items-center justify-center p-3 border-b border-slate-100 shrink-0">
+              {detailProduct.image_url ? (
+                <img
+                  src={detailProduct.image_url}
+                  alt={detailProduct.name}
+                  className="max-h-[46vh] w-auto max-w-full object-contain rounded-xl"
+                />
+              ) : (
+                <Package className="w-16 h-16 text-slate-300" />
+              )}
+              <button
+                type="button"
+                onClick={() => setDetailProduct(null)}
+                className="absolute top-3 right-3 p-2 rounded-full bg-white/95 text-slate-700 hover:bg-rose-500 hover:text-white shadow-sm cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-5 space-y-4 overflow-y-auto">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-xl font-black text-slate-900">{detailProduct.name}</h3>
+                  <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold">
+                    {Number(detailProduct.stock) > 0
+                      ? `Disponible: ${detailProduct.stock} ${detailProduct.unit || 'unid.'}`
+                      : 'Agotado'}
+                  </span>
+                </div>
+                <div className="text-right shrink-0">
+                  <span className="text-2xl font-black text-emerald-600 block">
+                    {formatMoney(getEffectiveUnitPrice(detailProduct))}
+                  </span>
+                  {isProductPromo(detailProduct) && getEffectiveUnitPrice(detailProduct) < Number(detailProduct.sale_price) && (
+                    <span className="text-xs text-slate-400 line-through">
+                      {formatMoney(detailProduct.sale_price)}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {detailProduct.unit && (
+                <p className="text-xs text-slate-500 font-semibold">
+                  Presentación: {detailProduct.unit}
+                </p>
+              )}
+
+              <button
+                type="button"
+                disabled={Number(detailProduct.stock) <= 0}
+                onClick={() => {
+                  addToCart(detailProduct);
+                  setDetailProduct(null);
+                }}
+                className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer"
+              >
+                <ShoppingCart className="w-4 h-4" />
+                {Number(detailProduct.stock) > 0 ? 'Agregar al Pedido' : 'Sin Stock'}
+              </button>
+            </div>
           </div>
         </div>
       )}

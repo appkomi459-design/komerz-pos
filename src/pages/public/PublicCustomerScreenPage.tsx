@@ -1004,13 +1004,13 @@ export const PublicCustomerScreenPage: React.FC = () => {
       {/* MODAL DE DETALLE DEL PRODUCTO (TÁCTIL) */}
       {detailProduct && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="max-w-md w-full rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-2xl">
-            <div className="h-56 bg-sky-50 relative flex items-center justify-center">
+          <div className="max-w-md w-full rounded-3xl bg-white border border-slate-200 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col">
+            <div className="min-h-[200px] max-h-[52vh] bg-slate-50 relative flex items-center justify-center p-3 border-b border-slate-100 shrink-0">
               {detailProduct.image_url ? (
                 <img
                   src={detailProduct.image_url}
                   alt={detailProduct.name}
-                  className="w-full h-full object-cover"
+                  className="max-h-[46vh] w-auto max-w-full object-contain rounded-xl"
                 />
               ) : (
                 <ShoppingBag className="w-16 h-16 text-sky-300" />

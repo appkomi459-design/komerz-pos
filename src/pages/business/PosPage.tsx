@@ -2748,10 +2748,17 @@ export const PosPage: React.FC = () => {
           </div>
 
           <div className="p-5 space-y-4 bg-white dark:bg-zinc-900">
+            {detailProduct.image_url ? (
+              <div className="w-full rounded-2xl bg-slate-50 dark:bg-zinc-800/70 border border-slate-200 dark:border-zinc-700 p-2 flex items-center justify-center">
+                <img
+                  src={detailProduct.image_url}
+                  alt={detailProduct.name}
+                  className="max-h-64 w-auto max-w-full object-contain rounded-xl"
+                />
+              </div>
+            ) : null}
             <div className="flex items-center gap-3.5">
-              {detailProduct.image_url ? (
-                <img src={detailProduct.image_url} alt={detailProduct.name} className="w-16 h-16 rounded-2xl object-cover border border-slate-200 dark:border-zinc-700 flex-shrink-0" />
-              ) : (
+              {!detailProduct.image_url && (
                 <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-zinc-800 flex items-center justify-center text-slate-400 flex-shrink-0">
                   <Package className="w-7 h-7" />
                 </div>
