@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { getCatalogTheme } from '@/utils/catalogThemes';
 import { PHONE_COUNTRIES, DIAL_CODES } from '@/utils/phoneCountries';
+import { formatCurrency } from '@/utils/formatters';
 import {
   Store,
   Phone,
@@ -195,8 +196,7 @@ export const PublicCatalogPage: React.FC = () => {
   });
 
   const formatMoney = (val: number) => {
-    const curr = business?.currency === 'USD' ? '$' : 'Bs ';
-    return `${curr}${Number(val || 0).toFixed(2)}`;
+    return formatCurrency(Number(val || 0), business?.currency || 'BOB');
   };
 
   const handleShare = () => {
