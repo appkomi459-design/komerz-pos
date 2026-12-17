@@ -111,6 +111,40 @@ export const DeliveriesPage: React.FC = () => {
   const [notes, setNotes] = useState('');
   const [linkedSaleId, setLinkedSaleId] = useState<string | null>(null);
   const [linkedOrderId, setLinkedOrderId] = useState<string | null>(null);
+  const [customMethods, setCustomMethods] = useState<string[]>([]);
+  const [addingMethod, setAddingMethod] = useState(false);
+  const [newMethodName, setNewMethodName] = useState('');
+
+  useEffect(() => {
+    if (!activeBusiness?.id) return;
+    try {
+      const saved = localStorage.getItem(`komerz_custom_shipping_${activeBusiness.id}`);
+      const parsed = saved ? JSON.parse(saved) : [];
+      setCustomMethods(Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : []);
+    } catch {
+      setCustomMethods([]);
+    }
+  }, [activeBusiness?.id]);
+
+  const allShippingMethods = useMemo(
+    () => Array.from(new Set([...shippingConfig.methods, ...customMethods])),
+    [shippingConfig.methods, customMethods]
+  );
+
+  const handleAddCustomMethod = () => {
+    const clean = newMethodName.trim();
+    if (!clean) return;
+    const next = Array.from(new Set([...customMethods, clean]));
+    setCustomMethods(next);
+    setTransportType(clean);
+    setNewMethodName('');
+    setAddingMethod(false);
+    if (activeBusiness?.id) {
+      try {
+        localStorage.setItem(`komerz_custom_shipping_${activeBusiness.id}`, JSON.stringify(next));
+      } catch {}
+    }
+  };
 
   // Detalle (Ojito)
   const [detailDelivery, setDetailDelivery] = useState<DeliveryRecord | null>(null);
@@ -949,8 +983,8 @@ export const DeliveriesPage: React.FC = () => {
               <label className="block text-[10px] font-black uppercase text-slate-600 dark:text-zinc-400 mb-1.5">
                 Forma de Envío / Transporte ({shippingConfig.label}) *
               </label>
-              <div className="flex flex-wrap gap-1.5">
-                {shippingConfig.methods.map((m) => (
+              <div className="flex flex-wrap gap-1.5 items-center">
+                {allShippingMethods.map((m) => (
                   <button
                     key={m}
                     type="button"
@@ -964,7 +998,40 @@ export const DeliveriesPage: React.FC = () => {
                     {m}
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setAddingMethod((v) => !v)}
+                  className="px-2.5 py-1.5 rounded-xl font-black text-[11px] border border-dashed border-sky-400 text-sky-600 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center gap-1 cursor-pointer"
+                  title="Agregar otra forma de envío"
+                >
+                  <Plus className="w-3.5 h-3.5" /> Más
+                </button>
               </div>
+              {addingMethod && (
+                <div className="mt-2 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newMethodName}
+                    onChange={(e) => setNewMethodName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCustomMethod();
+                      }
+                    }}
+                    placeholder="Ej. Mototaxi, PedidosYa, Envío Aéreo..."
+                    className="flex-1 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-sky-300 dark:border-zinc-700 text-xs font-bold"
+                    autoFocus
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCustomMethod}
+                    className="px-3 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-black cursor-pointer"
+                  >
+                    Agregar
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
