@@ -1035,9 +1035,13 @@ export const PosPage: React.FC = () => {
         user?.user_metadata?.full_name ||
         (user?.email ? user.email.split('@')[0] : 'Administrador');
 
-      const orderNumber = isRestaurantMode ? getNextOrderNumber() : undefined;
+      const orderNumber = activeClientOrderRef
+        ? activeClientOrderRef.replace(/^#/, '')
+        : isRestaurantMode
+        ? getNextOrderNumber()
+        : undefined;
 
-      if (isRestaurantMode && orderNumber) {
+      if (isRestaurantMode && orderNumber && !activeClientOrderId) {
         supabase
           .from('kitchen_orders')
           .insert({
@@ -1074,18 +1078,18 @@ export const PosPage: React.FC = () => {
       });
 
       if (activeClientOrderId) {
-        supabase
+        await supabase
           .from('client_screen_orders')
           .update({ status: 'completed' })
-          .eq('id', activeClientOrderId)
-          .then(() => {});
+          .eq('id', activeClientOrderId);
         if (activeClientOrderRef && activeBusiness?.id) {
-          supabase
+          const refWithHash = activeClientOrderRef.startsWith('#') ? activeClientOrderRef : `#${activeClientOrderRef}`;
+          const refPlain = activeClientOrderRef.replace(/^#/, '');
+          await supabase
             .from('kitchen_orders')
             .update({ status: 'delivered', updated_at: new Date().toISOString() })
             .eq('business_id', activeBusiness.id)
-            .eq('order_number', activeClientOrderRef)
-            .then(() => {});
+            .in('order_number', [refWithHash, refPlain]);
         }
         setActiveClientOrderId(null);
         setActiveClientOrderRef(null);
