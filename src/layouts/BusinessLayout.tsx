@@ -426,8 +426,12 @@ export const BusinessLayout: React.FC = () => {
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
             { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
             { name: t('nav.deliveries', 'Envíos'), path: '/app/deliveries', icon: Truck, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
+            { name: t('nav.promotions', 'Promociones'), path: '/app/promotions', icon: Flame, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' },
             ...(spec.credits
               ? [{ name: t('nav.credits', 'Fiados / Créditos'), path: '/app/credits', icon: BookOpen, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' }]
+              : []),
+            ...(spec.kitchen
+              ? [{ name: t('nav.kitchen', 'Pantalla Cocina'), path: '/app/kitchen', icon: UtensilsCrossed, badge: pendingKitchenCount, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' }]
               : []),
             { name: t('nav.customers', 'Clientes'), path: '/app/customers', icon: Users, activeGradient: 'bg-gradient-to-r from-[#f2994a] to-[#f2c94c] shadow-amber-600/30 text-white' },
             { name: t('nav.customer_sales', 'Ventas a Clientes'), path: '/app/customer-sales', icon: UserCheck, activeGradient: 'bg-gradient-to-r from-[#11998e] to-[#38ef7d] shadow-emerald-600/30 text-white' },
