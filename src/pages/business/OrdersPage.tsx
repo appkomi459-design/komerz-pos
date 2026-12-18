@@ -62,6 +62,7 @@ export const OrdersPage: React.FC = () => {
 
   const [orders, setOrders] = useState<ClientScreenOrder[]>([]);
   const [productImageMap, setProductImageMap] = useState<Record<string, string>>({});
+  const [kitchenStatusMap, setKitchenStatusMap] = useState<Record<string, 'pending' | 'preparing' | 'ready' | 'delivered'>>({});
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<'pending' | 'completed' | 'all'>('pending');
   const [ticketOrder, setTicketOrder] = useState<ClientScreenOrder | null>(null);
@@ -88,12 +89,20 @@ export const OrdersPage: React.FC = () => {
         ordQuery = ordQuery.eq('seller_id', user.id);
       }
 
-      const [{ data, error }, { data: prodRows }] = await Promise.all([
+      const [{ data, error }, { data: prodRows }, { data: kdsRows }] = await Promise.all([
         ordQuery.order('created_at', { ascending: false }).limit(80),
         supabase
           .from('products')
           .select('id, name, image_url')
           .eq('business_id', activeBusiness.id),
+        spec.kitchen
+          ? supabase
+              .from('kitchen_orders')
+              .select('order_number, status')
+              .eq('business_id', activeBusiness.id)
+              .order('created_at', { ascending: false })
+              .limit(100)
+          : Promise.resolve({ data: [] as Array<{ order_number: string; status: string }> }),
       ]);
       if (error) throw error;
       const imgMap: Record<string, string> = {};
@@ -104,6 +113,15 @@ export const OrdersPage: React.FC = () => {
         }
       });
       setProductImageMap(imgMap);
+
+      const kMap: Record<string, 'pending' | 'preparing' | 'ready' | 'delivered'> = {};
+      (kdsRows || []).forEach((k: { order_number: string; status: string }) => {
+        if (k.order_number && !kMap[k.order_number]) {
+          kMap[k.order_number] = k.status as 'pending' | 'preparing' | 'ready' | 'delivered';
+        }
+      });
+      setKitchenStatusMap(kMap);
+
       setOrders((data || []) as ClientScreenOrder[]);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar órdenes', 'error', 'Órdenes');
@@ -121,6 +139,13 @@ export const OrdersPage: React.FC = () => {
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'client_screen_orders', filter: `business_id=eq.${activeBusiness.id}` },
+        () => {
+          loadOrders();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'kitchen_orders', filter: `business_id=eq.${activeBusiness.id}` },
         () => {
           loadOrders();
         }
@@ -262,6 +287,14 @@ export const OrdersPage: React.FC = () => {
     try {
       const { error } = await supabase.from('client_screen_orders').update({ status }).eq('id', id);
       if (error) throw error;
+      const target = orders.find((o) => o.id === id);
+      if (status === 'completed' && target?.order_ref && activeBusiness?.id && spec.kitchen) {
+        await supabase
+          .from('kitchen_orders')
+          .update({ status: 'delivered', updated_at: new Date().toISOString() })
+          .eq('business_id', activeBusiness.id)
+          .eq('order_number', target.order_ref);
+      }
       setOrders((prev) => prev.map((o) => (o.id === id ? { ...o, status } : o)));
       appNotify('Estado de orden actualizado', 'success');
     } catch (err: any) {
@@ -408,6 +441,11 @@ export const OrdersPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {filteredOrders.map((ord) => {
             const isDineIn = ord.order_mode === 'dine_in';
+            const kStatus = spec.kitchen ? kitchenStatusMap[ord.order_ref] : undefined;
+            const waitingKitchen = Boolean(
+              spec.kitchen && kStatus && (kStatus === 'pending' || kStatus === 'preparing')
+            );
+            const isKitchenReady = spec.kitchen && kStatus === 'ready';
             const printDigitalTicket = (ord: ClientScreenOrder) => {
     const dt = new Date(ord.created_at);
     const timeStr = dt.toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
@@ -505,9 +543,28 @@ export const OrdersPage: React.FC = () => {
                         <Clock className="w-3 h-3" /> {new Date(ord.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
                       </p>
                     </div>
-                    <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${STATUS_BADGE[ord.status].cls}`}>
-                      {STATUS_BADGE[ord.status].label}
-                    </span>
+                    <div className="flex flex-col items-end gap-1">
+                      <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold border ${STATUS_BADGE[ord.status].cls}`}>
+                        {STATUS_BADGE[ord.status].label}
+                      </span>
+                      {spec.kitchen && kStatus && ord.status !== 'completed' && ord.status !== 'cancelled' && (
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border ${
+                            kStatus === 'ready'
+                              ? 'bg-emerald-600 text-white border-emerald-600 animate-pulse'
+                              : kStatus === 'preparing'
+                              ? 'bg-amber-500 text-slate-950 border-amber-500'
+                              : 'bg-orange-100 text-orange-800 border-orange-200'
+                          }`}
+                        >
+                          {kStatus === 'ready'
+                            ? '✓ Listo para Entregar'
+                            : kStatus === 'preparing'
+                            ? '🔥 En Preparación'
+                            : '⏳ Pendiente en Cocina'}
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div className="bg-slate-50 rounded-xl p-3 space-y-2 border border-slate-100">
@@ -553,7 +610,7 @@ export const OrdersPage: React.FC = () => {
                     </button>
                     {(ord.status === 'pending' || ord.status === 'loaded') && (
                       <>
-                        {spec.kitchen && (
+                        {spec.kitchen && !kStatus && (
                           <button
                             onClick={() => handleSendToKitchen(ord)}
                             className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-black flex items-center gap-1 shadow-xs cursor-pointer"
@@ -563,10 +620,28 @@ export const OrdersPage: React.FC = () => {
                           </button>
                         )}
                         <button
+                          type="button"
+                          disabled={waitingKitchen}
                           onClick={() => handleChargeInPos(ord)}
-                          className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1 shadow-sm cursor-pointer"
+                          className={`px-3 py-1.5 rounded-xl text-xs font-black flex items-center gap-1 shadow-sm transition-all ${
+                            waitingKitchen
+                              ? 'bg-slate-200 text-slate-500 cursor-not-allowed'
+                              : isKitchenReady
+                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer ring-2 ring-emerald-300'
+                              : 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                          }`}
+                          title={
+                            waitingKitchen
+                              ? 'Se habilitará cuando Cocina marque Listo para Entregar'
+                              : 'Cargar al POS y cobrar'
+                          }
                         >
-                          <ShoppingCart className="w-3.5 h-3.5" /> Cobrar en POS
+                          <ShoppingCart className="w-3.5 h-3.5" />
+                          {waitingKitchen
+                            ? kStatus === 'preparing'
+                              ? 'En Preparación...'
+                              : 'En Cocina...'
+                            : 'Cobrar en POS'}
                         </button>
                         <button
                           onClick={() => updateOrderStatus(ord.id, 'completed')}

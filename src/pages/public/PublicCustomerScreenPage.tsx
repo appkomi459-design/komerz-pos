@@ -432,6 +432,27 @@ export const PublicCustomerScreenPage: React.FC = () => {
       .select('id')
       .maybeSingle();
 
+    // 1.5 Si el negocio usa cocina/barra/horno (restaurante, heladería, panadería), enviar de inmediato a Cocina
+    if (needsOrderTicket) {
+      try {
+        const kdsLabel =
+          effectiveMode === 'dine_in'
+            ? `${effectiveTable || 'Mesa'} · ${customerName}`
+            : `Para Llevar · ${customerName}`;
+        await supabase.from('kitchen_orders').insert({
+          business_id: businessId,
+          order_number: orderRef,
+          table_label: kdsLabel,
+          items: itemsPayload.map((it) => ({
+            name: it.name,
+            qty: it.qty,
+            image_url: it.image_url,
+          })),
+          status: 'pending',
+        });
+      } catch {}
+    }
+
     // 2. Enviar también Broadcast inmediato + BroadcastChannel local
     const payload = {
       id: inserted?.id,

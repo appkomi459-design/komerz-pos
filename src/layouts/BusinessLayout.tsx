@@ -155,11 +155,13 @@ export const BusinessLayout: React.FC = () => {
 
   const [pendingOrdersCount, setPendingOrdersCount] = useState(0);
   const [pendingClientOrdersCount, setPendingClientOrdersCount] = useState(0);
+  const [pendingKitchenCount, setPendingKitchenCount] = useState(0);
   const [stockAlertCount, setStockAlertCount] = useState(0);
   const [assignedBranchName, setAssignedBranchName] = useState<string>('');
   const [activeThemeId, setActiveThemeId] = useState<FestiveThemeId>(() => getSavedThemeId(activeBusiness?.id));
   const prevWhatsappCountRef = useRef<number | null>(null);
   const prevClientCountRef = useRef<number | null>(null);
+  const prevKitchenStatusMapRef = useRef<Record<string, string> | null>(null);
   const prevStockAlertRef = useRef<number | null>(null);
   const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
 
@@ -199,6 +201,7 @@ export const BusinessLayout: React.FC = () => {
     let active = true;
     prevWhatsappCountRef.current = null;
     prevClientCountRef.current = null;
+    prevKitchenStatusMapRef.current = null;
     prevStockAlertRef.current = null;
 
     const loadPendingOrders = async () => {
@@ -219,7 +222,7 @@ export const BusinessLayout: React.FC = () => {
           clientQuery.eq('seller_id', user.id);
         }
 
-        const [{ count: waCount }, { count: clientCount }, { data: prodRows }, { data: bsRows }] = await Promise.all([
+        const [{ count: waCount }, { count: clientCount }, { data: prodRows }, { data: bsRows }, { data: kdsRows }] = await Promise.all([
           waQuery,
           clientQuery,
           supabase
@@ -234,6 +237,11 @@ export const BusinessLayout: React.FC = () => {
                 .eq('business_id', activeBusiness.id)
                 .eq('branch_id', activeMembership.branch_id)
             : Promise.resolve({ data: [] as Array<{ product_id: string; stock: number; min_stock: number; expiration_date?: string | null }> }),
+          supabase
+            .from('kitchen_orders')
+            .select('id, order_number, status')
+            .eq('business_id', activeBusiness.id)
+            .neq('status', 'delivered'),
         ]);
 
         if (!active) return;
@@ -254,6 +262,32 @@ export const BusinessLayout: React.FC = () => {
           }
           prevClientCountRef.current = clientCount;
           setPendingClientOrdersCount(clientCount);
+        }
+
+        if (Array.isArray(kdsRows)) {
+          const nextMap: Record<string, string> = {};
+          let activeKdsCount = 0;
+          for (const row of kdsRows as Array<{ id: string; order_number: string; status: string }>) {
+            nextMap[row.id] = row.status;
+            if (row.status === 'pending' || row.status === 'preparing') activeKdsCount += 1;
+            if (prevKitchenStatusMapRef.current !== null) {
+              const prevStatus = prevKitchenStatusMapRef.current[row.id];
+              if (!prevStatus && row.status === 'pending') {
+                playOrderNotificationSound('store');
+                appNotify(`Nueva comanda ${row.order_number} recibida en Cocina`, 'info', 'Cocina');
+              } else if (prevStatus && prevStatus !== row.status) {
+                if (row.status === 'preparing') {
+                  playOrderNotificationSound('store');
+                  appNotify(`Orden ${row.order_number} pasó a En Preparación`, 'info', 'Cocina');
+                } else if (row.status === 'ready') {
+                  playOrderNotificationSound('store');
+                  appNotify(`¡Orden ${row.order_number} está LISTO para entregar y cobrar!`, 'success', 'Cocina Listo');
+                }
+              }
+            }
+          }
+          prevKitchenStatusMapRef.current = nextMap;
+          setPendingKitchenCount(activeKdsCount);
         }
 
         if (Array.isArray(prodRows)) {
@@ -345,6 +379,18 @@ export const BusinessLayout: React.FC = () => {
           loadPendingOrders();
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'kitchen_orders',
+          filter: `business_id=eq.${activeBusiness.id}`,
+        },
+        () => {
+          loadPendingOrders();
+        }
+      )
       .subscribe();
 
     const pollTimer = setInterval(loadPendingOrders, 5000);
@@ -415,7 +461,7 @@ export const BusinessLayout: React.FC = () => {
             const extra: any[] = [];
             if (spec.quotes) extra.push({ name: t('nav.quotes', 'Cotizaciones'), path: '/app/quotes', icon: FileText, activeGradient: 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-600/30 text-white' });
             if (spec.credits) extra.push({ name: t('nav.credits', 'Fiados / Créditos'), path: '/app/credits', icon: BookOpen, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' });
-            if (spec.kitchen) extra.push({ name: t('nav.kitchen', 'Pantalla Cocina'), path: '/app/kitchen', icon: UtensilsCrossed, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' });
+            if (spec.kitchen) extra.push({ name: t('nav.kitchen', 'Pantalla Cocina'), path: '/app/kitchen', icon: UtensilsCrossed, badge: pendingKitchenCount, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' });
             if (spec.bakeryOrders) extra.push({ name: t('nav.bakery_orders', 'Agenda de Tortas'), path: '/app/bakery-orders', icon: CakeSlice, activeGradient: 'bg-gradient-to-r from-pink-500 to-rose-600 shadow-pink-600/30 text-white' });
             if (spec.butchery) extra.push({ name: t('nav.butchery', 'Desposte / Cortes'), path: '/app/butchery', icon: Scale, activeGradient: 'bg-gradient-to-r from-rose-600 to-red-700 shadow-rose-600/30 text-white' });
             if (spec.containers) extra.push({ name: t('nav.containers', 'Envases Retornables'), path: '/app/containers', icon: PackageCheck, activeGradient: 'bg-gradient-to-r from-indigo-500 to-purple-600 shadow-indigo-600/30 text-white' });

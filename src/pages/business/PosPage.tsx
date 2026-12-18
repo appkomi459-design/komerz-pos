@@ -299,6 +299,7 @@ export const PosPage: React.FC = () => {
     items: Array<{ product_id: string; name: string; qty: number; price: number }>;
   } | null>(null);
   const [activeClientOrderId, setActiveClientOrderId] = useState<string | null>(null);
+  const [activeClientOrderRef, setActiveClientOrderRef] = useState<string | null>(null);
   const handledClientOrderIdsRef = useRef<Set<string>>(new Set());
   const visorChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const productsRef = useRef<Product[]>([]);
@@ -355,6 +356,7 @@ export const PosPage: React.FC = () => {
       setIncomingClientOrder(null);
       if (orderPayload.id) {
         setActiveClientOrderId(orderPayload.id);
+        setActiveClientOrderRef(orderPayload.orderRef || null);
         handledClientOrderIdsRef.current.add(orderPayload.id);
         await supabase.from('client_screen_orders').update({ status: 'loaded' }).eq('id', orderPayload.id);
       }
@@ -1077,7 +1079,16 @@ export const PosPage: React.FC = () => {
           .update({ status: 'completed' })
           .eq('id', activeClientOrderId)
           .then(() => {});
+        if (activeClientOrderRef && activeBusiness?.id) {
+          supabase
+            .from('kitchen_orders')
+            .update({ status: 'delivered', updated_at: new Date().toISOString() })
+            .eq('business_id', activeBusiness.id)
+            .eq('order_number', activeClientOrderRef)
+            .then(() => {});
+        }
         setActiveClientOrderId(null);
+        setActiveClientOrderRef(null);
       }
 
       if (visorChannelRef.current) {
