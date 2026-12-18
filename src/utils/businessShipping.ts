@@ -51,6 +51,18 @@ export function getBusinessShippingConfig(businessType?: string | null): Busines
         addressPlaceholder: 'Ej. Barrio Equipetrol, Calle 3 #18',
         cargoPlaceholder: 'Ej. 2 cajas Paracetamol, 1 Jarabe (cadena fría)',
       };
+    case 'dermocosmetics':
+      return {
+        label: 'Dermocosmética / Belleza',
+        methods: ['Moto Express', 'Delivery Programado', 'Retiro en Tienda'],
+        defaultMethod: 'Moto Express',
+        driverLabel: 'Repartidor',
+        driverPlaceholder: 'Nombre del mensajero',
+        vehicleLabel: 'Referencia / Pedido',
+        vehiclePlaceholder: 'Ej. Bolsa regalo #08',
+        addressPlaceholder: 'Ej. Barrio Equipetrol, Calle 3 #18',
+        cargoPlaceholder: 'Ej. 1 Sérum Vitamina C, 1 Protector Solar FPS 50+',
+      };
     case 'minimarket':
       return {
         label: 'Minimarket / Tienda',

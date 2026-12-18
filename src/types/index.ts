@@ -6,6 +6,7 @@ export type BusinessType =
   | 'hardware'
   | 'restaurant'
   | 'pharmacy'
+  | 'dermocosmetics'
   | 'stationery'
   | 'clothing'
   | 'shoes'

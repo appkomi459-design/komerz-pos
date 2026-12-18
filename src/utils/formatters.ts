@@ -89,6 +89,7 @@ export const BUSINESS_TYPES = [
   { value: 'minimarket', label: 'Minimarket / Supermercado (Código de Barras, Pack)' },
   { value: 'hardware', label: 'Ferretería / Construcción (Unidades, Metros, Kilos)' },
   { value: 'pharmacy', label: 'Farmacia / Droguería (Lotes, Vencimiento, Fórmulas)' },
+  { value: 'dermocosmetics', label: 'Dermocosmética / Belleza (Skincare, Lotes, Vencimiento)' },
   { value: 'restaurant', label: 'Restaurante / Cafetería (Comandas, Mesas, Delivery)' },
   { value: 'bakery', label: 'Panadería / Pastelería (Horneadas, Peso, Porciones)' },
   { value: 'icecream', label: 'Heladería / Gelatería (Sabores, Conos, Vasos, Kilos)' },

@@ -11,6 +11,7 @@ export const BUSINESS_TYPE_LABELS: Record<string, string> = {
   minimarket: 'Minimarket / Supermercado',
   hardware: 'Ferretería / Construcción',
   pharmacy: 'Farmacia / Droguería',
+  dermocosmetics: 'Dermocosmética / Belleza',
   restaurant: 'Restaurante / Cafetería',
   bakery: 'Panadería / Pastelería',
   icecream: 'Heladería / Gelatería',
@@ -70,6 +71,14 @@ export const SUGGESTED_CATEGORIES_BY_TYPE: Record<BusinessType | string, Suggest
     { name: 'Primeros Auxilios', description: 'Vendas, alcohol, gasas y curitas' },
     { name: 'Dermocosmética', description: 'Cuidado facial, bloqueadores y cremas' },
     { name: 'Equipos Médicos', description: 'Termómetros, tensiómetros y más' },
+  ],
+  dermocosmetics: [
+    { name: 'Limpieza Facial', description: 'Geles limpiadores, aguas micelares y espumas' },
+    { name: 'Sérums y Activos', description: 'Vitamina C, ácido hialurónico, niacinamida y retinol' },
+    { name: 'Protectores Solares', description: 'Bloqueadores faciales y corporales FPS 50+' },
+    { name: 'Hidratantes y Cremas', description: 'Cremas reparadoras, contorno de ojos y bálsamos' },
+    { name: 'Maquillaje Dermatológico', description: 'BB Creams, bases minerales y correctores' },
+    { name: 'Cuidado Capilar y Corporal', description: 'Shampoos dermatológicos y lociones corporales' },
   ],
   restaurant: [
     { name: 'Entradas', description: 'Aperitivos y porciones para compartir' },

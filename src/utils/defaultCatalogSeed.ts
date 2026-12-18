@@ -95,6 +95,13 @@ const TEMPLATES_BY_KIND: Record<NormalizedBusinessKind, DemoProductTemplate[]> =
     { name: 'Alcohol Antiséptico 70% 500ml', description: 'Solución desinfectante de uso médico y limpieza de heridas.', category: 'Primeros Auxilios', unit: 'Frasco', usdPrice: 2, usdCost: 1.1, stock: 40, minStock: 10, emoji: '🩹', bgFrom: '#3b82f6', bgTo: '#1d4ed8' },
     { name: 'Suero Oral Hidratante 500ml', description: 'Reposición rápida de electrolitos sabor manzana o fresa.', category: 'Hidratación', unit: 'Unidad', usdPrice: 2.5, usdCost: 1.5, stock: 35, minStock: 8, emoji: '💧', bgFrom: '#6366f1', bgTo: '#4338ca' },
   ],
+  dermocosmetics: [
+    { name: 'Sérum Vitamina C 15% + Hialurónico 30ml', description: 'Antioxidante iluminador de uso diario, atenúa manchas y líneas de expresión.', category: 'Sérums y Activos', unit: 'Frasco', usdPrice: 18, usdCost: 9.5, stock: 28, minStock: 6, emoji: '✨', bgFrom: '#f43f5e', bgTo: '#be123c' },
+    { name: 'Protector Solar Toque Seco FPS 50+ 50ml', description: 'Protección UVA/UVB de amplio espectro sin efecto graso para piel mixta o grasa.', category: 'Protectores Solares', unit: 'Tubo', usdPrice: 16, usdCost: 8.5, stock: 35, minStock: 8, emoji: '☀️', bgFrom: '#f59e0b', bgTo: '#b45309' },
+    { name: 'Gel Limpiador Facial Suave 200ml', description: 'Limpieza profunda libre de sulfatos y parabenos, respeta la barrera cutánea.', category: 'Limpieza Facial', unit: 'Frasco', usdPrice: 12, usdCost: 6.2, stock: 40, minStock: 10, emoji: '🫧', bgFrom: '#06b6d4', bgTo: '#0e7490' },
+    { name: 'Crema Hidratante con Ceramidas 50ml', description: 'Hidratación intensiva reparadora para piel sensible, seca o irritada.', category: 'Hidratantes y Cremas', unit: 'Frasco', usdPrice: 15, usdCost: 7.8, stock: 30, minStock: 6, emoji: '🧴', bgFrom: '#ec4899', bgTo: '#9d174d' },
+    { name: 'Agua Micelar Piel Sensible 400ml', description: 'Desmaquilla y tonifica rostro, ojos y labios sin enjuague ni irritación.', category: 'Limpieza Facial', unit: 'Frasco', usdPrice: 10, usdCost: 5.0, stock: 45, minStock: 10, emoji: '💧', bgFrom: '#8b5cf6', bgTo: '#6d28d9' },
+  ],
   minimarket: [
     { name: 'Arroz Grano Largo 1kg', description: 'Arroz seleccionado de primera calidad, grano entero y suelto.', category: 'Abarrotes', unit: 'Unidad', usdPrice: 1.6, usdCost: 1.1, stock: 45, minStock: 10, emoji: '🍚', bgFrom: '#0ea5e9', bgTo: '#0284c7' },
     { name: 'Aceite Vegetal 900ml', description: 'Aceite comestible refinado ideal para freír y cocinar.', category: 'Abarrotes', unit: 'Botella', usdPrice: 2.5, usdCost: 1.8, stock: 36, minStock: 8, emoji: '🌻', bgFrom: '#eab308', bgTo: '#ca8a04' },

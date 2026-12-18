@@ -2,6 +2,7 @@ export type NormalizedBusinessKind =
   | 'hardware'
   | 'restaurant'
   | 'pharmacy'
+  | 'dermocosmetics'
   | 'minimarket'
   | 'butchery'
   | 'bakery'
@@ -22,6 +23,7 @@ export function normalizeBusinessKind(raw?: string | null): NormalizedBusinessKi
   const s = (raw || '').toLowerCase().trim();
   if (s === 'hardware' || s.includes('ferreter') || s.includes('construc')) return 'hardware';
   if (s === 'restaurant' || s.includes('restaur') || s.includes('caf') || s.includes('comida') || s.includes('food')) return 'restaurant';
+  if (s === 'dermocosmetics' || s.includes('dermo') || s.includes('cosmet') || s.includes('belleza') || s.includes('skincare') || s.includes('estet')) return 'dermocosmetics';
   if (s === 'pharmacy' || s.includes('farmac') || s.includes('botica') || s.includes('droguer') || s.includes('salud')) return 'pharmacy';
   if (s === 'butchery' || s.includes('carnic') || s.includes('carnis') || s.includes('frigorif')) return 'butchery';
   if (s === 'bakery' || s.includes('panad') || s.includes('pastel')) return 'bakery';
@@ -58,6 +60,14 @@ export function getBusinessUnitConfig(businessType?: string | null): BusinessUni
         units: ['Caja', 'Blíster', 'Unidad', 'Frasco', 'Sobre', 'ml'],
         defaultUnit: 'Caja',
         namePlaceholder: 'ej. Paracetamol 500mg / Jarabe Tos',
+      };
+    case 'dermocosmetics':
+      return {
+        kind,
+        label: 'Dermocosmética / Belleza',
+        units: ['Frasco', 'Unidad', 'Tubo', 'Caja', 'ml', 'Pack'],
+        defaultUnit: 'Frasco',
+        namePlaceholder: 'ej. Sérum Vitamina C 30ml / Protector Solar FPS 50+',
       };
     case 'butchery':
       return {
