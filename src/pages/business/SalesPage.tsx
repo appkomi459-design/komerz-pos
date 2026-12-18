@@ -580,7 +580,7 @@ export const SalesPage: React.FC = () => {
                 <div class="card-title">Datos de Emisión</div>
                 <div class="card-sub">Cajero: <strong style="color: #0f172a;">Administrador</strong></div>
                 <div class="card-sub">Método: <strong style="color: #0f172a; text-transform: capitalize;">${
-                  sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta'
+                  sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'contraentrega' ? 'Contraentrega' : sale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta'
                 }</strong></div>
                 <div class="card-sub">Estado: <strong style="color: #059669;">✓ Venta Confirmada</strong></div>
               </div>
@@ -831,7 +831,7 @@ export const SalesPage: React.FC = () => {
         <div class="meta-row"><span>CLIENTE:</span><span>${sale.customer_name || 'Consumidor Final'}</span></div>
         <div class="meta-row"><span>NIT/CI:</span><span>${sale.customer_nit || 'S/N'}</span></div>
         <div class="meta-row"><span>CAJERO:</span><span>${sale.cashier_name || 'Administrador'}</span></div>
-        <div class="meta-row"><span>PAGO:</span><span class="bold">${(sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta').toUpperCase()}</span></div>
+        <div class="meta-row"><span>PAGO:</span><span class="bold">${(sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'contraentrega' ? 'Contraentrega' : sale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta').toUpperCase()}</span></div>
 
         <div class="divider-single"></div>
         <div class="items-header"><span>CANT. ARTÍCULO</span><span>TOTAL</span></div>
@@ -1155,10 +1155,16 @@ export const SalesPage: React.FC = () => {
 
   const totalFiltered = filteredSales.reduce((sum, s) => sum + (s.total || 0), 0);
   const totalCash = filteredSales
-    .filter((s) => (s.payment_method || '').toLowerCase() === 'cash' || (s.payment_method || '').toLowerCase() === 'efectivo')
+    .filter((s) => {
+      const m = (s.payment_method || '').toLowerCase();
+      return m === 'cash' || m === 'efectivo' || m === 'contraentrega';
+    })
     .reduce((sum, s) => sum + (s.total || 0), 0);
   const totalDigital = filteredSales
-    .filter((s) => (s.payment_method || '').toLowerCase() !== 'cash' && (s.payment_method || '').toLowerCase() !== 'efectivo')
+    .filter((s) => {
+      const m = (s.payment_method || '').toLowerCase();
+      return m !== 'cash' && m !== 'efectivo' && m !== 'contraentrega';
+    })
     .reduce((sum, s) => sum + (s.total || 0), 0);
 
   const handleSendSaleToDelivery = (sale: SaleWithItems) => {
@@ -1523,7 +1529,7 @@ export const SalesPage: React.FC = () => {
                             : `${sale.items.length} ítems`
                           : '—'}
                         {' · '}
-                        {sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'transfer' ? 'QR/Trans.' : 'Tarjeta'}
+                        {sale.payment_method === 'cash' ? 'Efectivo' : sale.payment_method === 'contraentrega' ? 'Contraentrega' : sale.payment_method === 'transfer' ? 'QR/Trans.' : 'Tarjeta'}
                       </p>
                     </div>
                     <span className="font-mono font-black text-sm text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
@@ -1827,7 +1833,7 @@ export const SalesPage: React.FC = () => {
                   <p className="text-[10px] font-bold text-slate-700 dark:text-zinc-300">
                     Método:{' '}
                     <span className="font-black capitalize">
-                      {selectedSale.payment_method === 'cash' ? 'Efectivo' : selectedSale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta'}
+                      {selectedSale.payment_method === 'cash' ? 'Efectivo' : selectedSale.payment_method === 'contraentrega' ? 'Contraentrega' : selectedSale.payment_method === 'transfer' ? 'QR / Trans.' : 'Tarjeta'}
                     </span>
                   </p>
                   <p className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">

@@ -172,6 +172,7 @@ export const AppRoutes: React.FC = () => (
   <Routes>
     {/* Catálogo público accesible por QR (sin autenticación requerida) */}
     <Route path="/c/:businessId" element={<PublicCatalogPage />} />
+    <Route path="/c/:businessId/:sellerId" element={<PublicCatalogPage />} />
     <Route path="/factura/:invoiceNumber" element={<PublicInvoicePage />} />
     <Route path="/kds/:businessId" element={<PublicKitchenDisplayPage />} />
     <Route path="/turnos/:businessId" element={<PublicOrderBoardPage />} />

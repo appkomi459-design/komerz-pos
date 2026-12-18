@@ -116,8 +116,9 @@ interface CartItem {
 }
 
 export const PublicCatalogPage: React.FC = () => {
-  const { businessId } = useParams<{ businessId: string }>();
+  const { businessId, sellerId } = useParams<{ businessId: string; sellerId?: string }>();
   const [business, setBusiness] = useState<BusinessData | null>(null);
+  const [sellerName, setSellerName] = useState<string | null>(null);
   const [products, setProducts] = useState<ProductItem[]>([]);
   const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -164,7 +165,22 @@ export const PublicCatalogPage: React.FC = () => {
           return;
         }
 
-        setBusiness(catalogData.business as BusinessData);
+        const bizObj = catalogData.business as BusinessData;
+        if (sellerId) {
+          try {
+            const { data: sellerInfo } = await supabase.rpc('get_public_seller_whatsapp', {
+              p_business_id: bizObj.id,
+              p_seller_id: sellerId,
+            });
+            const row = Array.isArray(sellerInfo) ? sellerInfo[0] : sellerInfo;
+            if (row?.seller_name) setSellerName(row.seller_name);
+            if (row?.whatsapp_phone) {
+              bizObj.phone = row.whatsapp_phone;
+            }
+          } catch {}
+        }
+
+        setBusiness(bizObj);
         const bizCountry = (catalogData.business?.country || '').toUpperCase();
         if (bizCountry && DIAL_CODES[bizCountry]) {
           setSelectedCountryCode(bizCountry);
@@ -301,6 +317,7 @@ export const PublicCatalogPage: React.FC = () => {
       setSendingOrder(true);
       await supabase.from('catalog_orders').insert({
         business_id: business.id,
+        seller_id: sellerId || 'owner',
         order_number: orderNumber,
         customer_name: customerName.trim(),
         customer_phone: formattedCustomerPhone,
@@ -404,7 +421,7 @@ export const PublicCatalogPage: React.FC = () => {
                 {business.name}
               </h1>
               <p className={`text-[10px] font-bold uppercase tracking-wider truncate ${theme.navSubtext}`}>
-                {business.city || business.business_type} · Tienda Online
+                {business.city || business.business_type} · Tienda Online{sellerName ? ` · Vendedor: ${sellerName}` : ''}
               </p>
             </div>
           </div>

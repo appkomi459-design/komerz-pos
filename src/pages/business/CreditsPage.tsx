@@ -61,7 +61,7 @@ const STATUS_MAP: Record<CreditRecord['status'], { label: string; cls: string }>
 };
 
 export const CreditsPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole } = useBusiness();
   const { user, profile } = useAuth();
 
   const [credits, setCredits] = useState<CreditRecord[]>([]);
@@ -119,12 +119,17 @@ export const CreditsPage: React.FC = () => {
     if (!activeBusiness) return;
     setLoading(true);
     try {
+      let creditsQuery = supabase
+        .from('credits')
+        .select('*')
+        .eq('business_id', activeBusiness.id);
+
+      if (currentRole === 'cashier' && user?.id) {
+        creditsQuery = creditsQuery.eq('user_id', user.id);
+      }
+
       const [{ data, error }, { data: prodData }] = await Promise.all([
-        supabase
-          .from('credits')
-          .select('*')
-          .eq('business_id', activeBusiness.id)
-          .order('created_at', { ascending: false }),
+        creditsQuery.order('created_at', { ascending: false }),
         supabase
           .from('products')
           .select('id, name, sale_price, unit')

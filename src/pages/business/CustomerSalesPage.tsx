@@ -27,6 +27,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { recordTrashItem } from '@/utils/trash';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { formatCurrency, formatDate } from '@/utils/formatters';
@@ -61,7 +62,8 @@ interface CustomerSale extends Sale {
 }
 
 export const CustomerSalesPage: React.FC = () => {
-  const { activeBusiness, settings } = useBusiness();
+  const { activeBusiness, settings, currentRole } = useBusiness();
+  const { user } = useAuth();
   const { t } = useLanguage();
   const currency = activeBusiness?.currency || 'BOB';
   const [searchParams, setSearchParams] = useSearchParams();
@@ -97,30 +99,35 @@ export const CustomerSalesPage: React.FC = () => {
           .eq('business_id', activeBusiness.id)
           .order('name', { ascending: true }),
 
-        supabase
-          .from('sales')
-          .select(`
-            *,
-            customer:customers(*),
-            items:sale_items(
-              id,
-              sale_id,
-              product_id,
-              quantity,
-              unit_price,
-              total_price,
-              product:products(
+        (() => {
+          let q = supabase
+            .from('sales')
+            .select(`
+              *,
+              customer:customers(*),
+              items:sale_items(
                 id,
-                name,
-                sku,
-                barcode,
-                image_url,
-                stock
+                sale_id,
+                product_id,
+                quantity,
+                unit_price,
+                total_price,
+                product:products(
+                  id,
+                  name,
+                  sku,
+                  barcode,
+                  image_url,
+                  stock
+                )
               )
-            )
-          `)
-          .eq('business_id', activeBusiness.id)
-          .order('created_at', { ascending: false }),
+            `)
+            .eq('business_id', activeBusiness.id);
+          if (currentRole === 'cashier' && user?.id) {
+            q = q.eq('user_id', user.id);
+          }
+          return q.order('created_at', { ascending: false });
+        })(),
 
         supabase
           .from('audit_logs')

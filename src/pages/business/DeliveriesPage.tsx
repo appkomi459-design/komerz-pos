@@ -27,6 +27,7 @@ import { Modal } from '@/components/ui/Modal';
 import { appNotify } from '@/utils/appNotify';
 import { formatDate } from '@/utils/formatters';
 import { getBusinessShippingConfig } from '@/utils/businessShipping';
+import { isSecondaryBranchSession, upsertBranchStock } from '@/utils/branchStock';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 
 export interface DeliveryRecord {
@@ -69,8 +70,11 @@ const getRelativeDateStr = (daysAgo: number): string => {
 };
 
 export const DeliveriesPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole, activeMembership, mainBranch } = useBusiness();
   const { user } = useAuth();
+  const isCashier = currentRole === 'cashier';
+  const activeBranchId = activeMembership?.branch_id || mainBranch?.id || null;
+  const isSecondaryBranch = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
 
   const shippingConfig = useMemo(
     () => getBusinessShippingConfig(activeBusiness?.business_type),
@@ -159,10 +163,16 @@ export const DeliveriesPage: React.FC = () => {
     if (!activeBusiness?.id) return;
     try {
       setLoading(true);
-      const { data, error } = await supabase
+      let query = supabase
         .from('deliveries')
         .select('*')
-        .eq('business_id', activeBusiness.id)
+        .eq('business_id', activeBusiness.id);
+
+      if (isCashier && user?.id) {
+        query = query.eq('user_id', user.id);
+      }
+
+      const { data, error } = await query
         .order('scheduled_date', { ascending: false })
         .order('created_at', { ascending: false });
 
@@ -173,7 +183,7 @@ export const DeliveriesPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, isCashier, user?.id]);
 
   useEffect(() => {
     fetchDeliveries();
@@ -342,14 +352,148 @@ export const DeliveriesPage: React.FC = () => {
     try {
       const updateObj: any = { status: nextStatus };
       if (nextStatus === 'in_transit') updateObj.dispatched_at = new Date().toISOString();
-      if (nextStatus === 'delivered') updateObj.delivered_at = new Date().toISOString();
+      if (nextStatus === 'delivered') {
+        updateObj.delivered_at = new Date().toISOString();
+        updateObj.payment_status = 'paid';
+      }
 
       const { error } = await supabase.from('deliveries').update(updateObj).eq('id', d.id);
       if (error) throw error;
 
+      // Si es contraentrega ligado a un pedido de WhatsApp, completarlo y registrar la venta
+      if (nextStatus === 'delivered' && d.order_id && activeBusiness?.id) {
+        try {
+          const { data: order } = await supabase
+            .from('catalog_orders')
+            .select('*')
+            .eq('id', d.order_id)
+            .maybeSingle();
+
+          if (order && order.status !== 'paid' && !order.sale_id) {
+            let resolvedCustomerId: string | null = null;
+            const cleanName = String(order.customer_name || d.customer_name || 'Consumidor Final').trim();
+            const cleanPhone = String(order.customer_phone || d.customer_phone || '').trim();
+            if (cleanName && cleanName.toLowerCase() !== 'consumidor final') {
+              const { data: existingCust } = await supabase
+                .from('customers')
+                .select('id')
+                .eq('business_id', activeBusiness.id)
+                .ilike('name', cleanName)
+                .limit(1)
+                .maybeSingle();
+              if (existingCust?.id) {
+                resolvedCustomerId = existingCust.id;
+              } else {
+                const { data: newCust } = await supabase
+                  .from('customers')
+                  .insert({
+                    business_id: activeBusiness.id,
+                    name: cleanName,
+                    phone: cleanPhone || null,
+                    is_active: true,
+                  })
+                  .select('id')
+                  .maybeSingle();
+                if (newCust?.id) resolvedCustomerId = newCust.id;
+              }
+            }
+
+            const orderTotal = Number(order.total || d.order_total || 0);
+            const invoiceNumber = `FAC-${Math.floor(100000 + Math.random() * 900000)}`;
+            const { data: saleData, error: saleErr } = await supabase
+              .from('sales')
+              .insert({
+                business_id: activeBusiness.id,
+                branch_id: d.branch_id || activeBranchId || null,
+                user_id: user?.id || d.user_id || null,
+                customer_id: resolvedCustomerId,
+                invoice_number: invoiceNumber,
+                subtotal: orderTotal,
+                tax: 0,
+                total: orderTotal,
+                payment_method: 'contraentrega',
+                status: 'completed',
+              })
+              .select()
+              .single();
+
+            if (!saleErr && saleData) {
+              const orderItems = Array.isArray(order.items) ? order.items : [];
+              for (const item of orderItems) {
+                if (!item?.product_id) continue;
+                await supabase.from('sale_items').insert({
+                  sale_id: saleData.id,
+                  product_id: item.product_id,
+                  quantity: Number(item.quantity || 1),
+                  unit_price: Number(item.price || 0),
+                  total_price: Number(item.price || 0) * Number(item.quantity || 1),
+                });
+
+                if (isSecondaryBranch && activeBranchId) {
+                  const { data: bs } = await supabase
+                    .from('branch_stocks')
+                    .select('stock')
+                    .eq('branch_id', activeBranchId)
+                    .eq('product_id', item.product_id)
+                    .maybeSingle();
+                  if (bs) {
+                    await upsertBranchStock({
+                      businessId: activeBusiness.id,
+                      branchId: activeBranchId,
+                      productId: item.product_id,
+                      stock: Math.max(0, Number(bs.stock || 0) - Number(item.quantity || 1)),
+                    });
+                  }
+                } else {
+                  const { data: prod } = await supabase
+                    .from('products')
+                    .select('stock')
+                    .eq('id', item.product_id)
+                    .maybeSingle();
+                  if (prod) {
+                    await supabase
+                      .from('products')
+                      .update({
+                        stock: Math.max(0, Number(prod.stock || 0) - Number(item.quantity || 1)),
+                      })
+                      .eq('id', item.product_id);
+                  }
+                }
+              }
+
+              await supabase
+                .from('catalog_orders')
+                .update({
+                  status: 'paid',
+                  payment_method: 'contraentrega',
+                  sale_id: saleData.id,
+                  paid_at: new Date().toISOString(),
+                  confirmed_at: order.confirmed_at || new Date().toISOString(),
+                  handled_by: user?.id || null,
+                  handled_by_name: user?.email?.split('@')[0] || 'Vendedor',
+                })
+                .eq('id', order.id);
+
+              await supabase
+                .from('deliveries')
+                .update({ sale_id: saleData.id, payment_status: 'paid' })
+                .eq('id', d.id);
+            }
+          }
+        } catch (syncErr) {
+          console.error('Error sincronizando contraentrega con ventas:', syncErr);
+        }
+      }
+
       const label =
         nextStatus === 'in_transit' ? 'En camino' : nextStatus === 'delivered' ? 'Entregado' : 'Cancelado';
-      appNotify(`Envío ${d.delivery_number} marcado como ${label}.`, 'success', 'Estado actualizado');
+      appNotify(
+        nextStatus === 'delivered' && d.order_id
+          ? `Envío ${d.delivery_number} Entregado: pedido marcado como Completado y Pagado (Contraentrega) y registrado en Ventas.`
+          : `Envío ${d.delivery_number} marcado como ${label}.`,
+        'success',
+        'Estado actualizado'
+      );
       await fetchDeliveries();
     } catch (err: any) {
       appNotify(err?.message || 'No se pudo actualizar el estado.', 'error', 'Error');

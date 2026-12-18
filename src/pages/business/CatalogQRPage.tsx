@@ -21,6 +21,8 @@ import {
   Upload,
 } from 'lucide-react';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { uploadBusinessAsset } from '@/services/storage';
 import { CATALOG_THEMES, getCatalogTheme, type CatalogThemeId } from '@/utils/catalogThemes';
 import { COUNTRIES } from '@/utils/formatters';
@@ -65,7 +67,10 @@ const PHONE_COUNTRIES = COUNTRIES.filter((c) => DIAL_CODES[c.code]).map((c) => (
 }));
 
 export const CatalogQRPage: React.FC = () => {
-  const { activeBusiness, updateActiveBusiness } = useBusiness();
+  const { activeBusiness, updateActiveBusiness, currentRole, activeMembership } = useBusiness();
+  const { user } = useAuth();
+  const isCashier = currentRole === 'cashier';
+  const [sellerWhatsapp, setSellerWhatsapp] = useState<string>('');
   const [copied, setCopied] = useState(false);
   const [selectedCountryCode, setSelectedCountryCode] = useState('BO');
   const [localPhone, setLocalPhone] = useState('');
@@ -97,7 +102,22 @@ export const CatalogQRPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    const raw = (activeBusiness?.phone || '').trim();
+    if (!isCashier || !activeMembership?.id) {
+      setSellerWhatsapp('');
+      return;
+    }
+    supabase
+      .from('business_members')
+      .select('whatsapp_phone')
+      .eq('id', activeMembership.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        setSellerWhatsapp((data as { whatsapp_phone?: string | null } | null)?.whatsapp_phone || '');
+      });
+  }, [isCashier, activeMembership?.id]);
+
+  useEffect(() => {
+    const raw = (isCashier ? sellerWhatsapp : activeBusiness?.phone || '').trim();
     const defaultCode =
       activeBusiness?.country && DIAL_CODES[activeBusiness.country]
         ? activeBusiness.country
@@ -126,7 +146,7 @@ export const CatalogQRPage: React.FC = () => {
       setLocalPhone(raw.replace(/^\+/, ''));
     }
     setPhoneStatus('idle');
-  }, [activeBusiness?.id, activeBusiness?.phone, activeBusiness?.country]);
+  }, [activeBusiness?.id, activeBusiness?.phone, activeBusiness?.country, isCashier, sellerWhatsapp]);
 
   useEffect(() => {
     if (!activeBusiness) return;
@@ -202,6 +222,23 @@ export const CatalogQRPage: React.FC = () => {
     setPhoneStatus('idle');
     const digits = localPhone.replace(/\D/g, '');
     const fullPhone = digits ? `${selectedPhoneCountry.dial}${digits}` : '';
+
+    if (isCashier && activeMembership?.id) {
+      const { error } = await supabase
+        .from('business_members')
+        .update({ whatsapp_phone: fullPhone || null })
+        .eq('id', activeMembership.id);
+      setSavingPhone(false);
+      if (error) {
+        setPhoneStatus('error');
+      } else {
+        setSellerWhatsapp(fullPhone);
+        setPhoneStatus('saved');
+        setTimeout(() => setPhoneStatus('idle'), 3000);
+      }
+      return;
+    }
+
     const { error } = await updateActiveBusiness({
       phone: fullPhone || (null as unknown as string),
     });
@@ -215,11 +252,15 @@ export const CatalogQRPage: React.FC = () => {
   };
 
   const catalogUrl = activeBusiness
-    ? `${window.location.origin}/c/${activeBusiness.id}`
+    ? isCashier && user?.id
+      ? `${window.location.origin}/c/${activeBusiness.id}/${user.id}`
+      : `${window.location.origin}/c/${activeBusiness.id}`
     : '';
 
   const inStoreOrderUrl = activeBusiness
-    ? `${window.location.origin}/visor/${activeBusiness.id}`
+    ? isCashier && user?.id
+      ? `${window.location.origin}/visor/${activeBusiness.id}/${user.id}`
+      : `${window.location.origin}/visor/${activeBusiness.id}`
     : '';
   const [copiedInStore, setCopiedInStore] = useState(false);
   const inStoreQrRef = useRef<SVGSVGElement>(null);
@@ -586,7 +627,7 @@ export const CatalogQRPage: React.FC = () => {
                   WhatsApp para Pedidos
                 </span>
               </div>
-              {activeBusiness.phone ? (
+              {(isCashier ? sellerWhatsapp : activeBusiness.phone) ? (
                 <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                   Activo
                 </span>

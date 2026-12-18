@@ -203,17 +203,25 @@ export const BusinessLayout: React.FC = () => {
 
     const loadPendingOrders = async () => {
       try {
+        const waQuery = supabase
+          .from('catalog_orders')
+          .select('*', { count: 'exact', head: true })
+          .eq('business_id', activeBusiness.id)
+          .eq('status', 'pending');
+        const clientQuery = supabase
+          .from('client_screen_orders')
+          .select('*', { count: 'exact', head: true })
+          .eq('business_id', activeBusiness.id)
+          .in('status', ['pending', 'loaded']);
+
+        if (currentRole === 'cashier' && user?.id) {
+          waQuery.eq('seller_id', user.id);
+          clientQuery.eq('seller_id', user.id);
+        }
+
         const [{ count: waCount }, { count: clientCount }, { data: prodRows }, { data: bsRows }] = await Promise.all([
-          supabase
-            .from('catalog_orders')
-            .select('*', { count: 'exact', head: true })
-            .eq('business_id', activeBusiness.id)
-            .eq('status', 'pending'),
-          supabase
-            .from('client_screen_orders')
-            .select('*', { count: 'exact', head: true })
-            .eq('business_id', activeBusiness.id)
-            .in('status', ['pending', 'loaded']),
+          waQuery,
+          clientQuery,
           supabase
             .from('products')
             .select('id, stock, min_stock, expiration_date, branch_id')
@@ -357,6 +365,7 @@ export const BusinessLayout: React.FC = () => {
 
     // Si el usuario es Vendedor / Cajero, mostrar únicamente sus herramientas permitidas
     if (currentRole === 'cashier') {
+      const spec = getSpecializedModulesForBusiness(activeBusiness?.business_type);
       return [
         {
           title: t('nav.pos_section', 'PUNTO DE VENTA'),
@@ -371,7 +380,11 @@ export const BusinessLayout: React.FC = () => {
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
             { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
             { name: t('nav.deliveries', 'Envíos'), path: '/app/deliveries', icon: Truck, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
+            ...(spec.credits
+              ? [{ name: t('nav.credits', 'Fiados / Créditos'), path: '/app/credits', icon: BookOpen, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' }]
+              : []),
             { name: t('nav.customers', 'Clientes'), path: '/app/customers', icon: Users, activeGradient: 'bg-gradient-to-r from-[#f2994a] to-[#f2c94c] shadow-amber-600/30 text-white' },
+            { name: t('nav.customer_sales', 'Ventas a Clientes'), path: '/app/customer-sales', icon: UserCheck, activeGradient: 'bg-gradient-to-r from-[#11998e] to-[#38ef7d] shadow-emerald-600/30 text-white' },
             { name: t('nav.themes', 'Temáticas'), path: '/app/themes', icon: Palette, activeGradient: 'bg-gradient-to-r from-fuchsia-500 to-indigo-600 shadow-fuchsia-600/30 text-white' },
           ],
         },

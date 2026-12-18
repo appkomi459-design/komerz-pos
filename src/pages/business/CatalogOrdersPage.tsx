@@ -82,8 +82,9 @@ const STATUS_META: Record<
 };
 
 export const CatalogOrdersPage: React.FC = () => {
-  const { activeBusiness, activeMembership, mainBranch, settings } = useBusiness();
+  const { activeBusiness, activeMembership, mainBranch, settings, currentRole } = useBusiness();
   const { user } = useAuth();
+  const isCashier = currentRole === 'cashier';
 
   const navigate = useNavigate();
   const [orders, setOrders] = useState<CatalogOrder[]>([]);
@@ -110,11 +111,16 @@ export const CatalogOrdersPage: React.FC = () => {
     try {
       setLoading(true);
       setErrorMsg(null);
-      const { data, error } = await supabase
+      let query = supabase
         .from('catalog_orders')
         .select('*')
-        .eq('business_id', activeBusiness.id)
-        .order('created_at', { ascending: false });
+        .eq('business_id', activeBusiness.id);
+
+      if (isCashier && user?.id) {
+        query = query.eq('seller_id', user.id);
+      }
+
+      const { data, error } = await query.order('created_at', { ascending: false });
 
       if (error) throw error;
       const loaded = (data || []) as CatalogOrder[];
@@ -904,7 +910,18 @@ export const CatalogOrdersPage: React.FC = () => {
                         {order.handled_by_name && (
                           <div className="text-[10px] text-slate-400 mt-0.5">
                             Atendido: {order.handled_by_name}
-                            {order.payment_method && <> · {order.payment_method === 'cash' ? 'Efectivo' : order.payment_method === 'transfer' ? 'QR/Trans.' : 'Tarjeta'}</>}
+                            {order.payment_method && (
+                              <>
+                                {' · '}
+                                {order.payment_method === 'cash'
+                                  ? 'Efectivo'
+                                  : order.payment_method === 'contraentrega'
+                                  ? 'Contraentrega'
+                                  : order.payment_method === 'transfer'
+                                  ? 'QR/Trans.'
+                                  : 'Tarjeta'}
+                              </>
+                            )}
                           </div>
                         )}
                       </td>
@@ -919,9 +936,16 @@ export const CatalogOrdersPage: React.FC = () => {
                         {formatCurrency(Number(order.total || 0), order.currency || currency)}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${meta.badgeCls}`}>
-                          {meta.label}
-                        </span>
+                        <div className="inline-flex flex-col items-center gap-1">
+                          <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase border ${meta.badgeCls}`}>
+                            {meta.label}
+                          </span>
+                          {order.status === 'paid' && order.payment_method === 'contraentrega' && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 border border-amber-500/30 text-[9px] font-black uppercase">
+                              Contraentrega
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         {(order.status === 'pending' || order.status === 'confirmed') && (

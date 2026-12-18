@@ -18,6 +18,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { appNotify } from '@/utils/appNotify';
@@ -54,7 +55,9 @@ const STATUS_BADGE: Record<ClientScreenOrder['status'], { label: string; cls: st
 };
 
 export const OrdersPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole } = useBusiness();
+  const { user } = useAuth();
+  const isCashier = currentRole === 'cashier';
   const navigate = useNavigate();
 
   const [orders, setOrders] = useState<ClientScreenOrder[]>([]);
@@ -76,13 +79,17 @@ export const OrdersPage: React.FC = () => {
   const loadOrders = useCallback(async () => {
     if (!activeBusiness?.id) return;
     try {
+      let ordQuery = supabase
+        .from('client_screen_orders')
+        .select('*')
+        .eq('business_id', activeBusiness.id);
+
+      if (isCashier && user?.id) {
+        ordQuery = ordQuery.eq('seller_id', user.id);
+      }
+
       const [{ data, error }, { data: prodRows }] = await Promise.all([
-        supabase
-          .from('client_screen_orders')
-          .select('*')
-          .eq('business_id', activeBusiness.id)
-          .order('created_at', { ascending: false })
-          .limit(80),
+        ordQuery.order('created_at', { ascending: false }).limit(80),
         supabase
           .from('products')
           .select('id, name, image_url')
@@ -103,7 +110,7 @@ export const OrdersPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, isCashier, user?.id]);
 
   useEffect(() => {
     loadOrders();
