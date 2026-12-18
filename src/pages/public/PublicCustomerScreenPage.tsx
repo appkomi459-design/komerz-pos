@@ -21,6 +21,7 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/utils/formatters';
 import { normalizeBusinessKind } from '@/utils/businessUnits';
+import { getCatalogTheme } from '@/utils/catalogThemes';
 
 interface VisorItem {
   name: string;
@@ -100,6 +101,10 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [businessName, setBusinessName] = useState('Komerz');
   const [businessType, setBusinessType] = useState<string>('general');
   const [currency, setCurrency] = useState('BOB');
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [catalogThemeId, setCatalogThemeId] = useState<string | null>(null);
+  const [catalogHeadline, setCatalogHeadline] = useState<string | null>(null);
   const [products, setProducts] = useState<ShowcaseProduct[]>([]);
   const [categories, setCategories] = useState<ShowcaseCategory[]>([]);
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -193,13 +198,17 @@ export const PublicCustomerScreenPage: React.FC = () => {
     if (!businessId) return;
     supabase
       .from('businesses')
-      .select('name, currency, business_type')
+      .select('name, currency, business_type, logo_url, cover_url, catalog_theme, catalog_headline')
       .eq('id', businessId)
       .maybeSingle()
       .then(({ data }) => {
         if (data?.name) setBusinessName(data.name);
         if (data?.currency) setCurrency(data.currency);
         if (data?.business_type) setBusinessType(data.business_type);
+        if (data?.logo_url) setLogoUrl(data.logo_url);
+        if (data?.cover_url) setCoverUrl(data.cover_url);
+        if (data?.catalog_theme) setCatalogThemeId(data.catalog_theme);
+        if (data?.catalog_headline) setCatalogHeadline(data.catalog_headline);
       });
 
     supabase
@@ -621,13 +630,23 @@ export const PublicCustomerScreenPage: React.FC = () => {
     </>
   );
 
+  const catalogTheme = useMemo(() => getCatalogTheme(catalogThemeId), [catalogThemeId]);
+
   return (
     <div className="min-h-screen bg-gradient-to-b from-sky-50/60 via-white to-slate-50 text-slate-900 p-4 sm:p-6 flex flex-col">
       <header className="sticky top-2 z-30 bg-white/95 backdrop-blur-md border border-sky-100 rounded-3xl px-4 sm:px-5 py-3.5 shadow-sm flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3.5">
-          <div className="p-3 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/20">
-            <Store className="w-6 h-6" />
-          </div>
+          {logoUrl ? (
+            <img
+              src={logoUrl}
+              alt={businessName}
+              className="w-12 h-12 rounded-2xl object-cover border border-sky-100 shadow-sm shrink-0 bg-white"
+            />
+          ) : (
+            <div className="p-3 rounded-2xl bg-gradient-to-br from-sky-500 to-blue-600 text-white shadow-md shadow-sky-500/20">
+              <Store className="w-6 h-6" />
+            </div>
+          )}
           <div>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">{businessName}</h1>
             <p className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
@@ -830,7 +849,49 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
       {/* MODO 3: VITRINA TÁCTIL + CARRITO DE AUTOSERVICIO */}
       {!submittedOrderInfo && (visor.status === 'idle' || (visor.status === 'cart' && visor.items.length === 0)) && (
-        <main className="flex-1 pt-5 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <main className="flex-1 pt-4 space-y-5">
+          {/* PORTADA HERO DEL NEGOCIO (igual que QR Catálogo, nítida y sin recortar el mensaje) */}
+          <section className="relative rounded-3xl overflow-hidden min-h-[150px] sm:min-h-[190px] flex items-center p-5 sm:p-8 shadow-lg border border-sky-100">
+            {coverUrl ? (
+              <img
+                src={coverUrl}
+                alt={businessName}
+                className="absolute inset-0 w-full h-full object-cover object-center"
+              />
+            ) : (
+              <div
+                className="absolute inset-0"
+                style={{ background: catalogTheme.previewGradient }}
+              />
+            )}
+            <div
+              className="absolute inset-0"
+              style={{ background: catalogTheme.heroOverlay }}
+            />
+            <div className="relative z-10 flex items-center gap-4 max-w-2xl">
+              {logoUrl && (
+                <img
+                  src={logoUrl}
+                  alt={businessName}
+                  className="hidden sm:block w-16 h-16 rounded-2xl object-cover border-2 border-white/60 shadow-lg shrink-0 bg-white"
+                />
+              )}
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-xs border border-white/25 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+                  <Sparkles className="w-3 h-3 text-amber-300" />
+                  <span>Autoservicio · {businessName}</span>
+                </div>
+                <h2 className="text-xl sm:text-3xl font-black text-white leading-tight drop-shadow-sm">
+                  {catalogHeadline?.trim() || catalogTheme.defaultHeadline}
+                </h2>
+                <p className="text-xs sm:text-sm text-white/85 font-medium">
+                  Toca cualquier producto para ver detalles, elegir cantidad y generar tu orden al instante.
+                </p>
+              </div>
+            </div>
+          </section>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className={`${clientCart.length > 0 ? 'lg:col-span-8' : 'lg:col-span-12'} flex flex-col space-y-4`}>
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <h2 className="text-lg sm:text-xl font-black flex items-center gap-2 text-slate-800">
@@ -983,6 +1044,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
               {renderCartBody()}
             </aside>
           )}
+          </div>
         </main>
       )}
 
