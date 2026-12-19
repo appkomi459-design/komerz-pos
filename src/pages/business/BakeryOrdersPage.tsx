@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { CakeSlice, Plus, Calendar, CheckCircle2, Trash2, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -34,7 +35,8 @@ const STATUS_LABELS: Record<BakeryOrder['status'], { label: string; cls: string 
 };
 
 export const BakeryOrdersPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole } = useBusiness();
+  const { user } = useAuth();
   const [orders, setOrders] = useState<BakeryOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -62,7 +64,12 @@ export const BakeryOrdersPage: React.FC = () => {
         .eq('business_id', activeBusiness.id)
         .order('delivery_date', { ascending: true });
       if (error) throw error;
-      setOrders((data || []) as BakeryOrder[]);
+      const rawOrders = (data || []) as BakeryOrder[];
+      const scopedOrders =
+        currentRole === 'cashier' && user?.id
+          ? rawOrders.filter((o) => (o.notes || '').includes(`[seller:${user.id}]`))
+          : rawOrders.filter((o) => !(o.notes || '').includes('[seller:'));
+      setOrders(scopedOrders);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar agenda de tortas', 'error');
     } finally {
@@ -92,6 +99,8 @@ export const BakeryOrdersPage: React.FC = () => {
     setSaving(true);
     try {
       const orderNumber = `TRT-${String(Math.floor(1000 + Math.random() * 9000))}`;
+      const sellerTag = currentRole === 'cashier' && user?.id ? `[seller:${user.id}]` : '';
+      const composedNotes = [notes.trim(), sellerTag].filter(Boolean).join(' ');
       const { error } = await supabase.from('bakery_orders').insert({
         business_id: activeBusiness.id,
         order_number: orderNumber,
@@ -105,7 +114,7 @@ export const BakeryOrdersPage: React.FC = () => {
         deposit_amount: deposit,
         balance,
         status: 'pending',
-        notes: notes.trim() || null,
+        notes: composedNotes || null,
       });
       if (error) throw error;
       appNotify(`Pedido ${orderNumber} agendado`, 'success', 'Agenda de Tortas');

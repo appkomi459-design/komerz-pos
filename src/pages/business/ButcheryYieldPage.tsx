@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Scale, Plus, Trash2, X } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -11,6 +12,7 @@ import { formatCurrency } from '@/utils/formatters';
 interface CutRow {
   name: string;
   weight_kg: number;
+  seller_id?: string;
 }
 
 interface ButcheryBatch {
@@ -27,7 +29,8 @@ interface ButcheryBatch {
 }
 
 export const ButcheryYieldPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole } = useBusiness();
+  const { user } = useAuth();
   const [batches, setBatches] = useState<ButcheryBatch[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -53,7 +56,24 @@ export const ButcheryYieldPage: React.FC = () => {
         .eq('business_id', activeBusiness.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setBatches((data || []) as ButcheryBatch[]);
+      const rawBatches = (data || []) as ButcheryBatch[];
+      let localIds: string[] = [];
+      if (currentRole === 'cashier' && user?.id) {
+        try {
+          localIds = JSON.parse(localStorage.getItem(`komerz_seller_butchery_${activeBusiness.id}_${user.id}`) || '[]');
+        } catch {}
+      }
+      const scopedBatches =
+        currentRole === 'cashier' && user?.id
+          ? rawBatches.filter(
+              (b) =>
+                (Array.isArray(b.cuts) && b.cuts.some((c) => c.seller_id === user.id)) ||
+                localIds.includes(b.id)
+            )
+          : rawBatches.filter(
+              (b) => !Array.isArray(b.cuts) || !b.cuts.some((c) => Boolean(c.seller_id))
+            );
+      setBatches(scopedBatches);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar lotes de desposte', 'error');
     } finally {
@@ -84,18 +104,33 @@ export const ButcheryYieldPage: React.FC = () => {
     setSaving(true);
     try {
       const batchNumber = `DSP-${String(Math.floor(1000 + Math.random() * 9000))}`;
-      const cleanCuts = cuts.filter((c) => c.name.trim() && c.weight_kg > 0);
-      const { error } = await supabase.from('butchery_batches').insert({
-        business_id: activeBusiness.id,
-        batch_number: batchNumber,
-        source_name: sourceName.trim(),
-        source_weight_kg: sw,
-        source_cost: sc,
-        cuts: cleanCuts,
-        waste_kg: wasteKg,
-        total_cuts_kg: Number(totalCutsKg.toFixed(2)),
-      });
+      const cleanCuts = cuts
+        .filter((c) => c.name.trim() && c.weight_kg > 0)
+        .map((c) =>
+          currentRole === 'cashier' && user?.id ? { ...c, seller_id: user.id } : c
+        );
+      const { data: inserted, error } = await supabase
+        .from('butchery_batches')
+        .insert({
+          business_id: activeBusiness.id,
+          batch_number: batchNumber,
+          source_name: sourceName.trim(),
+          source_weight_kg: sw,
+          source_cost: sc,
+          cuts: cleanCuts,
+          waste_kg: wasteKg,
+          total_cuts_kg: Number(totalCutsKg.toFixed(2)),
+        })
+        .select('id')
+        .maybeSingle();
       if (error) throw error;
+      if (currentRole === 'cashier' && user?.id && inserted?.id) {
+        try {
+          const key = `komerz_seller_butchery_${activeBusiness.id}_${user.id}`;
+          const prev: string[] = JSON.parse(localStorage.getItem(key) || '[]');
+          localStorage.setItem(key, JSON.stringify([inserted.id, ...prev]));
+        } catch {}
+      }
       appNotify(`Lote ${batchNumber} registrado`, 'success', 'Desposte');
       setIsModalOpen(false);
       setSourceName('');

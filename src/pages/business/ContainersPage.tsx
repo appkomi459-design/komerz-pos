@@ -2,6 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { PackageCheck, Plus, CheckCircle2, Trash2, RotateCcw, MessageCircle } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -23,7 +24,8 @@ interface ContainerLoan {
 }
 
 export const ContainersPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole } = useBusiness();
+  const { user } = useAuth();
   const [loans, setLoans] = useState<ContainerLoan[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -48,7 +50,12 @@ export const ContainersPage: React.FC = () => {
         .eq('business_id', activeBusiness.id)
         .order('created_at', { ascending: false });
       if (error) throw error;
-      setLoans((data || []) as ContainerLoan[]);
+      const rawLoans = (data || []) as ContainerLoan[];
+      const scopedLoans =
+        currentRole === 'cashier' && user?.id
+          ? rawLoans.filter((l) => (l.notes || '').includes(`[seller:${user.id}]`))
+          : rawLoans.filter((l) => !(l.notes || '').includes('[seller:'));
+      setLoans(scopedLoans);
     } catch (err: any) {
       appNotify(err?.message || 'Error al cargar envases retornables', 'error');
     } finally {
@@ -75,6 +82,8 @@ export const ContainersPage: React.FC = () => {
     }
     setSaving(true);
     try {
+      const sellerTag = currentRole === 'cashier' && user?.id ? `[seller:${user.id}]` : '';
+      const composedNotes = [notes.trim(), sellerTag].filter(Boolean).join(' ');
       const { error } = await supabase.from('returnable_containers').insert({
         business_id: activeBusiness.id,
         customer_name: customerName.trim(),
@@ -84,7 +93,7 @@ export const ContainersPage: React.FC = () => {
         qty_returned: 0,
         deposit_amount: Number(depositAmount) || 0,
         status: 'pending',
-        notes: notes.trim() || null,
+        notes: composedNotes || null,
       });
       if (error) throw error;
       appNotify('Préstamo de envases registrado', 'success', 'Envases Retornables');

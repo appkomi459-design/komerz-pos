@@ -53,7 +53,7 @@ const STATUS_BADGES: Record<QuoteRecord['status'], { label: string; cls: string 
 };
 
 export const QuotesPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole } = useBusiness();
   const { user } = useAuth();
   const navigate = useNavigate();
 
@@ -84,12 +84,17 @@ export const QuotesPage: React.FC = () => {
     if (!activeBusiness) return;
     setLoading(true);
     try {
+      let quotesQuery = supabase
+        .from('quotes')
+        .select('*')
+        .eq('business_id', activeBusiness.id);
+
+      if (currentRole === 'cashier' && user?.id) {
+        quotesQuery = quotesQuery.eq('user_id', user.id);
+      }
+
       const [{ data: qData, error: qErr }, { data: pData }] = await Promise.all([
-        supabase
-          .from('quotes')
-          .select('*')
-          .eq('business_id', activeBusiness.id)
-          .order('created_at', { ascending: false }),
+        quotesQuery.order('created_at', { ascending: false }),
         supabase
           .from('products')
           .select('id, name, sale_price, stock, unit')
