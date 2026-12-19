@@ -3,6 +3,7 @@ export type NormalizedBusinessKind =
   | 'restaurant'
   | 'pharmacy'
   | 'dermocosmetics'
+  | 'electronics'
   | 'minimarket'
   | 'butchery'
   | 'bakery'
@@ -24,6 +25,7 @@ export function normalizeBusinessKind(raw?: string | null): NormalizedBusinessKi
   if (s === 'hardware' || s.includes('ferreter') || s.includes('construc')) return 'hardware';
   if (s === 'restaurant' || s.includes('restaur') || s.includes('caf') || s.includes('comida') || s.includes('food')) return 'restaurant';
   if (s === 'dermocosmetics' || s.includes('dermo') || s.includes('cosmet') || s.includes('belleza') || s.includes('skincare') || s.includes('estet')) return 'dermocosmetics';
+  if (s === 'electronics' || s.includes('tecnolog') || s.includes('celular') || s.includes('comput') || s.includes('cargador') || s.includes('electr') || s.includes('informatic')) return 'electronics';
   if (s === 'pharmacy' || s.includes('farmac') || s.includes('botica') || s.includes('droguer') || s.includes('salud')) return 'pharmacy';
   if (s === 'butchery' || s.includes('carnic') || s.includes('carnis') || s.includes('frigorif')) return 'butchery';
   if (s === 'bakery' || s.includes('panad') || s.includes('pastel')) return 'bakery';
@@ -68,6 +70,14 @@ export function getBusinessUnitConfig(businessType?: string | null): BusinessUni
         units: ['Frasco', 'Unidad', 'Tubo', 'Caja', 'ml', 'Pack'],
         defaultUnit: 'Frasco',
         namePlaceholder: 'ej. Sérum Vitamina C 30ml / Protector Solar FPS 50+',
+      };
+    case 'electronics':
+      return {
+        kind,
+        label: 'Tecnología / Celulares y Computación',
+        units: ['Unidad', 'Caja', 'Pack', 'Par', 'Metro', 'Pieza / UND'],
+        defaultUnit: 'Unidad',
+        namePlaceholder: 'ej. Cargador Rápido USB-C 20W / Mouse Inalámbrico',
       };
     case 'butchery':
       return {
@@ -145,8 +155,8 @@ export function getSpecializedModulesForBusiness(businessType?: string | null): 
   const kind = normalizeBusinessKind(businessType);
   return {
     kind,
-    quotes: kind === 'hardware' || kind === 'general',
-    credits: kind === 'hardware' || kind === 'minimarket' || kind === 'liquor' || kind === 'general',
+    quotes: kind === 'hardware' || kind === 'electronics' || kind === 'general',
+    credits: kind === 'hardware' || kind === 'electronics' || kind === 'minimarket' || kind === 'liquor' || kind === 'general',
     kitchen: kind === 'restaurant' || kind === 'icecream' || kind === 'bakery',
     bakeryOrders: kind === 'bakery',
     butchery: kind === 'butchery',

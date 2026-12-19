@@ -102,6 +102,13 @@ const TEMPLATES_BY_KIND: Record<NormalizedBusinessKind, DemoProductTemplate[]> =
     { name: 'Crema Hidratante con Ceramidas 50ml', description: 'Hidratación intensiva reparadora para piel sensible, seca o irritada.', category: 'Hidratantes y Cremas', unit: 'Frasco', usdPrice: 15, usdCost: 7.8, stock: 30, minStock: 6, emoji: '🧴', bgFrom: '#ec4899', bgTo: '#9d174d' },
     { name: 'Agua Micelar Piel Sensible 400ml', description: 'Desmaquilla y tonifica rostro, ojos y labios sin enjuague ni irritación.', category: 'Limpieza Facial', unit: 'Frasco', usdPrice: 10, usdCost: 5.0, stock: 45, minStock: 10, emoji: '💧', bgFrom: '#8b5cf6', bgTo: '#6d28d9' },
   ],
+  electronics: [
+    { name: 'Cargador Rápido USB-C 20W PD', description: 'Adaptador de carga rápida compatible con iPhone, Samsung y Android.', category: 'Cargadores y Cables', unit: 'Unidad', usdPrice: 12, usdCost: 6.0, stock: 40, minStock: 10, emoji: '🔌', bgFrom: '#2563eb', bgTo: '#1d4ed8' },
+    { name: 'Cable Reforzado USB-C a USB-C 1.5m', description: 'Cable mallado de alta resistencia para carga rápida y transferencia de datos.', category: 'Cargadores y Cables', unit: 'Unidad', usdPrice: 6, usdCost: 2.5, stock: 60, minStock: 15, emoji: '⚡', bgFrom: '#0ea5e9', bgTo: '#0369a1' },
+    { name: 'Audífonos Bluetooth Inalámbricos TWS', description: 'Estuche de carga portátil, micrófono integrado y sonido estéreo HD.', category: 'Audio y Audífonos', unit: 'Unidad', usdPrice: 18, usdCost: 9.5, stock: 25, minStock: 6, emoji: '🎧', bgFrom: '#6366f1', bgTo: '#4338ca' },
+    { name: 'Mouse Inalámbrico Óptico Recargable', description: 'Diseño ergonómico silencioso con receptor USB y batería recargable.', category: 'Computadoras y Periféricos', unit: 'Unidad', usdPrice: 11, usdCost: 5.5, stock: 30, minStock: 8, emoji: '🖱️', bgFrom: '#334155', bgTo: '#0f172a' },
+    { name: 'Power Bank 10.000 mAh Carga Rápida', description: 'Batería portátil compacta con doble salida USB y USB-C.', category: 'Accesorios de Celular', unit: 'Unidad', usdPrice: 20, usdCost: 11.0, stock: 20, minStock: 5, emoji: '🔋', bgFrom: '#059669', bgTo: '#047857' },
+  ],
   minimarket: [
     { name: 'Arroz Grano Largo 1kg', description: 'Arroz seleccionado de primera calidad, grano entero y suelto.', category: 'Abarrotes', unit: 'Unidad', usdPrice: 1.6, usdCost: 1.1, stock: 45, minStock: 10, emoji: '🍚', bgFrom: '#0ea5e9', bgTo: '#0284c7' },
     { name: 'Aceite Vegetal 900ml', description: 'Aceite comestible refinado ideal para freír y cocinar.', category: 'Abarrotes', unit: 'Botella', usdPrice: 2.5, usdCost: 1.8, stock: 36, minStock: 8, emoji: '🌻', bgFrom: '#eab308', bgTo: '#ca8a04' },

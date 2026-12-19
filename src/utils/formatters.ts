@@ -90,6 +90,7 @@ export const BUSINESS_TYPES = [
   { value: 'hardware', label: 'Ferretería / Construcción (Unidades, Metros, Kilos)' },
   { value: 'pharmacy', label: 'Farmacia / Droguería (Lotes, Vencimiento, Fórmulas)' },
   { value: 'dermocosmetics', label: 'Dermocosmética / Belleza (Skincare, Lotes, Vencimiento)' },
+  { value: 'electronics', label: 'Tecnología / Celulares y Computación (Accesorios, Cargadores, Cotizaciones)' },
   { value: 'restaurant', label: 'Restaurante / Cafetería (Comandas, Mesas, Delivery)' },
   { value: 'bakery', label: 'Panadería / Pastelería (Horneadas, Peso, Porciones)' },
   { value: 'icecream', label: 'Heladería / Gelatería (Sabores, Conos, Vasos, Kilos)' },

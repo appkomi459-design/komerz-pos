@@ -63,6 +63,18 @@ export function getBusinessShippingConfig(businessType?: string | null): Busines
         addressPlaceholder: 'Ej. Barrio Equipetrol, Calle 3 #18',
         cargoPlaceholder: 'Ej. 1 Sérum Vitamina C, 1 Protector Solar FPS 50+',
       };
+    case 'electronics':
+      return {
+        label: 'Tecnología / Celulares y Computación',
+        methods: ['Moto Express', 'Courier / Encomienda', 'Retiro en Tienda'],
+        defaultMethod: 'Moto Express',
+        driverLabel: 'Repartidor / Mensajero',
+        driverPlaceholder: 'Nombre del repartidor',
+        vehicleLabel: 'Referencia / Guía',
+        vehiclePlaceholder: 'Ej. Paquete sellado #14',
+        addressPlaceholder: 'Ej. Av. Central #450, Oficina 3B',
+        cargoPlaceholder: 'Ej. 2 Cargadores 20W, 1 Mouse inalámbrico, 1 Cable USB-C',
+      };
     case 'minimarket':
       return {
         label: 'Minimarket / Tienda',

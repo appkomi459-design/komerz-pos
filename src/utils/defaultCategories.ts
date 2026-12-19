@@ -12,6 +12,7 @@ export const BUSINESS_TYPE_LABELS: Record<string, string> = {
   hardware: 'Ferretería / Construcción',
   pharmacy: 'Farmacia / Droguería',
   dermocosmetics: 'Dermocosmética / Belleza',
+  electronics: 'Tecnología / Celulares y Computación',
   restaurant: 'Restaurante / Cafetería',
   bakery: 'Panadería / Pastelería',
   icecream: 'Heladería / Gelatería',
@@ -79,6 +80,14 @@ export const SUGGESTED_CATEGORIES_BY_TYPE: Record<BusinessType | string, Suggest
     { name: 'Hidratantes y Cremas', description: 'Cremas reparadoras, contorno de ojos y bálsamos' },
     { name: 'Maquillaje Dermatológico', description: 'BB Creams, bases minerales y correctores' },
     { name: 'Cuidado Capilar y Corporal', description: 'Shampoos dermatológicos y lociones corporales' },
+  ],
+  electronics: [
+    { name: 'Cargadores y Cables', description: 'Cargadores rápidos, cables USB-C, Lightning y adaptadores' },
+    { name: 'Accesorios de Celular', description: 'Fundas, vidrios templados, soportes y power banks' },
+    { name: 'Computadoras y Periféricos', description: 'Mouse, teclados, hubs USB, coolers y mochilas' },
+    { name: 'Audio y Audífonos', description: 'Audífonos Bluetooth, manos libres y parlantes portátiles' },
+    { name: 'Almacenamiento y Redes', description: 'Pendrives, tarjetas SD, discos SSD y routers' },
+    { name: 'Repuestos y Servicio', description: 'Baterías, conectores, pastas térmicas y limpieza' },
   ],
   restaurant: [
     { name: 'Entradas', description: 'Aperitivos y porciones para compartir' },
