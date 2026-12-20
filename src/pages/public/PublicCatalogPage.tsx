@@ -202,7 +202,25 @@ export const PublicCatalogPage: React.FC = () => {
         if (bizCountry && DIAL_CODES[bizCountry]) {
           setSelectedCountryCode(bizCountry);
         }
-        setProducts((catalogData.products || []) as ProductItem[]);
+        let loadedProducts = (catalogData.products || []) as ProductItem[];
+        try {
+          const { data: descRows } = await supabase
+            .from('products')
+            .select('id, description')
+            .eq('business_id', bizObj.id)
+            .eq('is_active', true);
+          if (descRows && descRows.length > 0) {
+            const descMap = new Map<string, string | null>(
+              descRows.map((r: { id: string; description: string | null }) => [r.id, r.description])
+            );
+            loadedProducts = loadedProducts.map((p) => ({
+              ...p,
+              description: p.description ?? descMap.get(p.id) ?? null,
+            }));
+          }
+        } catch {}
+
+        setProducts(loadedProducts);
         setCategories((catalogData.categories || []) as CategoryItem[]);
       } catch (err: any) {
         console.error('Error cargando catálogo público:', err);
