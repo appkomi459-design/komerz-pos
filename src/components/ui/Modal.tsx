@@ -65,7 +65,7 @@ export const Modal: React.FC<ModalProps> = ({
         </button>
 
         {title && (
-          <div className="mb-5 pr-8">
+          <div className="mb-4 pr-8 shrink-0">
             <h3 className="text-xl font-bold text-gray-900 dark:text-zinc-100">{title}</h3>
             {description && (
               <p className="text-sm text-gray-500 dark:text-zinc-400 mt-1">{description}</p>
@@ -73,7 +73,7 @@ export const Modal: React.FC<ModalProps> = ({
           </div>
         )}
 
-        <div>{children}</div>
+        <div className="overflow-y-auto flex-1 min-h-0 pr-1">{children}</div>
       </div>
     </div>,
     document.body

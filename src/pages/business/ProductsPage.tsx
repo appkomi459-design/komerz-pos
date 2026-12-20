@@ -1830,18 +1830,6 @@ export const ProductsPage: React.FC = () => {
                   />
                 )}
 
-                {unitConfig.kind === 'clothing' && (
-                  <ClothingVariantsSelector
-                    businessId={activeBusiness?.id}
-                    sizes={editClothingSizes}
-                    colors={editClothingColors}
-                    model={editClothingModel}
-                    onChangeSizes={setEditClothingSizes}
-                    onChangeColors={setEditClothingColors}
-                    onChangeModel={setEditClothingModel}
-                  />
-                )}
-
                 {unitConfig.kind === 'hardware' && (
                   <div className="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/50">
                     <label className="block text-[10px] font-black uppercase text-amber-800 dark:text-amber-300 mb-1">
