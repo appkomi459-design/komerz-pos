@@ -127,11 +127,15 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [detailQty, setDetailQty] = useState(1);
   const [detailColor, setDetailColor] = useState('');
   const [detailSize, setDetailSize] = useState('');
+  const [detailBrand, setDetailBrand] = useState('');
+  const [detailCapacity, setDetailCapacity] = useState('');
 
   const openShowcaseDetail = (p: ShowcaseProduct) => {
     const pv = parseClothingVariants(p.description);
     setDetailColor(pv.colors[0] || '');
     setDetailSize(pv.sizes[0] || '');
+    setDetailBrand(pv.brands[0] || '');
+    setDetailCapacity(pv.capacities[0] || '');
     setDetailQty(1);
     setDetailProduct(p);
   };
@@ -383,11 +387,22 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
   const handleShowcaseCardAdd = (product: ShowcaseProduct) => {
     const pv = parseClothingVariants(product.description);
-    if (pv.colors.length > 1 || pv.sizes.length > 1) {
+    if (
+      pv.colors.length > 1 ||
+      pv.sizes.length > 1 ||
+      pv.brands.length > 1 ||
+      pv.capacities.length > 1
+    ) {
       openShowcaseDetail(product);
       return;
     }
-    const autoVariant = formatSelectedVariantLabel(pv.colors[0], pv.sizes[0], pv.model);
+    const autoVariant = formatSelectedVariantLabel(
+      pv.colors[0],
+      pv.sizes[0],
+      pv.model,
+      pv.brands[0],
+      pv.capacities[0]
+    );
     addToClientCart(product, 1, autoVariant);
   };
 
@@ -1050,7 +1065,13 @@ export const PublicCustomerScreenPage: React.FC = () => {
                           </h3>
                           {(() => {
                             const pv = parseClothingVariants(p.description);
-                            if (pv.colors.length === 0 && pv.sizes.length === 0) return null;
+                            if (
+                              pv.colors.length === 0 &&
+                              pv.sizes.length === 0 &&
+                              pv.brands.length === 0 &&
+                              pv.capacities.length === 0
+                            )
+                              return null;
                             return (
                               <div className="mt-1 space-y-0.5">
                                 {pv.colors.length > 0 && (
@@ -1064,6 +1085,16 @@ export const PublicCustomerScreenPage: React.FC = () => {
                                       />
                                     ))}
                                   </div>
+                                )}
+                                {pv.brands.length > 0 && (
+                                  <p className="text-[9px] font-bold text-slate-500 truncate">
+                                    Marca: {pv.brands.join(' · ')}
+                                  </p>
+                                )}
+                                {pv.capacities.length > 0 && (
+                                  <p className="text-[9px] font-bold text-slate-500 truncate">
+                                    Cap.: {pv.capacities.join(' · ')}
+                                  </p>
                                 )}
                                 {pv.sizes.length > 0 && (
                                   <p className="text-[9px] font-bold text-slate-500 truncate">
@@ -1171,8 +1202,63 @@ export const PublicCustomerScreenPage: React.FC = () => {
                       </div>
                     )}
                     <p className="text-sm text-slate-600 leading-relaxed">
-                      {pv.cleanDescription || (!pv.colors.length && !pv.sizes.length ? 'Producto disponible para compra inmediata en tienda.' : '')}
+                      {pv.cleanDescription ||
+                        (!pv.colors.length && !pv.sizes.length && !pv.brands.length && !pv.capacities.length
+                          ? 'Producto disponible para compra inmediata en tienda.'
+                          : '')}
                     </p>
+                    {pv.brands.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige Marca / Compatibilidad
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.brands.map((br) => {
+                            const active = detailBrand === br;
+                            return (
+                              <button
+                                key={br}
+                                type="button"
+                                onClick={() => setDetailBrand(br)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400'
+                                }`}
+                              >
+                                {br}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {pv.capacities.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige Capacidad / Puerto
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.capacities.map((cap) => {
+                            const active = detailCapacity === cap;
+                            return (
+                              <button
+                                key={cap}
+                                type="button"
+                                onClick={() => setDetailCapacity(cap)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-400'
+                                }`}
+                              >
+                                {cap}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {pv.colors.length > 0 && (
                       <div>
                         <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
@@ -1263,7 +1349,9 @@ export const PublicCustomerScreenPage: React.FC = () => {
                   const chosen = formatSelectedVariantLabel(
                     pv.colors.length > 0 ? detailColor || pv.colors[0] : undefined,
                     pv.sizes.length > 0 ? detailSize || pv.sizes[0] : undefined,
-                    pv.model
+                    pv.model,
+                    pv.brands.length > 0 ? detailBrand || pv.brands[0] : undefined,
+                    pv.capacities.length > 0 ? detailCapacity || pv.capacities[0] : undefined
                   );
                   addToClientCart(detailProduct, detailQty, chosen);
                   setDetailProduct(null);

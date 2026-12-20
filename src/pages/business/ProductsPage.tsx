@@ -83,6 +83,8 @@ export const ProductsPage: React.FC = () => {
   const [unit, setUnit] = useState(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
   const [clothingSizes, setClothingSizes] = useState<string[]>([]);
   const [clothingColors, setClothingColors] = useState<string[]>([]);
+  const [clothingBrands, setClothingBrands] = useState<string[]>([]);
+  const [clothingCapacities, setClothingCapacities] = useState<string[]>([]);
   const [clothingModel, setClothingModel] = useState('');
   const [m2PerBox, setM2PerBox] = useState('');
   const [activeIngredient, setActiveIngredient] = useState('');
@@ -124,6 +126,8 @@ export const ProductsPage: React.FC = () => {
   const [editProductImage, setEditProductImage] = useState<string | null>(null);
   const [editClothingSizes, setEditClothingSizes] = useState<string[]>([]);
   const [editClothingColors, setEditClothingColors] = useState<string[]>([]);
+  const [editClothingBrands, setEditClothingBrands] = useState<string[]>([]);
+  const [editClothingCapacities, setEditClothingCapacities] = useState<string[]>([]);
   const [editClothingModel, setEditClothingModel] = useState('');
   const [updating, setUpdating] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -302,15 +306,17 @@ export const ProductsPage: React.FC = () => {
       setSaving(true);
       const generatedSku = sku.trim() || `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
 
-      const finalDescription =
-        unitConfig.kind === 'clothing'
-          ? composeClothingDescription({
-              sizes: clothingSizes,
-              colors: clothingColors,
-              model: clothingModel,
-              description,
-            })
-          : description.trim();
+      const hasVariantKind = unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics';
+      const finalDescription = hasVariantKind
+        ? composeClothingDescription({
+            sizes: clothingSizes,
+            colors: clothingColors,
+            brands: clothingBrands,
+            capacities: clothingCapacities,
+            model: clothingModel,
+            description,
+          })
+        : description.trim();
 
       const initialStockVal = parseFloat(stock) || 0;
       const minStockVal = parseFloat(minStock) || 5;
@@ -361,6 +367,8 @@ export const ProductsPage: React.FC = () => {
       setUnit(unitConfig.defaultUnit);
       setClothingSizes([]);
       setClothingColors([]);
+      setClothingBrands([]);
+      setClothingCapacities([]);
       setClothingModel('');
       setM2PerBox('');
       setActiveIngredient('');
@@ -388,11 +396,14 @@ export const ProductsPage: React.FC = () => {
 
   const handleOpenEdit = (p: Product) => {
     const parsedVariants = parseClothingVariants(p.description);
+    const hasVariantKind = unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics';
     setEditingProduct(p);
     setEditName(p.name || '');
-    setEditDescription(unitConfig.kind === 'clothing' ? parsedVariants.cleanDescription : p.description || '');
+    setEditDescription(hasVariantKind ? parsedVariants.cleanDescription : p.description || '');
     setEditClothingSizes(parsedVariants.sizes);
     setEditClothingColors(parsedVariants.colors);
+    setEditClothingBrands(parsedVariants.brands);
+    setEditClothingCapacities(parsedVariants.capacities);
     setEditClothingModel(parsedVariants.model);
     setEditUnit(p.unit || unitConfig.defaultUnit);
     setEditCategoryId(p.category_id || '');
@@ -449,15 +460,17 @@ export const ProductsPage: React.FC = () => {
           expirationDate: editExpirationDate || null,
         });
       } else {
-        const finalEditDescription =
-          unitConfig.kind === 'clothing'
-            ? composeClothingDescription({
-                sizes: editClothingSizes,
-                colors: editClothingColors,
-                model: editClothingModel,
-                description: editDescription,
-              })
-            : editDescription.trim();
+        const hasVariantKind = unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics';
+        const finalEditDescription = hasVariantKind
+          ? composeClothingDescription({
+              sizes: editClothingSizes,
+              colors: editClothingColors,
+              brands: editClothingBrands,
+              capacities: editClothingCapacities,
+              model: editClothingModel,
+              description: editDescription,
+            })
+          : editDescription.trim();
 
         const { error: updateErr } = await supabase
           .from('products')
@@ -1818,14 +1831,19 @@ export const ProductsPage: React.FC = () => {
                   />
                 </div>
 
-                {unitConfig.kind === 'clothing' && (
+                {(unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics') && (
                   <ClothingVariantsSelector
                     businessId={activeBusiness?.id}
+                    kind={unitConfig.kind}
                     sizes={clothingSizes}
                     colors={clothingColors}
+                    brands={clothingBrands}
+                    capacities={clothingCapacities}
                     model={clothingModel}
                     onChangeSizes={setClothingSizes}
                     onChangeColors={setClothingColors}
+                    onChangeBrands={setClothingBrands}
+                    onChangeCapacities={setClothingCapacities}
                     onChangeModel={setClothingModel}
                   />
                 )}
@@ -2131,14 +2149,19 @@ export const ProductsPage: React.FC = () => {
                   />
                 </div>
 
-                {unitConfig.kind === 'clothing' && (
+                {(unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics') && (
                   <ClothingVariantsSelector
                     businessId={activeBusiness?.id}
+                    kind={unitConfig.kind}
                     sizes={editClothingSizes}
                     colors={editClothingColors}
+                    brands={editClothingBrands}
+                    capacities={editClothingCapacities}
                     model={editClothingModel}
                     onChangeSizes={setEditClothingSizes}
                     onChangeColors={setEditClothingColors}
+                    onChangeBrands={setEditClothingBrands}
+                    onChangeCapacities={setEditClothingCapacities}
                     onChangeModel={setEditClothingModel}
                   />
                 )}

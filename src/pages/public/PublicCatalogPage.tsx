@@ -139,11 +139,15 @@ export const PublicCatalogPage: React.FC = () => {
   const [detailProduct, setDetailProduct] = useState<ProductItem | null>(null);
   const [selectedColor, setSelectedColor] = useState<string>('');
   const [selectedSize, setSelectedSize] = useState<string>('');
+  const [selectedBrand, setSelectedBrand] = useState<string>('');
+  const [selectedCapacity, setSelectedCapacity] = useState<string>('');
 
   const openProductDetail = (p: ProductItem) => {
     const parsed = parseClothingVariants(p.description);
     setSelectedColor(parsed.colors[0] || '');
     setSelectedSize(parsed.sizes[0] || '');
+    setSelectedBrand(parsed.brands[0] || '');
+    setSelectedCapacity(parsed.capacities[0] || '');
     setDetailProduct(p);
   };
   const [isCartOpen, setIsCartOpen] = useState(false);
@@ -292,11 +296,22 @@ export const PublicCatalogPage: React.FC = () => {
 
   const handleCardAdd = (product: ProductItem) => {
     const parsed = parseClothingVariants(product.description);
-    if (parsed.colors.length > 1 || parsed.sizes.length > 1) {
+    if (
+      parsed.colors.length > 1 ||
+      parsed.sizes.length > 1 ||
+      parsed.brands.length > 1 ||
+      parsed.capacities.length > 1
+    ) {
       openProductDetail(product);
       return;
     }
-    const autoVariant = formatSelectedVariantLabel(parsed.colors[0], parsed.sizes[0], parsed.model);
+    const autoVariant = formatSelectedVariantLabel(
+      parsed.colors[0],
+      parsed.sizes[0],
+      parsed.model,
+      parsed.brands[0],
+      parsed.capacities[0]
+    );
     addToCart(product, autoVariant);
   };
 
@@ -869,7 +884,13 @@ export const PublicCatalogPage: React.FC = () => {
                     )}
                     {(() => {
                       const pv = parseClothingVariants(p.description);
-                      if (pv.colors.length === 0 && pv.sizes.length === 0) return null;
+                      if (
+                        pv.colors.length === 0 &&
+                        pv.sizes.length === 0 &&
+                        pv.brands.length === 0 &&
+                        pv.capacities.length === 0
+                      )
+                        return null;
                       return (
                         <div className="mt-1 space-y-1">
                           {pv.colors.length > 0 && (
@@ -886,6 +907,16 @@ export const PublicCatalogPage: React.FC = () => {
                                 <span className="text-[9px] font-bold opacity-70">+{pv.colors.length - 5}</span>
                               )}
                             </div>
+                          )}
+                          {pv.brands.length > 0 && (
+                            <p className="text-[9px] font-bold opacity-75 truncate">
+                              Marca: {pv.brands.join(' · ')}
+                            </p>
+                          )}
+                          {pv.capacities.length > 0 && (
+                            <p className="text-[9px] font-bold opacity-75 truncate">
+                              Cap.: {pv.capacities.join(' · ')}
+                            </p>
                           )}
                           {pv.sizes.length > 0 && (
                             <p className="text-[9px] font-bold opacity-75 truncate">
@@ -1399,6 +1430,58 @@ export const PublicCatalogPage: React.FC = () => {
                     {pv.cleanDescription && (
                       <p className="text-xs text-slate-600 leading-relaxed">{pv.cleanDescription}</p>
                     )}
+                    {pv.brands.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige Marca / Compatibilidad
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.brands.map((br) => {
+                            const active = selectedBrand === br;
+                            return (
+                              <button
+                                key={br}
+                                type="button"
+                                onClick={() => setSelectedBrand(br)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400'
+                                }`}
+                              >
+                                {br}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {pv.capacities.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige Capacidad / Puerto
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.capacities.map((cap) => {
+                            const active = selectedCapacity === cap;
+                            return (
+                              <button
+                                key={cap}
+                                type="button"
+                                onClick={() => setSelectedCapacity(cap)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-400'
+                                }`}
+                              >
+                                {cap}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     {pv.colors.length > 0 && (
                       <div>
                         <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
@@ -1467,7 +1550,9 @@ export const PublicCatalogPage: React.FC = () => {
                   const chosen = formatSelectedVariantLabel(
                     pv.colors.length > 0 ? selectedColor || pv.colors[0] : undefined,
                     pv.sizes.length > 0 ? selectedSize || pv.sizes[0] : undefined,
-                    pv.model
+                    pv.model,
+                    pv.brands.length > 0 ? selectedBrand || pv.brands[0] : undefined,
+                    pv.capacities.length > 0 ? selectedCapacity || pv.capacities[0] : undefined
                   );
                   addToCart(detailProduct, chosen);
                   setDetailProduct(null);
