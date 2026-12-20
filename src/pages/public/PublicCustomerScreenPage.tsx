@@ -21,6 +21,11 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/utils/formatters';
 import { normalizeBusinessKind } from '@/utils/businessUnits';
+import {
+  parseClothingVariants,
+  getColorSwatchHex,
+  formatSelectedVariantLabel,
+} from '@/utils/clothingVariants';
 import { getCatalogTheme } from '@/utils/catalogThemes';
 
 interface VisorItem {
@@ -77,8 +82,10 @@ const getEffectiveShowcasePrice = (p: ShowcaseProduct): number =>
     : Number(p.sale_price);
 
 interface ClientCartItem {
+  cartKey: string;
   product: ShowcaseProduct;
   qty: number;
+  variantLabel?: string;
 }
 
 interface ActiveClientTicket {
@@ -118,6 +125,16 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [tableLabel, setTableLabel] = useState('Mesa 1');
   const [detailProduct, setDetailProduct] = useState<ShowcaseProduct | null>(null);
   const [detailQty, setDetailQty] = useState(1);
+  const [detailColor, setDetailColor] = useState('');
+  const [detailSize, setDetailSize] = useState('');
+
+  const openShowcaseDetail = (p: ShowcaseProduct) => {
+    const pv = parseClothingVariants(p.description);
+    setDetailColor(pv.colors[0] || '');
+    setDetailSize(pv.sizes[0] || '');
+    setDetailQty(1);
+    setDetailProduct(p);
+  };
   const [submittedOrderInfo, setSubmittedOrderInfo] = useState<{
     orderRef: string;
     total: number;
@@ -338,9 +355,11 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const kind = normalizeBusinessKind(businessType);
   const needsOrderTicket = kind === 'restaurant' || kind === 'icecream' || kind === 'bakery';
 
-  const addToClientCart = (product: ShowcaseProduct, qtyToAdd = 1) => {
+  const addToClientCart = (product: ShowcaseProduct, qtyToAdd = 1, variantLabel?: string) => {
+    const cleanVariant = (variantLabel || '').trim();
+    const cartKey = cleanVariant ? `${product.id}__${cleanVariant}` : product.id;
     setClientCart((prev) => {
-      const idx = prev.findIndex((c) => c.product.id === product.id);
+      const idx = prev.findIndex((c) => c.cartKey === cartKey);
       if (idx >= 0) {
         const next = [...prev];
         const maxStock = Math.max(1, Number(product.stock) || 999);
@@ -350,15 +369,33 @@ export const PublicCustomerScreenPage: React.FC = () => {
         };
         return next;
       }
-      return [...prev, { product, qty: Math.min(Math.max(1, Number(product.stock) || 999), qtyToAdd) }];
+      return [
+        ...prev,
+        {
+          cartKey,
+          product,
+          qty: Math.min(Math.max(1, Number(product.stock) || 999), qtyToAdd),
+          variantLabel: cleanVariant || undefined,
+        },
+      ];
     });
   };
 
-  const updateClientQty = (productId: string, delta: number) => {
+  const handleShowcaseCardAdd = (product: ShowcaseProduct) => {
+    const pv = parseClothingVariants(product.description);
+    if (pv.colors.length > 1 || pv.sizes.length > 1) {
+      openShowcaseDetail(product);
+      return;
+    }
+    const autoVariant = formatSelectedVariantLabel(pv.colors[0], pv.sizes[0], pv.model);
+    addToClientCart(product, 1, autoVariant);
+  };
+
+  const updateClientQty = (cartKeyOrId: string, delta: number) => {
     setClientCart((prev) =>
       prev
         .map((c) => {
-          if (c.product.id !== productId) return c;
+          if (c.cartKey !== cartKeyOrId && c.product.id !== cartKeyOrId) return c;
           const maxStock = Math.max(1, Number(c.product.stock) || 999);
           const nextQty = Math.min(maxStock, c.qty + delta);
           return nextQty <= 0 ? null : { ...c, qty: nextQty };
@@ -409,7 +446,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
     const effectiveTable = effectiveMode === 'dine_in' ? tableLabel.trim() || 'Mesa 1' : null;
     const itemsPayload = clientCart.map((c) => ({
       product_id: c.product.id,
-      name: c.product.name,
+      name: c.variantLabel ? `${c.product.name} (${c.variantLabel})` : c.product.name,
       qty: c.qty,
       price: getEffectiveShowcasePrice(c.product),
       image_url: c.product.image_url || null,
@@ -510,11 +547,14 @@ export const PublicCustomerScreenPage: React.FC = () => {
         <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
           {clientCart.map((c) => (
             <div
-              key={c.product.id}
+              key={c.cartKey}
               className="rounded-2xl bg-sky-50/50 border border-sky-100 p-3 flex items-center justify-between gap-2"
             >
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-extrabold text-slate-900 truncate">{c.product.name}</div>
+                {c.variantLabel && (
+                  <div className="text-[10px] text-slate-600 font-bold truncate">{c.variantLabel}</div>
+                )}
                 <div className="text-[11px] text-sky-700 font-bold">
                   {formatCurrency(getEffectiveShowcasePrice(c.product) * c.qty, currency)}
                 </div>
@@ -522,7 +562,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
               <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => updateClientQty(c.product.id, -1)}
+                  onClick={() => updateClientQty(c.cartKey, -1)}
                   className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -530,14 +570,14 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 <span className="w-6 text-center text-sm font-black text-slate-900">{c.qty}</span>
                 <button
                   type="button"
-                  onClick={() => updateClientQty(c.product.id, 1)}
+                  onClick={() => updateClientQty(c.cartKey, 1)}
                   className="w-8 h-8 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-700 flex items-center justify-center cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
                 <button
                   type="button"
-                  onClick={() => updateClientQty(c.product.id, -9999)}
+                  onClick={() => updateClientQty(c.cartKey, -9999)}
                   className="p-1.5 text-rose-500 hover:text-rose-700 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -974,10 +1014,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                       className="rounded-2xl bg-white border border-slate-200/90 hover:border-sky-300 hover:shadow-md overflow-hidden flex flex-col shadow-xs transition-all min-w-0"
                     >
                       <div
-                        onClick={() => {
-                          setDetailProduct(p);
-                          setDetailQty(1);
-                        }}
+                        onClick={() => openShowcaseDetail(p)}
                         className="h-20 sm:h-24 lg:h-28 bg-sky-50/40 relative flex items-center justify-center overflow-hidden cursor-pointer border-b border-slate-100"
                       >
                         {p.image_url ? (
@@ -997,8 +1034,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            setDetailProduct(p);
-                            setDetailQty(1);
+                            openShowcaseDetail(p);
                           }}
                           className="absolute top-1.5 right-1.5 p-1 sm:p-1.5 rounded-full bg-white/95 hover:bg-sky-600 text-slate-700 hover:text-white border border-slate-200 shadow-2xs cursor-pointer transition-colors"
                           title="Ver detalles"
@@ -1008,9 +1044,36 @@ export const PublicCustomerScreenPage: React.FC = () => {
                       </div>
 
                       <div className="p-1.5 sm:p-2.5 flex-1 flex flex-col justify-between gap-1.5">
-                        <h3 className="text-[11px] sm:text-xs font-extrabold text-slate-900 line-clamp-2 leading-tight">
-                          {p.name}
-                        </h3>
+                        <div>
+                          <h3 className="text-[11px] sm:text-xs font-extrabold text-slate-900 line-clamp-2 leading-tight">
+                            {p.name}
+                          </h3>
+                          {(() => {
+                            const pv = parseClothingVariants(p.description);
+                            if (pv.colors.length === 0 && pv.sizes.length === 0) return null;
+                            return (
+                              <div className="mt-1 space-y-0.5">
+                                {pv.colors.length > 0 && (
+                                  <div className="flex items-center gap-1 flex-wrap">
+                                    {pv.colors.slice(0, 5).map((col) => (
+                                      <span
+                                        key={col}
+                                        title={col}
+                                        className="w-2.5 h-2.5 rounded-full border border-slate-300 inline-block shrink-0"
+                                        style={{ backgroundColor: getColorSwatchHex(col) }}
+                                      />
+                                    ))}
+                                  </div>
+                                )}
+                                {pv.sizes.length > 0 && (
+                                  <p className="text-[9px] font-bold text-slate-500 truncate">
+                                    Tallas: {pv.sizes.join(' · ')}
+                                  </p>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </div>
                         <div className="pt-1.5 border-t border-slate-100 space-y-1.5">
                           <div className="flex items-baseline gap-1 flex-wrap">
                             <span className="text-xs sm:text-sm font-black text-sky-700">
@@ -1024,7 +1087,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                           </div>
                           <button
                             type="button"
-                            onClick={() => addToClientCart(p, 1)}
+                            onClick={() => handleShowcaseCardAdd(p)}
                             className="w-full py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 active:scale-95 text-white text-[10px] sm:text-xs font-black flex items-center justify-center gap-1 cursor-pointer shadow-xs"
                           >
                             <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5" /> Pedir
@@ -1085,7 +1148,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-6 space-y-4 overflow-y-auto">
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <h3 className="text-xl font-black text-slate-900">{detailProduct.name}</h3>
@@ -1098,9 +1161,77 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 </span>
               </div>
 
-              <p className="text-sm text-slate-600 leading-relaxed">
-                {detailProduct.description || 'Producto disponible para compra inmediata en tienda.'}
-              </p>
+              {(() => {
+                const pv = parseClothingVariants(detailProduct.description);
+                return (
+                  <div className="space-y-3">
+                    {pv.model && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold">
+                        Modelo / Diseño: {pv.model}
+                      </div>
+                    )}
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      {pv.cleanDescription || (!pv.colors.length && !pv.sizes.length ? 'Producto disponible para compra inmediata en tienda.' : '')}
+                    </p>
+                    {pv.colors.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige un Color
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.colors.map((col) => {
+                            const active = detailColor === col;
+                            return (
+                              <button
+                                key={col}
+                                type="button"
+                                onClick={() => setDetailColor(col)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                                }`}
+                              >
+                                <span
+                                  className="w-3 h-3 rounded-full border border-slate-300 shrink-0"
+                                  style={{ backgroundColor: getColorSwatchHex(col) }}
+                                />
+                                {col}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {pv.sizes.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige tu Talla
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.sizes.map((sz) => {
+                            const active = detailSize === sz;
+                            return (
+                              <button
+                                key={sz}
+                                type="button"
+                                onClick={() => setDetailSize(sz)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-400'
+                                }`}
+                              >
+                                {sz}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="flex items-center justify-between bg-slate-50 border border-slate-200 rounded-2xl p-3">
                 <span className="text-xs font-bold text-slate-500 uppercase">Cantidad</span>
@@ -1128,7 +1259,13 @@ export const PublicCustomerScreenPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  addToClientCart(detailProduct, detailQty);
+                  const pv = parseClothingVariants(detailProduct.description);
+                  const chosen = formatSelectedVariantLabel(
+                    pv.colors.length > 0 ? detailColor || pv.colors[0] : undefined,
+                    pv.sizes.length > 0 ? detailSize || pv.sizes[0] : undefined,
+                    pv.model
+                  );
+                  addToClientCart(detailProduct, detailQty, chosen);
                   setDetailProduct(null);
                 }}
                 className="w-full py-3.5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white font-black text-sm cursor-pointer shadow-md shadow-sky-600/20"

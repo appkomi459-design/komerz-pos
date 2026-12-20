@@ -51,6 +51,7 @@ import { BarcodeCameraModal } from '@/components/common/BarcodeCameraModal';
 import { ScanResultCard, type ScanResultData } from '@/components/common/ScanResultCard';
 import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
+import { composeClothingDescription } from '@/utils/clothingVariants';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import {
   isSecondaryBranchSession,
@@ -471,8 +472,9 @@ export const PosPage: React.FC = () => {
   const [newProdUnit, setNewProdUnit] = useState<string>(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
   const [newProdCategoryId, setNewProdCategoryId] = useState('');
   const [newProdExpirationDate, setNewProdExpirationDate] = useState('');
-  const [newProdClothingSize, setNewProdClothingSize] = useState('');
-  const [newProdClothingColor, setNewProdClothingColor] = useState('');
+  const [newProdClothingSizes, setNewProdClothingSizes] = useState<string[]>([]);
+  const [newProdClothingColors, setNewProdClothingColors] = useState<string[]>([]);
+  const [newProdClothingModel, setNewProdClothingModel] = useState('');
   const [newProdBarcode, setNewProdBarcode] = useState('');
   const [newProdSku, setNewProdSku] = useState('PROD-3400');
   const [newProdCurrency, setNewProdCurrency] = useState<'BOB' | 'USD'>('BOB');
@@ -1137,16 +1139,15 @@ export const PosPage: React.FC = () => {
       setSavingNewProd(true);
       const generatedSku = newProdSku.trim() || `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
 
-      const clothingMeta =
+      const finalDescription =
         unitConfig.kind === 'clothing'
-          ? [
-              newProdClothingSize ? `Talla: ${newProdClothingSize}` : '',
-              newProdClothingColor ? `Color: ${newProdClothingColor}` : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')
-          : '';
-      const finalDescription = [clothingMeta, newProdDescription.trim()].filter(Boolean).join(' — ');
+          ? composeClothingDescription({
+              sizes: newProdClothingSizes,
+              colors: newProdClothingColors,
+              model: newProdClothingModel,
+              description: newProdDescription,
+            })
+          : newProdDescription.trim();
 
       const initialStockVal = parseFloat(newProdStock) || 0;
       const minStockVal = parseFloat(newProdMinStock) || 5;
@@ -1192,8 +1193,9 @@ export const PosPage: React.FC = () => {
       setNewProdUnit(unitConfig.defaultUnit);
       setNewProdCategoryId('');
       setNewProdExpirationDate('');
-      setNewProdClothingSize('');
-      setNewProdClothingColor('');
+      setNewProdClothingSizes([]);
+      setNewProdClothingColors([]);
+      setNewProdClothingModel('');
       setNewProdBarcode('');
       setNewProdPrice('');
       setNewProdCost('');
@@ -2688,10 +2690,12 @@ export const PosPage: React.FC = () => {
                 {unitConfig.kind === 'clothing' && (
                   <ClothingVariantsSelector
                     businessId={activeBusiness?.id}
-                    size={newProdClothingSize}
-                    color={newProdClothingColor}
-                    onChangeSize={setNewProdClothingSize}
-                    onChangeColor={setNewProdClothingColor}
+                    sizes={newProdClothingSizes}
+                    colors={newProdClothingColors}
+                    model={newProdClothingModel}
+                    onChangeSizes={setNewProdClothingSizes}
+                    onChangeColors={setNewProdClothingColors}
+                    onChangeModel={setNewProdClothingModel}
                   />
                 )}
 

@@ -5,6 +5,11 @@ import { getCatalogTheme } from '@/utils/catalogThemes';
 import { PHONE_COUNTRIES, DIAL_CODES } from '@/utils/phoneCountries';
 import { formatCurrency } from '@/utils/formatters';
 import {
+  parseClothingVariants,
+  getColorSwatchHex,
+  formatSelectedVariantLabel,
+} from '@/utils/clothingVariants';
+import {
   Store,
   Phone,
   MapPin,
@@ -46,6 +51,7 @@ interface BusinessData {
 interface ProductItem {
   id: string;
   name: string;
+  description?: string | null;
   sku: string | null;
   sale_price: number;
   stock: number;
@@ -111,8 +117,10 @@ interface CategoryItem {
 }
 
 interface CartItem {
+  cartKey: string;
   product: ProductItem;
   quantity: number;
+  variantLabel?: string;
 }
 
 export const PublicCatalogPage: React.FC = () => {
@@ -129,6 +137,15 @@ export const PublicCatalogPage: React.FC = () => {
   // Carrito de compras público
   const [cart, setCart] = useState<CartItem[]>([]);
   const [detailProduct, setDetailProduct] = useState<ProductItem | null>(null);
+  const [selectedColor, setSelectedColor] = useState<string>('');
+  const [selectedSize, setSelectedSize] = useState<string>('');
+
+  const openProductDetail = (p: ProductItem) => {
+    const parsed = parseClothingVariants(p.description);
+    setSelectedColor(parsed.colors[0] || '');
+    setSelectedSize(parsed.sizes[0] || '');
+    setDetailProduct(p);
+  };
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [customerName, setCustomerName] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
@@ -230,29 +247,46 @@ export const PublicCatalogPage: React.FC = () => {
   };
 
   const getCartQuantity = (productId: string) =>
-    cart.find((item) => item.product.id === productId)?.quantity || 0;
+    cart
+      .filter((item) => item.product.id === productId)
+      .reduce((acc, item) => acc + item.quantity, 0);
 
-  const addToCart = (product: ProductItem) => {
+  const addToCart = (product: ProductItem, variantLabel?: string) => {
     if (Number(product.stock) <= 0) return;
+    const cleanVariant = (variantLabel || '').trim();
+    const cartKey = cleanVariant ? `${product.id}__${cleanVariant}` : product.id;
     setCart((prev) => {
-      const existing = prev.find((item) => item.product.id === product.id);
+      const totalForProduct = prev
+        .filter((item) => item.product.id === product.id)
+        .reduce((acc, item) => acc + item.quantity, 0);
+      if (totalForProduct >= Number(product.stock)) return prev;
+      const existing = prev.find((item) => item.cartKey === cartKey);
       if (existing) {
-        if (existing.quantity >= Number(product.stock)) return prev;
         return prev.map((item) =>
-          item.product.id === product.id
+          item.cartKey === cartKey
             ? { ...item, quantity: item.quantity + 1 }
             : item
         );
       }
-      return [...prev, { product, quantity: 1 }];
+      return [...prev, { cartKey, product, quantity: 1, variantLabel: cleanVariant || undefined }];
     });
   };
 
-  const updateCartQty = (productId: string, delta: number) => {
+  const handleCardAdd = (product: ProductItem) => {
+    const parsed = parseClothingVariants(product.description);
+    if (parsed.colors.length > 1 || parsed.sizes.length > 1) {
+      openProductDetail(product);
+      return;
+    }
+    const autoVariant = formatSelectedVariantLabel(parsed.colors[0], parsed.sizes[0], parsed.model);
+    addToCart(product, autoVariant);
+  };
+
+  const updateCartQty = (cartKeyOrProductId: string, delta: number) => {
     setCart((prev) =>
       prev
         .map((item) => {
-          if (item.product.id !== productId) return item;
+          if (item.cartKey !== cartKeyOrProductId && item.product.id !== cartKeyOrProductId) return item;
           const nextQty = item.quantity + delta;
           if (nextQty <= 0) return null;
           if (nextQty > Number(item.product.stock)) return item;
@@ -262,8 +296,10 @@ export const PublicCatalogPage: React.FC = () => {
     );
   };
 
-  const removeFromCart = (productId: string) => {
-    setCart((prev) => prev.filter((item) => item.product.id !== productId));
+  const removeFromCart = (cartKeyOrProductId: string) => {
+    setCart((prev) =>
+      prev.filter((item) => item.cartKey !== cartKeyOrProductId && item.product.id !== cartKeyOrProductId)
+    );
   };
 
   const cartCount = cart.reduce((acc, item) => acc + item.quantity, 0);
@@ -326,7 +362,7 @@ export const PublicCatalogPage: React.FC = () => {
           const subtotal = getItemSubtotal(item.product, item.quantity);
           return {
             product_id: item.product.id,
-            name: item.product.name,
+            name: item.variantLabel ? `${item.product.name} (${item.variantLabel})` : item.product.name,
             price: Number((subtotal / Math.max(1, item.quantity)).toFixed(2)),
             quantity: item.quantity,
             image_url: item.product.image_url || null,
@@ -353,7 +389,8 @@ export const PublicCatalogPage: React.FC = () => {
           giftQty > 0
             ? ` (+ 🎁 ${giftQty}x ${item.product.promo_gift_product_name || item.product.name} GRATIS)`
             : '';
-        return `${idx + 1}. *${item.product.name}* x${item.quantity} = *${formatMoney(sub)}*${giftText}`;
+        const variantTxt = item.variantLabel ? ` [${item.variantLabel}]` : '';
+        return `${idx + 1}. *${item.product.name}*${variantTxt} x${item.quantity} = *${formatMoney(sub)}*${giftText}`;
       }),
       '',
       `*TOTAL: ${formatMoney(cartTotal)}*`,
@@ -691,7 +728,7 @@ export const PublicCatalogPage: React.FC = () => {
                         <button
                           type="button"
                           disabled={isOutOfStock || qtyInCart >= stockAvailable}
-                          onClick={() => addToCart(p)}
+                          onClick={() => handleCardAdd(p)}
                           className={`w-full py-1.5 px-2 rounded-xl text-[11px] font-black uppercase flex items-center justify-center gap-1 transition-all cursor-pointer disabled:opacity-50 ${
                             isOutOfStock
                               ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
@@ -742,7 +779,7 @@ export const PublicCatalogPage: React.FC = () => {
                   <div className="min-w-0">
                     {/* FOTO (tocar para ver detalle completo sin recortes) */}
                     <div
-                      onClick={() => setDetailProduct(p)}
+                      onClick={() => openProductDetail(p)}
                       className={`w-full aspect-square rounded-lg sm:rounded-xl overflow-hidden flex items-center justify-center relative mb-1.5 sm:mb-2.5 border cursor-pointer ${
                         theme.isDark ? 'bg-zinc-900 border-zinc-800' : 'bg-slate-100 border-slate-200/70'
                       }`}
@@ -812,6 +849,34 @@ export const PublicCatalogPage: React.FC = () => {
                         {getPromoDetailText(p)}
                       </p>
                     )}
+                    {(() => {
+                      const pv = parseClothingVariants(p.description);
+                      if (pv.colors.length === 0 && pv.sizes.length === 0) return null;
+                      return (
+                        <div className="mt-1 space-y-1">
+                          {pv.colors.length > 0 && (
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {pv.colors.slice(0, 5).map((col) => (
+                                <span
+                                  key={col}
+                                  title={col}
+                                  className="w-3 h-3 rounded-full border border-slate-300 inline-block shrink-0"
+                                  style={{ backgroundColor: getColorSwatchHex(col) }}
+                                />
+                              ))}
+                              {pv.colors.length > 5 && (
+                                <span className="text-[9px] font-bold opacity-70">+{pv.colors.length - 5}</span>
+                              )}
+                            </div>
+                          )}
+                          {pv.sizes.length > 0 && (
+                            <p className="text-[9px] font-bold opacity-75 truncate">
+                              Tallas: {pv.sizes.join(' · ')}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* CONTROLES DE CARRITO */}
@@ -820,7 +885,7 @@ export const PublicCatalogPage: React.FC = () => {
                       <button
                         type="button"
                         disabled={isOutOfStock}
-                        onClick={() => addToCart(p)}
+                        onClick={() => handleCardAdd(p)}
                         className={`w-full py-1.5 sm:py-2 px-1.5 sm:px-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-black uppercase tracking-tight flex items-center justify-center gap-1 sm:gap-1.5 transition-all overflow-hidden ${
                           isOutOfStock
                             ? theme.isDark
@@ -993,7 +1058,7 @@ export const PublicCatalogPage: React.FC = () => {
                 <>
                   {cart.map((item) => (
                     <div
-                      key={item.product.id}
+                      key={item.cartKey}
                       className="bg-slate-950/80 border border-slate-800 rounded-2xl p-3 flex items-center gap-3"
                     >
                       <div className="w-12 h-12 rounded-xl bg-slate-800 flex-shrink-0 overflow-hidden flex items-center justify-center">
@@ -1011,6 +1076,11 @@ export const PublicCatalogPage: React.FC = () => {
                         <p className="text-xs font-bold text-white truncate">
                           {item.product.name}
                         </p>
+                        {item.variantLabel && (
+                          <p className="text-[10px] text-sky-300 font-bold truncate">
+                            {item.variantLabel}
+                          </p>
+                        )}
                         <p className="text-[11px] text-slate-400 font-mono">
                           {formatMoney(getEffectiveUnitPrice(item.product))} c/u
                         </p>
@@ -1026,7 +1096,7 @@ export const PublicCatalogPage: React.FC = () => {
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"
-                          onClick={() => updateCartQty(item.product.id, -1)}
+                          onClick={() => updateCartQty(item.cartKey, -1)}
                           className="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-white flex items-center justify-center cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
@@ -1037,7 +1107,7 @@ export const PublicCatalogPage: React.FC = () => {
                         <button
                           type="button"
                           disabled={item.quantity >= Number(item.product.stock)}
-                          onClick={() => updateCartQty(item.product.id, 1)}
+                          onClick={() => updateCartQty(item.cartKey, 1)}
                           className={`w-7 h-7 rounded-lg flex items-center justify-center ${
                             item.quantity >= Number(item.product.stock)
                               ? 'bg-slate-800/40 text-slate-600 cursor-not-allowed'
@@ -1048,7 +1118,7 @@ export const PublicCatalogPage: React.FC = () => {
                         </button>
                         <button
                           type="button"
-                          onClick={() => removeFromCart(item.product.id)}
+                          onClick={() => removeFromCart(item.cartKey)}
                           className="w-7 h-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 flex items-center justify-center ml-1 cursor-pointer"
                           title="Eliminar"
                         >
@@ -1299,11 +1369,89 @@ export const PublicCatalogPage: React.FC = () => {
                 </p>
               )}
 
+              {(() => {
+                const pv = parseClothingVariants(detailProduct.description);
+                return (
+                  <div className="space-y-3">
+                    {pv.model && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-purple-50 border border-purple-200 text-purple-800 text-xs font-bold">
+                        Modelo / Diseño: {pv.model}
+                      </div>
+                    )}
+                    {pv.cleanDescription && (
+                      <p className="text-xs text-slate-600 leading-relaxed">{pv.cleanDescription}</p>
+                    )}
+                    {pv.colors.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige un Color
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.colors.map((col) => {
+                            const active = selectedColor === col;
+                            return (
+                              <button
+                                key={col}
+                                type="button"
+                                onClick={() => setSelectedColor(col)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                                }`}
+                              >
+                                <span
+                                  className="w-3 h-3 rounded-full border border-slate-300 shrink-0"
+                                  style={{ backgroundColor: getColorSwatchHex(col) }}
+                                />
+                                {col}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {pv.sizes.length > 0 && (
+                      <div>
+                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                          Elige tu Talla
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {pv.sizes.map((sz) => {
+                            const active = selectedSize === sz;
+                            return (
+                              <button
+                                key={sz}
+                                type="button"
+                                onClick={() => setSelectedSize(sz)}
+                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
+                                  active
+                                    ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
+                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-emerald-400'
+                                }`}
+                              >
+                                {sz}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <button
                 type="button"
                 disabled={Number(detailProduct.stock) <= 0}
                 onClick={() => {
-                  addToCart(detailProduct);
+                  const pv = parseClothingVariants(detailProduct.description);
+                  const chosen = formatSelectedVariantLabel(
+                    pv.colors.length > 0 ? selectedColor || pv.colors[0] : undefined,
+                    pv.sizes.length > 0 ? selectedSize || pv.sizes[0] : undefined,
+                    pv.model
+                  );
+                  addToCart(detailProduct, chosen);
                   setDetailProduct(null);
                 }}
                 className="w-full py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-black text-sm flex items-center justify-center gap-2 shadow-md cursor-pointer"

@@ -11,18 +11,22 @@ import {
 
 interface ClothingVariantsSelectorProps {
   businessId?: string | null;
-  size: string;
-  color: string;
-  onChangeSize: (next: string) => void;
-  onChangeColor: (next: string) => void;
+  sizes: string[];
+  colors: string[];
+  model?: string;
+  onChangeSizes: (next: string[]) => void;
+  onChangeColors: (next: string[]) => void;
+  onChangeModel?: (next: string) => void;
 }
 
 export const ClothingVariantsSelector: React.FC<ClothingVariantsSelectorProps> = ({
   businessId,
-  size,
-  color,
-  onChangeSize,
-  onChangeColor,
+  sizes,
+  colors,
+  model = '',
+  onChangeSizes,
+  onChangeColors,
+  onChangeModel,
 }) => {
   const [customSizes, setCustomSizes] = useState<string[]>(() => getCustomSizes(businessId));
   const [customColors, setCustomColors] = useState<string[]>(() => getCustomColors(businessId));
@@ -45,18 +49,40 @@ export const ClothingVariantsSelector: React.FC<ClothingVariantsSelectorProps> =
     customSizes.forEach((s) => {
       if (!base.some((b) => b.toLowerCase() === s.toLowerCase())) base.push(s);
     });
-    if (size && !base.some((b) => b.toLowerCase() === size.toLowerCase())) base.push(size);
+    sizes.forEach((sz) => {
+      if (sz && !base.some((b) => b.toLowerCase() === sz.toLowerCase())) base.push(sz);
+    });
     return base;
-  }, [customSizes, size]);
+  }, [customSizes, sizes]);
 
   const allColors = useMemo(() => {
     const base: string[] = [...CLOTHING_COLORS];
     customColors.forEach((c) => {
       if (!base.some((b) => b.toLowerCase() === c.toLowerCase())) base.push(c);
     });
-    if (color && !base.some((b) => b.toLowerCase() === color.toLowerCase())) base.push(color);
+    colors.forEach((col) => {
+      if (col && !base.some((b) => b.toLowerCase() === col.toLowerCase())) base.push(col);
+    });
     return base;
-  }, [customColors, color]);
+  }, [customColors, colors]);
+
+  const toggleSize = (sz: string) => {
+    const exists = sizes.some((s) => s.toLowerCase() === sz.toLowerCase());
+    if (exists) {
+      onChangeSizes(sizes.filter((s) => s.toLowerCase() !== sz.toLowerCase()));
+    } else {
+      onChangeSizes([...sizes, sz]);
+    }
+  };
+
+  const toggleColor = (col: string) => {
+    const exists = colors.some((c) => c.toLowerCase() === col.toLowerCase());
+    if (exists) {
+      onChangeColors(colors.filter((c) => c.toLowerCase() !== col.toLowerCase()));
+    } else {
+      onChangeColors([...colors, col]);
+    }
+  };
 
   const confirmSize = () => {
     const clean = draftSize.trim();
@@ -66,7 +92,9 @@ export const ClothingVariantsSelector: React.FC<ClothingVariantsSelectorProps> =
     } else if (!customSizes.some((s) => s.toLowerCase() === clean.toLowerCase())) {
       setCustomSizes((prev) => [...prev, clean]);
     }
-    onChangeSize(clean);
+    if (!sizes.some((s) => s.toLowerCase() === clean.toLowerCase())) {
+      onChangeSizes([...sizes, clean]);
+    }
     setDraftSize('');
     setAddingSize(false);
   };
@@ -79,32 +107,52 @@ export const ClothingVariantsSelector: React.FC<ClothingVariantsSelectorProps> =
     } else if (!customColors.some((c) => c.toLowerCase() === clean.toLowerCase())) {
       setCustomColors((prev) => [...prev, clean]);
     }
-    onChangeColor(clean);
+    if (!colors.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      onChangeColors([...colors, clean]);
+    }
     setDraftColor('');
     setAddingColor(false);
   };
 
   return (
     <div className="p-3 rounded-xl bg-purple-50/70 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800/50 space-y-2.5">
+      {onChangeModel && (
+        <div>
+          <span className="block text-[10px] font-black uppercase text-purple-700 dark:text-purple-300 mb-1">
+            Modelo / Diseño (Opcional)
+          </span>
+          <input
+            type="text"
+            value={model}
+            onChange={(e) => onChangeModel(e.target.value)}
+            placeholder="Ej. Urbano Clásico, Corte Slim, Botín..."
+            className="w-full bg-white dark:bg-zinc-900 text-xs font-bold rounded-lg border border-purple-200 dark:border-purple-800 px-2.5 py-1.5 focus:outline-none focus:border-purple-500"
+          />
+        </div>
+      )}
+
       <div>
         <span className="block text-[10px] font-black uppercase text-purple-700 dark:text-purple-300 mb-1">
-          Talla (Ropa / Calzado)
+          Tallas Disponibles (puedes marcar varias)
         </span>
         <div className="flex flex-wrap gap-1 items-center">
-          {allSizes.map((sz) => (
-            <button
-              key={sz}
-              type="button"
-              onClick={() => onChangeSize(size === sz ? '' : sz)}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer transition-colors ${
-                size === sz
-                  ? 'bg-purple-600 text-white border-purple-600'
-                  : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-purple-400'
-              }`}
-            >
-              {sz}
-            </button>
-          ))}
+          {allSizes.map((sz) => {
+            const active = sizes.some((s) => s.toLowerCase() === sz.toLowerCase());
+            return (
+              <button
+                key={sz}
+                type="button"
+                onClick={() => toggleSize(sz)}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-purple-600 text-white border-purple-600'
+                    : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-purple-400'
+                }`}
+              >
+                {sz}
+              </button>
+            );
+          })}
           {!addingSize && (
             <button
               type="button"
@@ -158,23 +206,26 @@ export const ClothingVariantsSelector: React.FC<ClothingVariantsSelectorProps> =
 
       <div>
         <span className="block text-[10px] font-black uppercase text-purple-700 dark:text-purple-300 mb-1">
-          Color
+          Colores Disponibles (puedes marcar varios)
         </span>
         <div className="flex flex-wrap gap-1 items-center">
-          {allColors.map((col) => (
-            <button
-              key={col}
-              type="button"
-              onClick={() => onChangeColor(color === col ? '' : col)}
-              className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer transition-colors ${
-                color === col
-                  ? 'bg-indigo-600 text-white border-indigo-600'
-                  : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-indigo-400'
-              }`}
-            >
-              {col}
-            </button>
-          ))}
+          {allColors.map((col) => {
+            const active = colors.some((c) => c.toLowerCase() === col.toLowerCase());
+            return (
+              <button
+                key={col}
+                type="button"
+                onClick={() => toggleColor(col)}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-black border cursor-pointer transition-colors ${
+                  active
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 border-slate-200 dark:border-zinc-700 hover:border-indigo-400'
+                }`}
+              >
+                {col}
+              </button>
+            );
+          })}
           {!addingColor && (
             <button
               type="button"
