@@ -22,9 +22,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/utils/formatters';
 import { normalizeBusinessKind } from '@/utils/businessUnits';
 import {
-  parseClothingVariants,
+  ALL_VARIANT_GROUPS,
+  parseProductVariants,
   getColorSwatchHex,
-  formatSelectedVariantLabel,
+  formatSelectedVariantGroupsLabel,
 } from '@/utils/clothingVariants';
 import { getCatalogTheme } from '@/utils/catalogThemes';
 
@@ -125,17 +126,15 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [tableLabel, setTableLabel] = useState('Mesa 1');
   const [detailProduct, setDetailProduct] = useState<ShowcaseProduct | null>(null);
   const [detailQty, setDetailQty] = useState(1);
-  const [detailColor, setDetailColor] = useState('');
-  const [detailSize, setDetailSize] = useState('');
-  const [detailBrand, setDetailBrand] = useState('');
-  const [detailCapacity, setDetailCapacity] = useState('');
+  const [detailVariants, setDetailVariants] = useState<Record<string, string>>({});
 
   const openShowcaseDetail = (p: ShowcaseProduct) => {
-    const pv = parseClothingVariants(p.description);
-    setDetailColor(pv.colors[0] || '');
-    setDetailSize(pv.sizes[0] || '');
-    setDetailBrand(pv.brands[0] || '');
-    setDetailCapacity(pv.capacities[0] || '');
+    const pv = parseProductVariants(p.description);
+    const initial: Record<string, string> = {};
+    for (const [k, vals] of Object.entries(pv.groups)) {
+      if (vals.length > 0) initial[k] = vals[0];
+    }
+    setDetailVariants(initial);
     setDetailQty(1);
     setDetailProduct(p);
   };
@@ -386,23 +385,17 @@ export const PublicCustomerScreenPage: React.FC = () => {
   };
 
   const handleShowcaseCardAdd = (product: ShowcaseProduct) => {
-    const pv = parseClothingVariants(product.description);
-    if (
-      pv.colors.length > 1 ||
-      pv.sizes.length > 1 ||
-      pv.brands.length > 1 ||
-      pv.capacities.length > 1
-    ) {
+    const pv = parseProductVariants(product.description);
+    const hasMultipleChoice = Object.values(pv.groups).some((vals) => vals.length > 1);
+    if (hasMultipleChoice) {
       openShowcaseDetail(product);
       return;
     }
-    const autoVariant = formatSelectedVariantLabel(
-      pv.colors[0],
-      pv.sizes[0],
-      pv.model,
-      pv.brands[0],
-      pv.capacities[0]
-    );
+    const singleMap: Record<string, string> = {};
+    for (const [k, vals] of Object.entries(pv.groups)) {
+      if (vals[0]) singleMap[k] = vals[0];
+    }
+    const autoVariant = formatSelectedVariantGroupsLabel(singleMap, pv.model);
     addToClientCart(product, 1, autoVariant);
   };
 
@@ -1064,43 +1057,33 @@ export const PublicCustomerScreenPage: React.FC = () => {
                             {p.name}
                           </h3>
                           {(() => {
-                            const pv = parseClothingVariants(p.description);
-                            if (
-                              pv.colors.length === 0 &&
-                              pv.sizes.length === 0 &&
-                              pv.brands.length === 0 &&
-                              pv.capacities.length === 0
-                            )
-                              return null;
+                            const pv = parseProductVariants(p.description);
+                            const activeGroups = ALL_VARIANT_GROUPS.filter((g) => (pv.groups[g.key]?.length || 0) > 0);
+                            if (activeGroups.length === 0) return null;
                             return (
                               <div className="mt-1 space-y-0.5">
-                                {pv.colors.length > 0 && (
-                                  <div className="flex items-center gap-1 flex-wrap">
-                                    {pv.colors.slice(0, 5).map((col) => (
-                                      <span
-                                        key={col}
-                                        title={col}
-                                        className="w-2.5 h-2.5 rounded-full border border-slate-300 inline-block shrink-0"
-                                        style={{ backgroundColor: getColorSwatchHex(col) }}
-                                      />
-                                    ))}
-                                  </div>
-                                )}
-                                {pv.brands.length > 0 && (
-                                  <p className="text-[9px] font-bold text-slate-500 truncate">
-                                    Marca: {pv.brands.join(' · ')}
-                                  </p>
-                                )}
-                                {pv.capacities.length > 0 && (
-                                  <p className="text-[9px] font-bold text-slate-500 truncate">
-                                    Cap.: {pv.capacities.join(' · ')}
-                                  </p>
-                                )}
-                                {pv.sizes.length > 0 && (
-                                  <p className="text-[9px] font-bold text-slate-500 truncate">
-                                    Tallas: {pv.sizes.join(' · ')}
-                                  </p>
-                                )}
+                                {activeGroups.map((g) => {
+                                  const vals = pv.groups[g.key] || [];
+                                  if (g.isColorSwatch) {
+                                    return (
+                                      <div key={g.key} className="flex items-center gap-1 flex-wrap">
+                                        {vals.slice(0, 5).map((col) => (
+                                          <span
+                                            key={col}
+                                            title={col}
+                                            className="w-2.5 h-2.5 rounded-full border border-slate-300 inline-block shrink-0"
+                                            style={{ backgroundColor: getColorSwatchHex(col) }}
+                                          />
+                                        ))}
+                                      </div>
+                                    );
+                                  }
+                                  return (
+                                    <p key={g.key} className="text-[9px] font-bold text-slate-500 truncate">
+                                      {g.cardLabel}: {vals.join(' · ')}
+                                    </p>
+                                  );
+                                })}
                               </div>
                             );
                           })()}
@@ -1193,7 +1176,8 @@ export const PublicCustomerScreenPage: React.FC = () => {
               </div>
 
               {(() => {
-                const pv = parseClothingVariants(detailProduct.description);
+                const pv = parseProductVariants(detailProduct.description);
+                const activeGroups = ALL_VARIANT_GROUPS.filter((g) => (pv.groups[g.key]?.length || 0) > 0);
                 return (
                   <div className="space-y-3">
                     {pv.model && (
@@ -1203,118 +1187,43 @@ export const PublicCustomerScreenPage: React.FC = () => {
                     )}
                     <p className="text-sm text-slate-600 leading-relaxed">
                       {pv.cleanDescription ||
-                        (!pv.colors.length && !pv.sizes.length && !pv.brands.length && !pv.capacities.length
-                          ? 'Producto disponible para compra inmediata en tienda.'
-                          : '')}
+                        (activeGroups.length === 0 ? 'Producto disponible para compra inmediata en tienda.' : '')}
                     </p>
-                    {pv.brands.length > 0 && (
-                      <div>
-                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
-                          Elige Marca / Compatibilidad
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {pv.brands.map((br) => {
-                            const active = detailBrand === br;
-                            return (
-                              <button
-                                key={br}
-                                type="button"
-                                onClick={() => setDetailBrand(br)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
-                                  active
-                                    ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-blue-400'
-                                }`}
-                              >
-                                {br}
-                              </button>
-                            );
-                          })}
+                    {activeGroups.map((g) => {
+                      const vals = pv.groups[g.key] || [];
+                      return (
+                        <div key={g.key}>
+                          <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
+                            {g.customerLabel}
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {vals.map((val) => {
+                              const active = (detailVariants[g.key] || vals[0]) === val;
+                              return (
+                                <button
+                                  key={val}
+                                  type="button"
+                                  onClick={() => setDetailVariants((prev) => ({ ...prev, [g.key]: val }))}
+                                  className={`px-3 py-1.5 rounded-xl text-xs font-black border flex items-center gap-1.5 cursor-pointer transition-all ${
+                                    active
+                                      ? g.activeBtnClass
+                                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
+                                  }`}
+                                >
+                                  {g.isColorSwatch && (
+                                    <span
+                                      className="w-3 h-3 rounded-full border border-slate-300 shrink-0"
+                                      style={{ backgroundColor: getColorSwatchHex(val) }}
+                                    />
+                                  )}
+                                  {val}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    )}
-                    {pv.capacities.length > 0 && (
-                      <div>
-                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
-                          Elige Capacidad / Puerto
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {pv.capacities.map((cap) => {
-                            const active = detailCapacity === cap;
-                            return (
-                              <button
-                                key={cap}
-                                type="button"
-                                onClick={() => setDetailCapacity(cap)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
-                                  active
-                                    ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-indigo-400'
-                                }`}
-                              >
-                                {cap}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                    {pv.colors.length > 0 && (
-                      <div>
-                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
-                          Elige un Color
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {pv.colors.map((col) => {
-                            const active = detailColor === col;
-                            return (
-                              <button
-                                key={col}
-                                type="button"
-                                onClick={() => setDetailColor(col)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold border flex items-center gap-1.5 cursor-pointer transition-all ${
-                                  active
-                                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-slate-400'
-                                }`}
-                              >
-                                <span
-                                  className="w-3 h-3 rounded-full border border-slate-300 shrink-0"
-                                  style={{ backgroundColor: getColorSwatchHex(col) }}
-                                />
-                                {col}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                    {pv.sizes.length > 0 && (
-                      <div>
-                        <span className="block text-[11px] font-black uppercase text-slate-500 mb-1.5">
-                          Elige tu Talla
-                        </span>
-                        <div className="flex flex-wrap gap-1.5">
-                          {pv.sizes.map((sz) => {
-                            const active = detailSize === sz;
-                            return (
-                              <button
-                                key={sz}
-                                type="button"
-                                onClick={() => setDetailSize(sz)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-black border cursor-pointer transition-all ${
-                                  active
-                                    ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
-                                    : 'bg-slate-50 text-slate-700 border-slate-200 hover:border-sky-400'
-                                }`}
-                              >
-                                {sz}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
+                      );
+                    })}
                   </div>
                 );
               })()}
@@ -1345,14 +1254,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
-                  const pv = parseClothingVariants(detailProduct.description);
-                  const chosen = formatSelectedVariantLabel(
-                    pv.colors.length > 0 ? detailColor || pv.colors[0] : undefined,
-                    pv.sizes.length > 0 ? detailSize || pv.sizes[0] : undefined,
-                    pv.model,
-                    pv.brands.length > 0 ? detailBrand || pv.brands[0] : undefined,
-                    pv.capacities.length > 0 ? detailCapacity || pv.capacities[0] : undefined
-                  );
+                  const pv = parseProductVariants(detailProduct.description);
+                  const chosenMap: Record<string, string> = {};
+                  for (const [k, vals] of Object.entries(pv.groups)) {
+                    if (vals.length > 0) chosenMap[k] = detailVariants[k] || vals[0];
+                  }
+                  const chosen = formatSelectedVariantGroupsLabel(chosenMap, pv.model);
                   addToClientCart(detailProduct, detailQty, chosen);
                   setDetailProduct(null);
                 }}

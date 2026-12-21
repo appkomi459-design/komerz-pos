@@ -51,7 +51,7 @@ import { BarcodeCameraModal } from '@/components/common/BarcodeCameraModal';
 import { ScanResultCard, type ScanResultData } from '@/components/common/ScanResultCard';
 import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
-import { composeClothingDescription } from '@/utils/clothingVariants';
+import { composeProductVariantsDescription } from '@/utils/clothingVariants';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import {
   isSecondaryBranchSession,
@@ -472,10 +472,7 @@ export const PosPage: React.FC = () => {
   const [newProdUnit, setNewProdUnit] = useState<string>(() => getBusinessUnitConfig(activeBusiness?.business_type).defaultUnit);
   const [newProdCategoryId, setNewProdCategoryId] = useState('');
   const [newProdExpirationDate, setNewProdExpirationDate] = useState('');
-  const [newProdClothingSizes, setNewProdClothingSizes] = useState<string[]>([]);
-  const [newProdClothingColors, setNewProdClothingColors] = useState<string[]>([]);
-  const [newProdClothingBrands, setNewProdClothingBrands] = useState<string[]>([]);
-  const [newProdClothingCapacities, setNewProdClothingCapacities] = useState<string[]>([]);
+  const [newProdVariants, setNewProdVariants] = useState<Record<string, string[]>>({});
   const [newProdClothingModel, setNewProdClothingModel] = useState('');
   const [newProdBarcode, setNewProdBarcode] = useState('');
   const [newProdSku, setNewProdSku] = useState('PROD-3400');
@@ -1141,17 +1138,11 @@ export const PosPage: React.FC = () => {
       setSavingNewProd(true);
       const generatedSku = newProdSku.trim() || `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
 
-      const hasVariantKind = unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics';
-      const finalDescription = hasVariantKind
-        ? composeClothingDescription({
-            sizes: newProdClothingSizes,
-            colors: newProdClothingColors,
-            brands: newProdClothingBrands,
-            capacities: newProdClothingCapacities,
-            model: newProdClothingModel,
-            description: newProdDescription,
-          })
-        : newProdDescription.trim();
+      const finalDescription = composeProductVariantsDescription({
+        groups: newProdVariants,
+        model: newProdClothingModel,
+        description: newProdDescription,
+      });
 
       const initialStockVal = parseFloat(newProdStock) || 0;
       const minStockVal = parseFloat(newProdMinStock) || 5;
@@ -1197,10 +1188,7 @@ export const PosPage: React.FC = () => {
       setNewProdUnit(unitConfig.defaultUnit);
       setNewProdCategoryId('');
       setNewProdExpirationDate('');
-      setNewProdClothingSizes([]);
-      setNewProdClothingColors([]);
-      setNewProdClothingBrands([]);
-      setNewProdClothingCapacities([]);
+      setNewProdVariants({});
       setNewProdClothingModel('');
       setNewProdBarcode('');
       setNewProdPrice('');
@@ -2693,22 +2681,14 @@ export const PosPage: React.FC = () => {
                 </div>
 
                 {/* Características de Ropa / Calzado (solo cuando el negocio es Tienda de Ropa o Zapatería) */}
-                {(unitConfig.kind === 'clothing' || unitConfig.kind === 'electronics') && (
-                  <ClothingVariantsSelector
-                    businessId={activeBusiness?.id}
-                    kind={unitConfig.kind}
-                    sizes={newProdClothingSizes}
-                    colors={newProdClothingColors}
-                    brands={newProdClothingBrands}
-                    capacities={newProdClothingCapacities}
-                    model={newProdClothingModel}
-                    onChangeSizes={setNewProdClothingSizes}
-                    onChangeColors={setNewProdClothingColors}
-                    onChangeBrands={setNewProdClothingBrands}
-                    onChangeCapacities={setNewProdClothingCapacities}
-                    onChangeModel={setNewProdClothingModel}
-                  />
-                )}
+                <ClothingVariantsSelector
+                  businessId={activeBusiness?.id}
+                  kind={unitConfig.kind}
+                  variants={newProdVariants}
+                  model={newProdClothingModel}
+                  onChangeVariants={setNewProdVariants}
+                  onChangeModel={setNewProdClothingModel}
+                />
 
                 {/* 3. Descripción (Opcional) */}
                 <div>
