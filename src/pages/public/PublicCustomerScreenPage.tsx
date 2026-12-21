@@ -216,41 +216,97 @@ export const PublicCustomerScreenPage: React.FC = () => {
 
   useEffect(() => {
     if (!businessId) return;
-    supabase
-      .from('businesses')
-      .select('name, currency, business_type, logo_url, cover_url, catalog_theme, catalog_headline')
-      .eq('id', businessId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (data?.name) setBusinessName(data.name);
-        if (data?.currency) setCurrency(data.currency);
-        if (data?.business_type) setBusinessType(data.business_type);
-        if (data?.logo_url) setLogoUrl(data.logo_url);
-        if (data?.cover_url) setCoverUrl(data.cover_url);
-        if (data?.catalog_theme) setCatalogThemeId(data.catalog_theme);
-        if (data?.catalog_headline) setCatalogHeadline(data.catalog_headline);
-      });
+    let cancelled = false;
 
-    supabase
-      .from('products')
-      .select('id, name, sale_price, stock, image_url, unit, description, category_id, is_promo, promo_type, promo_price, promo_buy_qty, promo_get_qty')
-      .eq('business_id', businessId)
-      .eq('is_active', true)
-      .gt('stock', 0)
-      .order('name')
-      .limit(180)
-      .then(({ data }) => {
-        setProducts((data || []) as ShowcaseProduct[]);
-      });
+    const loadPublicVisorData = async () => {
+      try {
+        const { data: catalogData } = await supabase.rpc('get_public_catalog', {
+          p_identifier: businessId,
+        });
 
-    supabase
-      .from('categories')
-      .select('id, name')
-      .eq('business_id', businessId)
-      .order('name')
-      .then(({ data }) => {
-        setCategories((data || []) as ShowcaseCategory[]);
-      });
+        if (!cancelled && catalogData?.business) {
+          const b = catalogData.business;
+          if (b.name) setBusinessName(b.name);
+          if (b.currency) setCurrency(b.currency);
+          if (b.business_type) setBusinessType(b.business_type);
+          if (b.logo_url) setLogoUrl(b.logo_url);
+          if (b.cover_url) setCoverUrl(b.cover_url);
+          if (b.catalog_theme) setCatalogThemeId(b.catalog_theme);
+          if (b.catalog_headline) setCatalogHeadline(b.catalog_headline);
+
+          const rawProducts = ((catalogData.products || []) as ShowcaseProduct[]).filter(
+            (p) => Number(p.stock) > 0
+          );
+          setProducts(rawProducts);
+          setCategories((catalogData.categories || []) as ShowcaseCategory[]);
+
+          // Enriquecer description si la sesión tiene lectura directa
+          try {
+            const { data: descRows } = await supabase
+              .from('products')
+              .select('id, description')
+              .eq('business_id', b.id || businessId)
+              .eq('is_active', true);
+            if (!cancelled && descRows && descRows.length > 0) {
+              const descMap = new Map<string, string | null>(
+                descRows.map((r: { id: string; description: string | null }) => [r.id, r.description])
+              );
+              setProducts((prev) =>
+                prev.map((p) => ({
+                  ...p,
+                  description: p.description ?? descMap.get(p.id) ?? null,
+                }))
+              );
+            }
+          } catch {}
+          return;
+        }
+      } catch {}
+
+      // Fallback directo si get_public_catalog no devolvió datos
+      if (cancelled) return;
+      supabase
+        .from('businesses')
+        .select('name, currency, business_type, logo_url, cover_url, catalog_theme, catalog_headline')
+        .eq('id', businessId)
+        .maybeSingle()
+        .then(({ data }) => {
+          if (cancelled || !data) return;
+          if (data.name) setBusinessName(data.name);
+          if (data.currency) setCurrency(data.currency);
+          if (data.business_type) setBusinessType(data.business_type);
+          if (data.logo_url) setLogoUrl(data.logo_url);
+          if (data.cover_url) setCoverUrl(data.cover_url);
+          if (data.catalog_theme) setCatalogThemeId(data.catalog_theme);
+          if (data.catalog_headline) setCatalogHeadline(data.catalog_headline);
+        });
+
+      supabase
+        .from('products')
+        .select('id, name, sale_price, stock, image_url, unit, description, category_id, is_promo, promo_type, promo_price, promo_buy_qty, promo_get_qty')
+        .eq('business_id', businessId)
+        .eq('is_active', true)
+        .gt('stock', 0)
+        .order('name')
+        .limit(180)
+        .then(({ data }) => {
+          if (!cancelled) setProducts((data || []) as ShowcaseProduct[]);
+        });
+
+      supabase
+        .from('categories')
+        .select('id, name')
+        .eq('business_id', businessId)
+        .order('name')
+        .then(({ data }) => {
+          if (!cancelled) setCategories((data || []) as ShowcaseCategory[]);
+        });
+    };
+
+    loadPublicVisorData();
+    return () => {
+      cancelled = true;
+    };
   }, [businessId]);
 
   const filteredProducts = useMemo(() => {
