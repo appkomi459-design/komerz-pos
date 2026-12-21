@@ -27,6 +27,7 @@ import { Badge } from '@/components/ui/Badge';
 import { formatCurrency, formatDate, formatFullDate } from '@/utils/formatters';
 import { SellerDashboardPage } from './SellerDashboardPage';
 import { useLanguage } from '@/contexts/LanguageContext';
+import { BusinessHeroBanner } from '@/components/dashboard/BusinessHeroBanner';
 
 interface DashboardMetrics {
   salesToday: number;
@@ -225,34 +226,15 @@ export const DashboardOverviewPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Título de Sección y Botones de Acción */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-black text-gray-900 dark:text-zinc-100 tracking-tight">
-            {t('panel.title', 'Panel General')}
-          </h1>
-          <p className="text-xs text-gray-500 dark:text-zinc-400 mt-0.5">
-            {activeBusiness?.name} • {t('common.branch', 'Sucursal')} {mainBranch?.name || t('common.main_branch', 'Sucursal Principal')}
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Link to="/app/pos">
-            <Button
-              size="sm"
-              className="bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-lg shadow-rose-600/30"
-              icon={<ShoppingCart className="w-4 h-4" />}
-            >
-              {t('panel.open_pos', 'Abrir Punto de Venta')}
-            </Button>
-          </Link>
-          <Link to="/app/products">
-            <Button variant="outline" size="sm" icon={<Plus className="w-4 h-4" />}>
-              {t('panel.new_product', 'Nuevo Producto')}
-            </Button>
-          </Link>
-        </div>
-      </div>
+      {/* Banner Animado por Rubro */}
+      <BusinessHeroBanner
+        businessName={activeBusiness?.name || 'Mi Negocio'}
+        businessType={activeBusiness?.business_type}
+        branchName={mainBranch?.name || t('common.main_branch', 'Sucursal Principal')}
+        productsCount={metrics.productsCount}
+        customersCount={metrics.customersCount}
+        salesTodayCount={metrics.salesTodayCount}
+      />
 
       {/* ======================================================== */}
       {/* 4 TARJETAS KPI PRINCIPALES (ESTILO SUCURSALES)          */}
