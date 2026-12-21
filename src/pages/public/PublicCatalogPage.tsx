@@ -31,6 +31,7 @@ import {
   ArrowDown,
   Flame,
   ChevronDown,
+  Eye,
 } from 'lucide-react';
 
 interface BusinessData {
@@ -721,15 +722,29 @@ export const PublicCatalogPage: React.FC = () => {
                         className={`w-40 sm:w-48 flex-shrink-0 border-2 border-orange-500/40 rounded-2xl p-2.5 flex flex-col justify-between gap-2 transition-all group ${theme.cardBg}`}
                       >
                         <div>
-                          <div className="w-full aspect-square rounded-xl overflow-hidden relative mb-2 bg-slate-100 dark:bg-zinc-900">
+                          <div
+                            onClick={() => openProductDetail(p)}
+                            className="w-full aspect-square rounded-xl overflow-hidden relative mb-2 bg-slate-100 dark:bg-zinc-900 cursor-pointer"
+                          >
                             {p.image_url ? (
                               <img src={p.image_url} alt={p.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                             ) : (
                               <div className="w-full h-full flex items-center justify-center"><Package className="w-7 h-7 opacity-30" /></div>
                             )}
-                            <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
+                            <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
                               {p.promo_label || 'OFERTA'} {pct > 0 ? `-${pct}%` : ''}
                             </span>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openProductDetail(p);
+                              }}
+                              className="absolute top-1.5 right-1.5 p-1.5 rounded-full bg-white/95 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200 shadow-sm cursor-pointer transition-colors"
+                              title="Ver detalles"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                           <h4 className={`font-bold text-xs line-clamp-2 leading-snug ${theme.cardTitle}`}>
                             {p.name}
@@ -841,10 +856,23 @@ export const PublicCatalogPage: React.FC = () => {
 
                       {/* Badge de oferta */}
                       {isProductPromo(p) && (
-                        <span className="absolute top-1.5 right-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
+                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-lg bg-gradient-to-r from-orange-500 to-rose-600 text-white text-[9px] font-black uppercase shadow">
                           {p.promo_label || 'OFERTA'}
                         </span>
                       )}
+
+                      {/* Botón ojito para ver detalles */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openProductDetail(p);
+                        }}
+                        className="absolute top-1.5 right-1.5 p-1 sm:p-1.5 rounded-full bg-white/95 hover:bg-emerald-600 text-slate-700 hover:text-white border border-slate-200 shadow-sm cursor-pointer transition-colors"
+                        title="Ver detalles"
+                      >
+                        <Eye className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
+                      </button>
                     </div>
 
                     {/* INFO */}
