@@ -7,8 +7,9 @@ interface BusinessHeroBannerProps {
   businessName: string;
   businessType?: string | null;
   branchName?: string;
+  sellerName?: string;
   productsCount: number;
-  customersCount: number;
+  customersCount?: number;
   salesTodayCount: number;
 }
 
@@ -495,6 +496,7 @@ export const BusinessHeroBanner: React.FC<BusinessHeroBannerProps> = ({
   businessName,
   businessType,
   branchName,
+  sellerName,
   productsCount,
   customersCount,
   salesTodayCount,
@@ -514,6 +516,11 @@ export const BusinessHeroBanner: React.FC<BusinessHeroBannerProps> = ({
               <Sparkles className="w-3 h-3" />
               {spec.badge}
             </span>
+            {sellerName && (
+              <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${spec.pillClass}`}>
+                Modo Vendedor · {businessName}
+              </span>
+            )}
             {branchName && (
               <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold border ${spec.pillClass}`}>
                 {branchName}
@@ -523,7 +530,7 @@ export const BusinessHeroBanner: React.FC<BusinessHeroBannerProps> = ({
 
           <div>
             <h1 className={`text-2xl sm:text-3xl font-black tracking-tight leading-tight ${spec.textClass}`}>
-              {businessName}
+              {sellerName ? `¡Hola, ${sellerName}! 👋` : businessName}
             </h1>
             <p className={`text-xs sm:text-sm font-medium mt-1 ${spec.subTextClass}`}>
               {spec.tagline}
@@ -534,11 +541,13 @@ export const BusinessHeroBanner: React.FC<BusinessHeroBannerProps> = ({
             <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${spec.pillClass}`}>
               📦 {productsCount} productos
             </span>
+            {typeof customersCount === 'number' && (
+              <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${spec.pillClass}`}>
+                👥 {customersCount} clientes
+              </span>
+            )}
             <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${spec.pillClass}`}>
-              👥 {customersCount} clientes
-            </span>
-            <span className={`px-2.5 py-1 rounded-xl text-[11px] font-bold border ${spec.pillClass}`}>
-              🧾 {salesTodayCount} ventas hoy
+              🧾 {salesTodayCount} {sellerName ? 'mis ventas hoy' : 'ventas hoy'}
             </span>
           </div>
 

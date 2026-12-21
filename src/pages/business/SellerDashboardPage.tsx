@@ -24,6 +24,7 @@ import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
+import { BusinessHeroBanner } from '@/components/dashboard/BusinessHeroBanner';
 import { formatDate, formatCurrency } from '@/utils/formatters';
 import type { Sale, Product } from '@/types';
 
@@ -139,32 +140,15 @@ export const SellerDashboardPage: React.FC = () => {
   return (
     <div className="space-y-6 pb-12">
       {/* ======================================================== */}
-      {/* CABECERA: SALUDO AL VENDEDOR & BOTÓN IR AL POS          */}
+      {/* CABECERA ANIMADA POR RUBRO PARA EL VENDEDOR              */}
       {/* ======================================================== */}
-      <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-xl shadow-emerald-600/20 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-sm text-xs font-bold text-emerald-100 border border-white/20 mb-1">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-            <span>Modo Vendedor / Cajero</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
-            ¡Hola, {sellerName}! 👋
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100 font-medium">
-            Turno de venta activo en {activeBusiness?.name || 'la tienda'}. ¿Listo para cobrar?
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => navigate('/app/pos')}
-          className="px-6 py-3.5 rounded-2xl bg-white text-emerald-800 hover:bg-emerald-50 text-sm font-black shadow-lg shadow-black/10 flex items-center justify-center gap-2.5 transition-all cursor-pointer transform hover:scale-102"
-        >
-          <ShoppingCart className="w-5 h-5 text-emerald-600" />
-          <span>Ir a Cobrar (Punto de Venta)</span>
-          <ArrowRight className="w-4 h-4" />
-        </button>
-      </div>
+      <BusinessHeroBanner
+        businessName={activeBusiness?.name || 'Mi Negocio'}
+        businessType={activeBusiness?.business_type}
+        sellerName={sellerName}
+        productsCount={products.length}
+        salesTodayCount={metrics.ticketCount}
+      />
 
       {/* ======================================================== */}
       {/* MÉTRICAS PERSONALES DEL DÍA                              */}
