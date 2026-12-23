@@ -10,12 +10,14 @@ import {
   FileSpreadsheet,
   Printer,
   PackageCheck,
+  Eye,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
 import { formatCurrency } from '@/utils/formatters';
 import type { Branch } from '@/types';
 
@@ -23,6 +25,7 @@ interface ComboDeliveryRecord {
   id: string;
   business_id: string;
   branch_id?: string | null;
+  sale_id?: string | null;
   user_id?: string | null;
   delivery_number: string;
   customer_name: string;
@@ -68,6 +71,8 @@ export const ComboReportsPage: React.FC = () => {
   const [selectedSeller, setSelectedSeller] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'delivered' | 'pending'>('all');
   const [markingId, setMarkingId] = useState<string | null>(null);
+  const [selectedSale, setSelectedSale] = useState<InvoiceModalSale | null>(null);
+  const [loadingSaleId, setLoadingSaleId] = useState<string | null>(null);
 
   const [records, setRecords] = useState<ComboDeliveryRecord[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -271,6 +276,190 @@ export const ComboReportsPage: React.FC = () => {
     }
   };
 
+  const handleOpenSaleDetail = async (r: (typeof enrichedRecords)[number]) => {
+    try {
+      setLoadingSaleId(r.id);
+      if (r.sale_id) {
+        const { data } = await supabase
+          .from('sales')
+          .select('*, customer:customers(*), items:sale_items(*, product:products(name, sku, barcode, image_url))')
+          .eq('id', r.sale_id)
+          .maybeSingle();
+        if (data) {
+          setSelectedSale({
+            id: data.id,
+            invoice_number: data.invoice_number,
+            created_at: data.created_at,
+            customer_name: (data as any).customer?.name || r.customer_name || 'Consumidor Final',
+            customer_nit: (data as any).customer?.identification || 'S/N',
+            customer_phone: (data as any).customer?.phone || null,
+            customer_email: (data as any).customer?.email || null,
+            cashier_name: r.sellerName,
+            payment_method: data.payment_method,
+            subtotal: Number(data.subtotal || r.order_total),
+            tax: Number(data.tax || 0),
+            total: Number(data.total || r.order_total),
+            items: Array.isArray((data as any).items) ? (data as any).items : [],
+          });
+          return;
+        }
+      }
+      setSelectedSale({
+        id: r.sale_id || r.id,
+        invoice_number: r.delivery_number.replace(/^CMB-/, ''),
+        created_at: r.created_at,
+        customer_name: r.customer_name || 'Consumidor Final',
+        customer_nit: 'S/N',
+        cashier_name: r.sellerName,
+        payment_method: 'cash',
+        subtotal: Number(r.order_total || 0),
+        tax: 0,
+        total: Number(r.order_total || 0),
+        items: [
+          {
+            quantity: r.qty,
+            unit_price: Number(r.order_total || 0) / Math.max(1, r.qty),
+            total_price: Number(r.order_total || 0),
+            product: {
+              name: r.items_summary || r.comboName,
+              sku: r.delivery_number,
+            },
+          },
+        ],
+      });
+    } finally {
+      setLoadingSaleId(null);
+    }
+  };
+
+  const handlePrintPdfReport = () => {
+    const printColor = (() => {
+      try {
+        return localStorage.getItem('komi_print_color') || '#6d28d9';
+      } catch {
+        return '#6d28d9';
+      }
+    })();
+    const periodLabel =
+      period === 'today'
+        ? 'Hoy (Cierre del Día)'
+        : period === 'week'
+        ? 'Esta Semana'
+        : period === 'month'
+        ? 'Este Mes'
+        : period === 'last_month'
+        ? 'Mes Anterior'
+        : 'Histórico';
+    const branchLabel =
+      selectedBranchId === 'all'
+        ? 'Todas las sucursales'
+        : branches.find((b) => b.id === selectedBranchId)?.name || 'Sucursal';
+    const sellerLabel = selectedSeller === 'all' ? 'Todos los vendedores' : selectedSeller;
+
+    const escapeHtml = (s: string) =>
+      String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+
+    const rowsHtml = enrichedRecords
+      .map(
+        (r) => `
+        <tr>
+          <td><strong>${escapeHtml(r.delivery_number)}</strong><br/><span style="color:#64748b;font-size:10px;">${escapeHtml(
+            new Date(r.created_at).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+          )}</span></td>
+          <td>${escapeHtml(r.branchName)}<br/><span style="color:#0284c7;font-size:10px;font-weight:700;">${escapeHtml(r.channel)}</span></td>
+          <td><strong>${escapeHtml(r.items_summary || r.comboName)}</strong><br/><span style="color:#64748b;font-size:10px;">Cliente: ${escapeHtml(
+            r.customer_name
+          )}</span></td>
+          <td>${escapeHtml(r.sellerName)}</td>
+          <td>${
+            r.status === 'delivered'
+              ? `<span style="color:#059669;font-weight:700;">✓ ${escapeHtml(r.deliveredBy)}</span>`
+              : '<span style="color:#d97706;font-weight:700;">⏳ Pendiente</span>'
+          }</td>
+          <td style="text-align:right;font-weight:800;">${escapeHtml(formatCurrency(r.order_total, currency))}</td>
+        </tr>`
+      )
+      .join('');
+
+    const win = window.open('', '_blank', 'width=900,height=780');
+    if (!win) return;
+    win.document.write(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta charset="utf-8" />
+        <title>Reporte de Combos - ${escapeHtml(activeBusiness?.name || 'Komerz')}</title>
+        <style>
+          @page { size: A4; margin: 12mm; }
+          body { font-family: system-ui, -apple-system, sans-serif; color: #0f172a; margin: 0; padding: 0; font-size: 12px; }
+          .card { border: 1px solid #e2e8f0; border-radius: 16px; overflow: hidden; }
+          .header { background: ${printColor}; color: #fff; padding: 20px 24px; display: flex; justify-content: space-between; align-items: center; }
+          .header h1 { margin: 0; font-size: 20px; font-weight: 900; }
+          .header p { margin: 4px 0 0; font-size: 12px; opacity: 0.9; }
+          .meta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 14px 24px; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 11px; }
+          .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; padding: 16px 24px; }
+          .kpi { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 12px; background: #fff; }
+          .kpi span { display: block; font-size: 10px; text-transform: uppercase; color: #64748b; font-weight: 800; }
+          .kpi strong { display: block; font-size: 18px; font-weight: 900; margin-top: 3px; }
+          table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+          th { background: #f1f5f9; text-align: left; padding: 9px 10px; font-size: 10px; text-transform: uppercase; color: #475569; border-bottom: 1px solid #cbd5e1; }
+          td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+          .footer { padding: 14px 24px; text-align: center; font-size: 11px; color: #64748b; background: #f8fafc; }
+        </style>
+      </head>
+      <body>
+        <div class="card">
+          <div class="header">
+            <div>
+              <div style="font-size:10px;font-weight:800;letter-spacing:1px;text-transform:uppercase;opacity:0.85;">REPORTE OFICIAL DE COMBOS · KOMERZ</div>
+              <h1>${escapeHtml(activeBusiness?.name || 'Mi Negocio')}</h1>
+              <p>Emitido el ${escapeHtml(new Date().toLocaleString('es-BO'))}</p>
+            </div>
+            <div style="text-align:right;">
+              <div style="font-size:11px;opacity:0.85;">Total Recaudado</div>
+              <div style="font-size:22px;font-weight:900;">${escapeHtml(formatCurrency(summary.totalRevenue, currency))}</div>
+            </div>
+          </div>
+          <div class="meta">
+            <div><strong>Período:</strong> ${escapeHtml(periodLabel)}</div>
+            <div><strong>Sucursal:</strong> ${escapeHtml(branchLabel)}</div>
+            <div><strong>Vendedor:</strong> ${escapeHtml(sellerLabel)}</div>
+          </div>
+          <div class="kpis">
+            <div class="kpi"><span>Combos Vendidos</span><strong>${summary.totalCombosSold}</strong></div>
+            <div class="kpi"><span>Entregados</span><strong style="color:#059669;">${summary.totalCombosDelivered}</strong></div>
+            <div class="kpi"><span>Pendientes</span><strong style="color:#d97706;">${summary.totalCombosPending}</strong></div>
+            <div class="kpi"><span>Total Recaudado</span><strong>${escapeHtml(formatCurrency(summary.totalRevenue, currency))}</strong></div>
+          </div>
+          <div style="padding: 0 24px 18px;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Ticket</th>
+                  <th>Sucursal / Canal</th>
+                  <th>Combo y Detalles</th>
+                  <th>Vendedor</th>
+                  <th>Entrega</th>
+                  <th style="text-align:right;">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rowsHtml || '<tr><td colspan="6" style="text-align:center;color:#94a3b8;padding:20px;">Sin registros en este filtro.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+          <div class="footer">Documento generado por Komerz POS · Control de Combos por Sucursal</div>
+        </div>
+        <script>window.onload = function(){ window.print(); };</script>
+      </body>
+      </html>
+    `);
+    win.document.close();
+  };
+
   const handleExportCSV = () => {
     if (enrichedRecords.length === 0) {
       alert('No hay combos registrados en este período para exportar.');
@@ -358,11 +547,11 @@ export const ComboReportsPage: React.FC = () => {
             <span>Exportar CSV</span>
           </Button>
           <Button
-            onClick={() => window.print()}
+            onClick={handlePrintPdfReport}
             className="bg-violet-600 hover:bg-violet-700 text-white text-xs font-black rounded-xl px-4 py-2 flex items-center gap-1.5 cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>Imprimir</span>
+            <span>Imprimir PDF</span>
           </Button>
         </div>
       </div>
@@ -619,10 +808,20 @@ export const ComboReportsPage: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-sm font-black font-mono text-slate-900 dark:text-white">
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    <span className="text-sm font-black font-mono text-slate-900 dark:text-white mr-1">
                       {formatCurrency(r.order_total, currency)}
                     </span>
+                    <button
+                      type="button"
+                      disabled={loadingSaleId === r.id}
+                      onClick={() => handleOpenSaleDetail(r)}
+                      className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-zinc-800 hover:bg-slate-100 border border-slate-200 dark:border-zinc-700 text-slate-700 dark:text-zinc-200 text-[11px] font-black flex items-center gap-1 cursor-pointer shadow-2xs print:hidden"
+                      title="Ver detalle de venta y recibo PDF"
+                    >
+                      <Eye className="w-3.5 h-3.5 text-indigo-600" />
+                      <span>{loadingSaleId === r.id ? 'Cargando...' : 'Ver Detalle / Recibo'}</span>
+                    </button>
                     {isDelivered ? (
                       <span className="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[11px] font-black flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
@@ -645,6 +844,12 @@ export const ComboReportsPage: React.FC = () => {
           </div>
         )}
       </Card>
+
+      <SaleInvoiceModal
+        sale={selectedSale}
+        business={activeBusiness}
+        onClose={() => setSelectedSale(null)}
+      />
     </div>
   );
 };
