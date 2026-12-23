@@ -19,6 +19,12 @@ import {
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { formatCurrency } from '@/utils/formatters';
+import {
+  composeComboDescription,
+  isComboProduct,
+  parseComboItems,
+  type ComboComponentItem,
+} from '@/utils/promotions';
 import type { Product } from '@/types';
 
 type PromoType = 'discount' | 'nxm' | 'gift';
@@ -46,6 +52,16 @@ export const PromotionsPage: React.FC = () => {
   const [getQty, setGetQty] = useState('1');
   const [giftProductId, setGiftProductId] = useState('');
   const [modalError, setModalError] = useState<string | null>(null);
+
+  // Modal de creación de Combo
+  const [comboModalOpen, setComboModalOpen] = useState(false);
+  const [comboName, setComboName] = useState('');
+  const [comboPrice, setComboPrice] = useState('');
+  const [comboImage, setComboImage] = useState<string | null>(null);
+  const [comboSearch, setComboSearch] = useState('');
+  const [comboItems, setComboItems] = useState<ComboComponentItem[]>([]);
+  const [savingCombo, setSavingCombo] = useState(false);
+  const [comboError, setComboError] = useState<string | null>(null);
 
   const currency = activeBusiness?.currency || 'BOB';
 
@@ -254,6 +270,20 @@ export const PromotionsPage: React.FC = () => {
         </span>
       );
     }
+    if (isComboProduct(p)) {
+      const items = parseComboItems(p.description);
+      return (
+        <div className="inline-flex flex-col items-center gap-0.5">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-[10px] font-black uppercase">
+            <Sparkles className="w-3 h-3" />
+            {p.promo_label || 'COMBO'}
+          </span>
+          <span className="text-[10px] font-bold text-violet-600 dark:text-violet-400">
+            {items.map((i) => `${i.qty}x ${i.name}`).join(' + ') || 'Combo armado'}
+          </span>
+        </div>
+      );
+    }
     const type = p.promo_type || 'discount';
     if (type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
       return (
@@ -341,14 +371,32 @@ export const PromotionsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchProducts}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-black transition-colors cursor-pointer self-start"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
-          Actualizar
-        </button>
+        <div className="flex items-center gap-2 self-start">
+          <button
+            type="button"
+            onClick={() => {
+              setComboName('');
+              setComboPrice('');
+              setComboImage(null);
+              setComboSearch('');
+              setComboItems([]);
+              setComboError(null);
+              setComboModalOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Crear Combo
+          </button>
+          <button
+            type="button"
+            onClick={fetchProducts}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-slate-800 dark:text-zinc-100 text-xs font-black transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+            Actualizar
+          </button>
+        </div>
       </div>
 
       {/* Tarjetas resumen */}
@@ -798,6 +846,279 @@ export const PromotionsPage: React.FC = () => {
                     {savingId === modalProduct.id ? 'Guardando...' : 'Guardar Oferta'}
                   </button>
                 </div>
+              </div>
+            </form>
+          </div>,
+          document.body
+        )}
+
+      {/* Modal para Crear Combo */}
+      {comboModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/70 backdrop-blur-xs">
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (!activeBusiness?.id) return;
+                setComboError(null);
+                const priceNum = Number(comboPrice);
+                if (!comboName.trim()) {
+                  setComboError('Ingresa un nombre para el combo (ej. Combo Familiar).');
+                  return;
+                }
+                if (comboItems.length === 0) {
+                  setComboError('Agrega al menos un producto al combo.');
+                  return;
+                }
+                if (!Number.isFinite(priceNum) || priceNum <= 0) {
+                  setComboError('Ingresa un precio válido para el combo.');
+                  return;
+                }
+
+                try {
+                  setSavingCombo(true);
+                  const availableCombos = comboItems.reduce((minCap, ci) => {
+                    const found = products.find((p) => p.id === ci.id);
+                    const pStock = found ? Number(found.stock) : 0;
+                    const cap = Math.floor(pStock / Math.max(1, ci.qty));
+                    return Math.min(minCap, cap);
+                  }, 999);
+                  const comboStock = Math.max(1, availableCombos === 999 ? 10 : availableCombos);
+                  const totalCost = comboItems.reduce((sum, ci) => {
+                    const found = products.find((p) => p.id === ci.id);
+                    return sum + (found ? Number(found.cost_price || 0) * ci.qty : 0);
+                  }, 0);
+
+                  const firstImg =
+                    comboImage ||
+                    products.find((p) => p.id === comboItems[0]?.id)?.image_url ||
+                    null;
+
+                  const { error: insertErr } = await supabase.from('products').insert({
+                    business_id: activeBusiness.id,
+                    name: comboName.trim(),
+                    description: composeComboDescription(comboItems),
+                    unit: 'Combo',
+                    sku: `COMBO-${Math.floor(1000 + Math.random() * 9000)}`,
+                    cost_price: Number(totalCost.toFixed(2)),
+                    sale_price: Number(priceNum.toFixed(2)),
+                    stock: comboStock,
+                    min_stock: 1,
+                    image_url: firstImg,
+                    is_active: true,
+                    is_promo: true,
+                    promo_type: 'combo',
+                    promo_price: Number(priceNum.toFixed(2)),
+                    promo_label: 'COMBO',
+                  });
+                  if (insertErr) throw insertErr;
+
+                  setComboModalOpen(false);
+                  showToast('success', `Combo "${comboName.trim()}" creado y visible en POS y Catálogos.`);
+                  await fetchProducts();
+                } catch (err: any) {
+                  setComboError(err?.message || 'No se pudo guardar el combo.');
+                } finally {
+                  setSavingCombo(false);
+                }
+              }}
+              className="bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-zinc-800 shrink-0">
+                <div>
+                  <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-violet-600">
+                    <Sparkles className="w-3.5 h-3.5" /> Nuevo Combo de Venta
+                  </span>
+                  <h3 className="text-lg font-black text-slate-900 dark:text-white mt-0.5">
+                    Armar Combo Promocional
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setComboModalOpen(false)}
+                  className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500 cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-4 overflow-y-auto py-4 pr-1 flex-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-zinc-200 mb-1">
+                      Nombre del Combo *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      placeholder="Ej. Combo Familiar / Pack Limpieza"
+                      value={comboName}
+                      onChange={(e) => setComboName(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-black text-slate-700 dark:text-zinc-200 mb-1">
+                      Precio del Combo ({currency}) *
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0.01"
+                      required
+                      placeholder="0.00"
+                      value={comboPrice}
+                      onChange={(e) => setComboPrice(e.target.value)}
+                      className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-sm font-black text-violet-600 focus:outline-none focus:border-violet-500"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-zinc-200 mb-1">
+                    Foto del Combo (Opcional — si no subes, usa la del primer producto)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onloadend = () => setComboImage(reader.result as string);
+                      reader.readAsDataURL(file);
+                    }}
+                    className="w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100 cursor-pointer"
+                  />
+                </div>
+
+                {/* Productos incluidos */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-xs font-black text-slate-700 dark:text-zinc-200">
+                      Productos que incluye el combo ({comboItems.length})
+                    </span>
+                    {comboItems.length > 0 && (
+                      <span className="text-[11px] font-bold text-slate-500">
+                        Suma normal:{' '}
+                        {formatCurrency(
+                          comboItems.reduce((s, ci) => {
+                            const p = products.find((x) => x.id === ci.id);
+                            return s + (p ? Number(p.sale_price) * ci.qty : 0);
+                          }, 0),
+                          currency
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {comboItems.length > 0 && (
+                    <div className="space-y-1.5 mb-3">
+                      {comboItems.map((ci) => (
+                        <div
+                          key={ci.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-violet-50 dark:bg-violet-950/30 border border-violet-200 dark:border-violet-800/60"
+                        >
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate flex-1">
+                            {ci.name}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setComboItems((prev) =>
+                                  prev
+                                    .map((x) => (x.id === ci.id ? { ...x, qty: x.qty - 1 } : x))
+                                    .filter((x) => x.qty > 0)
+                                )
+                              }
+                              className="w-6 h-6 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 text-xs font-black cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <span className="w-6 text-center text-xs font-black">{ci.qty}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setComboItems((prev) =>
+                                  prev.map((x) => (x.id === ci.id ? { ...x, qty: x.qty + 1 } : x))
+                                )
+                              }
+                              className="w-6 h-6 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 text-xs font-black cursor-pointer"
+                            >
+                              +
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <input
+                    type="text"
+                    placeholder="Buscar producto para agregar al combo..."
+                    value={comboSearch}
+                    onChange={(e) => setComboSearch(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-semibold mb-2 focus:outline-none focus:border-violet-500"
+                  />
+                  <div className="max-h-40 overflow-y-auto space-y-1 border border-slate-200 dark:border-zinc-800 rounded-xl p-1.5">
+                    {products
+                      .filter(
+                        (p) =>
+                          !isComboProduct(p) &&
+                          (!comboSearch.trim() ||
+                            p.name.toLowerCase().includes(comboSearch.trim().toLowerCase()))
+                      )
+                      .slice(0, 20)
+                      .map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() =>
+                            setComboItems((prev) => {
+                              const ex = prev.find((x) => x.id === p.id);
+                              if (ex) {
+                                return prev.map((x) => (x.id === p.id ? { ...x, qty: x.qty + 1 } : x));
+                              }
+                              return [...prev, { id: p.id, name: p.name, qty: 1 }];
+                            })
+                          }
+                          className="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg hover:bg-violet-50 dark:hover:bg-violet-950/30 text-left transition-colors cursor-pointer"
+                        >
+                          <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate">
+                            {p.name}
+                          </span>
+                          <span className="text-[11px] font-black text-violet-600 shrink-0">
+                            + {formatCurrency(p.sale_price, currency)}
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </div>
+
+                {comboError && (
+                  <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-500 text-xs font-bold flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{comboError}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2 pt-3 border-t border-slate-200 dark:border-zinc-800 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setComboModalOpen(false)}
+                  className="flex-1 py-2.5 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-700 dark:text-zinc-300 text-xs font-black cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingCombo}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black cursor-pointer disabled:opacity-50"
+                >
+                  {savingCombo ? 'Guardando...' : 'Guardar Combo'}
+                </button>
               </div>
             </form>
           </div>,

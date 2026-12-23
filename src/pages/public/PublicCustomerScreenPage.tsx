@@ -72,15 +72,20 @@ interface ShowcaseCategory {
 const isShowcasePromo = (p: ShowcaseProduct): boolean => {
   if (!p.is_promo) return false;
   const t = p.promo_type || 'discount';
+  if (t === 'combo') return true;
   if (t === 'nxm') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 2);
   if (t === 'gift') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 1);
   return Boolean(p.promo_price != null && Number(p.promo_price) > 0 && Number(p.promo_price) < Number(p.sale_price));
 };
 
-const getEffectiveShowcasePrice = (p: ShowcaseProduct): number =>
-  isShowcasePromo(p) && (p.promo_type || 'discount') === 'discount'
+const getEffectiveShowcasePrice = (p: ShowcaseProduct): number => {
+  if (p.promo_type === 'combo' && p.promo_price != null && Number(p.promo_price) > 0) {
+    return Number(p.promo_price);
+  }
+  return isShowcasePromo(p) && (p.promo_type || 'discount') === 'discount'
     ? Number(p.promo_price)
     : Number(p.sale_price);
+};
 
 interface ClientCartItem {
   cartKey: string;

@@ -32,6 +32,7 @@ import {
   Monitor,
   Copy,
   ExternalLink,
+  Flame,
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { supabase } from '@/integrations/supabase/client';
@@ -52,6 +53,16 @@ import { ScanResultCard, type ScanResultData } from '@/components/common/ScanRes
 import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
 import { composeProductVariantsDescription } from '@/utils/clothingVariants';
+import {
+  isProductPromo,
+  isComboProduct,
+  parseComboItems,
+  stripComboTag,
+  getEffectiveUnitPrice,
+  getPromoItemSubtotal,
+  getPromoDetailText,
+  getPromoBadgeLabel,
+} from '@/utils/promotions';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import {
   isSecondaryBranchSession,
@@ -855,7 +866,7 @@ export const PosPage: React.FC = () => {
   const rawCartSum = cart.reduce((acc, item) => {
     const itemTotal = item.weightKg
       ? item.product.sale_price * item.weightKg
-      : item.product.sale_price * item.quantity;
+      : getPromoItemSubtotal(item.product, item.quantity);
     return acc + (packDiscountActive ? itemTotal * 0.9 : itemTotal);
   }, 0);
 
@@ -904,13 +915,18 @@ export const PosPage: React.FC = () => {
         status: cart.length > 0 ? 'cart' : 'idle',
         sellerName: sellerDisplayName,
         customerName,
-        items: cart.map((c) => ({
-          name: c.product.name,
-          qty: c.quantity,
-          price: c.product.sale_price,
-          subtotal: Number((c.product.sale_price * c.quantity).toFixed(2)),
-          image_url: c.product.image_url || null,
-        })),
+        items: cart.map((c) => {
+          const lineSubtotal = c.weightKg
+            ? Number((c.product.sale_price * c.weightKg).toFixed(2))
+            : Number(getPromoItemSubtotal(c.product, c.quantity).toFixed(2));
+          return {
+            name: c.product.name,
+            qty: c.quantity,
+            price: getEffectiveUnitPrice(c.product),
+            subtotal: lineSubtotal,
+            image_url: c.product.image_url || null,
+          };
+        }),
         subtotal,
         discountAmount,
         total,
@@ -979,13 +995,41 @@ export const PosPage: React.FC = () => {
 
       // 2. Create sale items & reduce stock
       for (const item of cart) {
+        const lineTotal = item.weightKg
+          ? Number((item.product.sale_price * item.weightKg).toFixed(2))
+          : Number(getPromoItemSubtotal(item.product, item.quantity).toFixed(2));
+        const effectiveUnit = Number((lineTotal / Math.max(1, item.quantity)).toFixed(2));
+
         await supabase.from('sale_items').insert({
           sale_id: saleData.id,
           product_id: item.product.id,
           quantity: item.quantity,
-          unit_price: item.product.sale_price,
-          total_price: item.product.sale_price * item.quantity,
+          unit_price: effectiveUnit,
+          total_price: lineTotal,
         });
+
+        // Si es un Combo, descontar el stock real de cada producto componente
+        if (isComboProduct(item.product)) {
+          const comboParts = parseComboItems(item.product.description);
+          for (const part of comboParts) {
+            const compProd = products.find((p) => p.id === part.id);
+            if (!compProd) continue;
+            const nextCompStock = Math.max(0, Number(compProd.stock) - part.qty * item.quantity);
+            if (isSecondaryBranch && activeBranchId) {
+              await upsertBranchStock({
+                businessId: activeBusiness.id,
+                branchId: activeBranchId,
+                productId: compProd.id,
+                stock: nextCompStock,
+              });
+            } else {
+              await supabase
+                .from('products')
+                .update({ stock: nextCompStock })
+                .eq('id', compProd.id);
+            }
+          }
+        }
 
         // Reduce stock in branch_stocks (sucursal secundaria) or products (sucursal principal)
         const nextStock = Math.max(0, item.product.stock - item.quantity);
@@ -1249,13 +1293,28 @@ export const PosPage: React.FC = () => {
     }
   };
 
-  const filteredProducts = products.filter(
-    (p) =>
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      (p.sku && p.sku.toLowerCase().includes(search.toLowerCase())) ||
-      (p.barcode && p.barcode.includes(search)) ||
-      (p.active_ingredient && p.active_ingredient.toLowerCase().includes(search.toLowerCase()))
+  const promoProductsCount = useMemo(
+    () => products.filter((p) => isProductPromo(p)).length,
+    [products]
   );
+
+  const filteredProducts = products.filter((p) => {
+    const matchesCategory =
+      selectedCategory === 'all'
+        ? true
+        : selectedCategory === 'ofertas'
+        ? isProductPromo(p)
+        : p.category_id === selectedCategory;
+    if (!matchesCategory) return false;
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      p.name.toLowerCase().includes(q) ||
+      (p.sku && p.sku.toLowerCase().includes(q)) ||
+      (p.barcode && p.barcode.includes(search)) ||
+      (p.active_ingredient && p.active_ingredient.toLowerCase().includes(q))
+    );
+  });
 
   // ---- BARCODE SCANNER (pistola USB / Bluetooth + cámara) ----
   const [scanResult, setScanResult] = useState<ScanResultData | null>(null);
@@ -1452,8 +1511,8 @@ export const PosPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Barra de Filtro de Categorías */}
-          {categories.length > 0 && (
+          {/* Barra de Filtro de Categorías y Ofertas */}
+          {(categories.length > 0 || promoProductsCount > 0) && (
             <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
               <button
                 type="button"
@@ -1466,6 +1525,20 @@ export const PosPage: React.FC = () => {
               >
                 {t('pos.all_categories', 'Todos')} ({products.length})
               </button>
+              {promoProductsCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedCategory('ofertas')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+                    selectedCategory === 'ofertas'
+                      ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-sm'
+                      : 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-300 border border-orange-200 dark:border-orange-800 hover:border-orange-400'
+                  }`}
+                >
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>Ofertas ({promoProductsCount})</span>
+                </button>
+              )}
               {categories.map((c) => {
                 const count = products.filter((p) => p.category_id === c.id).length;
                 return (
@@ -1561,6 +1634,19 @@ export const PosPage: React.FC = () => {
                           <Eye className="w-3.5 h-3.5" />
                         </button>
 
+                        {/* Badge de Oferta o Combo */}
+                        {isProductPromo(product) && (
+                          <span
+                            className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-lg text-[9px] font-black uppercase text-white shadow ${
+                              isComboProduct(product)
+                                ? 'bg-gradient-to-r from-violet-600 to-fuchsia-600'
+                                : 'bg-gradient-to-r from-orange-500 to-rose-600'
+                            }`}
+                          >
+                            {getPromoBadgeLabel(product)}
+                          </span>
+                        )}
+
                         {/* Indicador de en carrito flotante */}
                         {inCartItem && (
                           <span className="absolute top-2 right-2 bg-emerald-600 text-white text-[11px] font-black px-2 py-0.5 rounded-full shadow-lg flex items-center gap-1 animate-pulse">
@@ -1608,16 +1694,42 @@ export const PosPage: React.FC = () => {
                           Calc m²
                         </button>
                       )}
-                      {product.description && (
-                        <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-1 mt-1" title={product.description}>
-                          {product.description}
-                        </p>
-                      )}
+                      {(() => {
+                        const promoInfo = getPromoDetailText(product);
+                        const cleanDesc = stripComboTag(product.description);
+                        return (
+                          <>
+                            {promoInfo && (
+                              <p className="text-[10px] font-black text-orange-600 dark:text-orange-400 line-clamp-2 mt-1">
+                                {promoInfo}
+                              </p>
+                            )}
+                            {cleanDesc && !isComboProduct(product) && (
+                              <p className="text-[11px] text-slate-500 dark:text-zinc-400 line-clamp-1 mt-1" title={cleanDesc}>
+                                {cleanDesc}
+                              </p>
+                            )}
+                          </>
+                        );
+                      })()}
 
-                      {/* Precio Destacado */}
-                      <p className="text-lg font-black text-slate-950 dark:text-white mt-1">
-                        {formatCurrency(product.sale_price, currency)}
-                      </p>
+                      {/* Precio Destacado (con descuento si aplica) */}
+                      <div className="flex items-baseline gap-1.5 flex-wrap mt-1">
+                        {isProductPromo(product) && (product.promo_type || 'discount') === 'discount' ? (
+                          <>
+                            <span className="text-lg font-black text-orange-600 dark:text-orange-400">
+                              {formatCurrency(getEffectiveUnitPrice(product), currency)}
+                            </span>
+                            <span className="text-xs text-slate-400 line-through font-bold">
+                              {formatCurrency(product.sale_price, currency)}
+                            </span>
+                          </>
+                        ) : (
+                          <span className="text-lg font-black text-slate-950 dark:text-white">
+                            {formatCurrency(getEffectiveUnitPrice(product), currency)}
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     {/* Botones de Acción al pie de la tarjeta (Compactos y ajustados al contenedor) */}
@@ -1920,7 +2032,7 @@ export const PosPage: React.FC = () => {
                         {item.variant?.size && <span className="text-purple-400 font-bold"> {item.variant.size}</span>}
                       </span>
                       <span className="text-[10px] font-bold text-slate-400">
-                        {formatCurrency(item.product.sale_price, currency)} c/u
+                        {formatCurrency(getEffectiveUnitPrice(item.product), currency)} c/u
                       </span>
                     </div>
 
@@ -1950,7 +2062,7 @@ export const PosPage: React.FC = () => {
                       {formatCurrency(
                         item.weightKg
                           ? item.product.sale_price * item.weightKg
-                          : item.product.sale_price * item.quantity,
+                          : getPromoItemSubtotal(item.product, item.quantity),
                         currency
                       )}
                     </span>

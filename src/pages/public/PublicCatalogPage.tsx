@@ -65,7 +65,7 @@ interface ProductItem {
   is_promo?: boolean;
   promo_price?: number | null;
   promo_label?: string | null;
-  promo_type?: 'discount' | 'nxm' | 'gift' | null;
+  promo_type?: 'discount' | 'nxm' | 'gift' | 'combo' | null;
   promo_buy_qty?: number | null;
   promo_get_qty?: number | null;
   promo_gift_product_id?: string | null;
@@ -75,15 +75,20 @@ interface ProductItem {
 const isProductPromo = (p: ProductItem): boolean => {
   if (!p.is_promo) return false;
   const t = p.promo_type || 'discount';
+  if (t === 'combo') return true;
   if (t === 'nxm') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 2);
   if (t === 'gift') return Boolean(p.promo_buy_qty && p.promo_get_qty && p.promo_buy_qty >= 1);
   return Boolean(p.promo_price != null && Number(p.promo_price) > 0 && Number(p.promo_price) < Number(p.sale_price));
 };
 
-const getEffectiveUnitPrice = (p: ProductItem): number =>
-  isProductPromo(p) && (p.promo_type || 'discount') === 'discount'
+const getEffectiveUnitPrice = (p: ProductItem): number => {
+  if (p.promo_type === 'combo' && p.promo_price != null && Number(p.promo_price) > 0) {
+    return Number(p.promo_price);
+  }
+  return isProductPromo(p) && (p.promo_type || 'discount') === 'discount'
     ? Number(p.promo_price)
     : Number(p.sale_price);
+};
 
 const getItemSubtotal = (p: ProductItem, qty: number): number => {
   if (!isProductPromo(p)) return Number(p.sale_price) * qty;
@@ -104,6 +109,10 @@ const getGiftCount = (p: ProductItem, qty: number): number => {
 
 const getPromoDetailText = (p: ProductItem): string | null => {
   if (!isProductPromo(p)) return null;
+  if (p.promo_type === 'combo') {
+    const clean = (p.description || '').replace(/\[COMBO_ITEMS:(\[.*?\])\]/, '').trim();
+    return clean || 'Combo Especial';
+  }
   if (p.promo_type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
     return `Lleva ${p.promo_buy_qty}, paga ${p.promo_get_qty}`;
   }
