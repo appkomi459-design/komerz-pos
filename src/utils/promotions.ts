@@ -20,6 +20,7 @@ export interface PromoLikeProduct {
 }
 
 const COMBO_TAG_REGEX = /\[COMBO_ITEMS:(\[.*?\])\]/;
+const COMBO_GIFTS_REGEX = /\[COMBO_GIFTS:(\[.*?\])\]/;
 
 export function parseComboItems(description?: string | null): ComboComponentItem[] {
   if (!description) return [];
@@ -40,20 +41,73 @@ export function parseComboItems(description?: string | null): ComboComponentItem
   }
 }
 
-export function stripComboTag(description?: string | null): string {
-  if (!description) return '';
-  return description.replace(COMBO_TAG_REGEX, '').trim();
+export function parseComboGifts(
+  description?: string | null,
+  fallbackGiftId?: string | null,
+  fallbackGiftName?: string | null,
+): ComboComponentItem[] {
+  if (description) {
+    const m = description.match(COMBO_GIFTS_REGEX);
+    if (m && m[1]) {
+      try {
+        const parsed = JSON.parse(m[1]);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const valid = parsed
+            .filter((x) => x && typeof x.id === 'string' && typeof x.name === 'string')
+            .map((x) => ({
+              id: x.id,
+              name: x.name,
+              qty: Math.max(1, Number(x.qty) || 1),
+            }));
+          if (valid.length > 0) return valid;
+        }
+      } catch {
+        // Fallback below
+      }
+    }
+  }
+  if (fallbackGiftName || fallbackGiftId) {
+    return [
+      {
+        id: fallbackGiftId || 'gift',
+        name: fallbackGiftName || 'Regalo',
+        qty: 1,
+      },
+    ];
+  }
+  return [];
 }
 
-export function composeComboDescription(items: ComboComponentItem[], note?: string): string {
+export function stripComboTag(description?: string | null): string {
+  if (!description) return '';
+  return description.replace(COMBO_TAG_REGEX, '').replace(COMBO_GIFTS_REGEX, '').trim();
+}
+
+export function composeComboDescription(
+  items: ComboComponentItem[],
+  note?: string,
+  gifts?: ComboComponentItem[],
+): string {
   const cleanItems = items.map((i) => ({
     id: i.id,
     name: i.name,
     qty: Math.max(1, Number(i.qty) || 1),
   }));
+  const cleanGifts = (gifts || []).map((g) => ({
+    id: g.id,
+    name: g.name,
+    qty: Math.max(1, Number(g.qty) || 1),
+  }));
   const summary = cleanItems.map((i) => `${i.qty}x ${i.name}`).join(' + ');
-  const baseText = [note?.trim(), summary ? `Incluye: ${summary}` : ''].filter(Boolean).join(' · ');
-  return `${baseText} [COMBO_ITEMS:${JSON.stringify(cleanItems)}]`.trim();
+  const giftsSummary =
+    cleanGifts.length > 0
+      ? ` + 🎁 ${cleanGifts.map((g) => `${g.qty > 1 ? `${g.qty}x ` : ''}${g.name}`).join(' + ')} GRATIS`
+      : '';
+  const baseText = [note?.trim(), summary ? `Incluye: ${summary}${giftsSummary}` : '']
+    .filter(Boolean)
+    .join(' · ');
+  const giftsTag = cleanGifts.length > 0 ? ` [COMBO_GIFTS:${JSON.stringify(cleanGifts)}]` : '';
+  return `${baseText} [COMBO_ITEMS:${JSON.stringify(cleanItems)}]${giftsTag}`.trim();
 }
 
 export function isComboProduct(p: PromoLikeProduct): boolean {
@@ -99,8 +153,12 @@ export function getPromoDetailText(p: PromoLikeProduct): string | null {
   if (isComboProduct(p)) {
     const items = parseComboItems(p.description);
     const itemsText = items.length > 0 ? items.map((i) => `${i.qty}x ${i.name}`).join(' + ') : 'Combo Especial';
-    if (p.promo_gift_product_name) {
-      return `${itemsText} + 🎁 ${p.promo_gift_product_name} GRATIS`;
+    const gifts = parseComboGifts(p.description, p.promo_gift_product_id, p.promo_gift_product_name);
+    if (gifts.length > 0) {
+      const giftsText = gifts
+        .map((g) => `${g.qty > 1 ? `${g.qty}x ` : ''}${g.name}`)
+        .join(' + ');
+      return `${itemsText} + 🎁 ${giftsText} GRATIS`;
     }
     return itemsText;
   }

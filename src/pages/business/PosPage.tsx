@@ -60,6 +60,7 @@ import {
   isProductPromo,
   isComboProduct,
   parseComboItems,
+  parseComboGifts,
   stripComboTag,
   getEffectiveUnitPrice,
   getPromoItemSubtotal,
@@ -1012,15 +1013,22 @@ export const PosPage: React.FC = () => {
           total_price: lineTotal,
         });
 
-        // Si es un Combo, descontar el stock real de cada producto componente y su regalo si tiene
+        // Si es un Combo, descontar el stock real de cada producto componente y todos sus regalos
         if (isComboProduct(item.product)) {
           const comboParts = parseComboItems(item.product.description);
-          if (item.product.promo_gift_product_id) {
-            comboParts.push({
-              id: item.product.promo_gift_product_id,
-              name: item.product.promo_gift_product_name || 'Regalo',
-              qty: 1,
-            });
+          const comboGifts = parseComboGifts(
+            item.product.description,
+            item.product.promo_gift_product_id,
+            item.product.promo_gift_product_name,
+          );
+          for (const g of comboGifts) {
+            if (g.id && g.id !== 'gift') {
+              comboParts.push({
+                id: g.id,
+                name: g.name,
+                qty: g.qty,
+              });
+            }
           }
           for (const part of comboParts) {
             const compProd = products.find((p) => p.id === part.id);

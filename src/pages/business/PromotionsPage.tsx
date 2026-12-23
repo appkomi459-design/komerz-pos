@@ -80,7 +80,8 @@ export const PromotionsPage: React.FC = () => {
   const [comboImage, setComboImage] = useState<string | null>(null);
   const [comboSearch, setComboSearch] = useState('');
   const [comboItems, setComboItems] = useState<ComboComponentItem[]>([]);
-  const [comboGiftProductId, setComboGiftProductId] = useState('');
+  const [comboGifts, setComboGifts] = useState<ComboComponentItem[]>([]);
+  const [comboGiftDraftId, setComboGiftDraftId] = useState('');
   const [savingCombo, setSavingCombo] = useState(false);
   const [comboError, setComboError] = useState<string | null>(null);
 
@@ -447,7 +448,8 @@ export const PromotionsPage: React.FC = () => {
               setComboImage(null);
               setComboSearch('');
               setComboItems([]);
-              setComboGiftProductId('');
+              setComboGifts([]);
+              setComboGiftDraftId('');
               setComboError(null);
               setComboModalOpen(true);
             }}
@@ -784,7 +786,8 @@ export const PromotionsPage: React.FC = () => {
                             setComboImage(null);
                             setComboSearch('');
                             setComboItems([{ id: seedProd.id, name: seedProd.name, qty: 1 }]);
-                            setComboGiftProductId('');
+                            setComboGifts([]);
+                            setComboGiftDraftId('');
                             setComboError(null);
                             setComboModalOpen(true);
                             return;
@@ -1082,14 +1085,12 @@ export const PromotionsPage: React.FC = () => {
                     comboImage ||
                     products.find((p) => p.id === comboItems[0]?.id)?.image_url ||
                     null;
-                  const giftProd = comboGiftProductId
-                    ? products.find((p) => p.id === comboGiftProductId)
-                    : null;
+                  const firstGift = comboGifts[0] || null;
 
                   const { error: insertErr } = await supabase.from('products').insert({
                     business_id: activeBusiness.id,
                     name: comboName.trim(),
-                    description: composeComboDescription(comboItems),
+                    description: composeComboDescription(comboItems, undefined, comboGifts),
                     unit: 'Combo',
                     sku: `COMBO-${Math.floor(1000 + Math.random() * 9000)}`,
                     cost_price: Number(totalCost.toFixed(2)),
@@ -1102,8 +1103,8 @@ export const PromotionsPage: React.FC = () => {
                     promo_type: 'combo',
                     promo_price: Number(priceNum.toFixed(2)),
                     promo_label: 'COMBO',
-                    promo_gift_product_id: giftProd ? giftProd.id : null,
-                    promo_gift_product_name: giftProd ? giftProd.name : null,
+                    promo_gift_product_id: firstGift ? firstGift.id : null,
+                    promo_gift_product_name: firstGift ? firstGift.name : null,
                   });
                   if (insertErr) throw insertErr;
 
@@ -1290,17 +1291,36 @@ export const PromotionsPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Producto de regalo opcional con este combo */}
+                {/* Productos de regalo opcionales con este combo (1 o más regalos) */}
                 <div>
                   <label className="block text-xs font-black text-slate-700 dark:text-zinc-200 mb-1">
-                    🎁 Producto de Regalo con este Combo (Opcional)
+                    🎁 Productos de Regalo con este Combo (Opcional — puedes agregar varios)
                   </label>
                   <select
-                    value={comboGiftProductId}
-                    onChange={(e) => setComboGiftProductId(e.target.value)}
+                    value={comboGiftDraftId}
+                    onChange={(e) => {
+                      const gid = e.target.value;
+                      if (!gid) return;
+                      const prod = products.find((p) => p.id === gid);
+                      if (!prod) return;
+                      setComboGifts((prev) => {
+                        const existing = prev.find((g) => g.id === prod.id);
+                        if (existing) {
+                          return prev.map((g) =>
+                            g.id === prod.id ? { ...g, qty: g.qty + 1 } : g,
+                          );
+                        }
+                        return [...prev, { id: prod.id, name: prod.name, qty: 1 }];
+                      });
+                      setComboGiftDraftId('');
+                    }}
                     className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
                   >
-                    <option value="">Sin producto de regalo</option>
+                    <option value="">
+                      {comboGifts.length === 0
+                        ? '+ Seleccionar producto de regalo...'
+                        : '+ Agregar otro regalo adicional...'}
+                    </option>
                     {products
                       .filter((p) => !isComboProduct(p))
                       .map((p) => (
@@ -1309,6 +1329,64 @@ export const PromotionsPage: React.FC = () => {
                         </option>
                       ))}
                   </select>
+
+                  {comboGifts.length > 0 && (
+                    <div className="mt-2 space-y-1.5">
+                      {comboGifts.map((gift) => (
+                        <div
+                          key={gift.id}
+                          className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60"
+                        >
+                          <span className="text-xs font-black text-amber-900 dark:text-amber-200 truncate flex-1">
+                            🎁 {gift.name}
+                          </span>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setComboGifts((prev) =>
+                                  prev
+                                    .map((g) =>
+                                      g.id === gift.id ? { ...g, qty: g.qty - 1 } : g,
+                                    )
+                                    .filter((g) => g.qty > 0),
+                                )
+                              }
+                              className="w-6 h-6 rounded-lg bg-white dark:bg-zinc-800 border border-amber-200 dark:border-amber-700 text-xs font-black text-amber-900 dark:text-amber-200 flex items-center justify-center cursor-pointer"
+                            >
+                              -
+                            </button>
+                            <span className="text-xs font-black w-5 text-center text-amber-900 dark:text-amber-200">
+                              {gift.qty}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setComboGifts((prev) =>
+                                  prev.map((g) =>
+                                    g.id === gift.id ? { ...g, qty: g.qty + 1 } : g,
+                                  ),
+                                )
+                              }
+                              className="w-6 h-6 rounded-lg bg-white dark:bg-zinc-800 border border-amber-200 dark:border-amber-700 text-xs font-black text-amber-900 dark:text-amber-200 flex items-center justify-center cursor-pointer"
+                            >
+                              +
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setComboGifts((prev) => prev.filter((g) => g.id !== gift.id))
+                              }
+                              className="ml-1 p-1 rounded-lg text-rose-500 hover:bg-rose-100 dark:hover:bg-rose-900/40 cursor-pointer"
+                              title="Quitar regalo"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {comboError && (

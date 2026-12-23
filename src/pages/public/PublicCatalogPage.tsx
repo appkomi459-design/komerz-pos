@@ -112,8 +112,12 @@ const getGiftCount = (p: ProductItem, qty: number): number => {
 const getPromoDetailText = (p: ProductItem): string | null => {
   if (!isProductPromo(p)) return null;
   if (p.promo_type === 'combo') {
-    const clean = (p.description || '').replace(/\[COMBO_ITEMS:(\[.*?\])\]/, '').trim();
+    const clean = (p.description || '')
+      .replace(/\[COMBO_ITEMS:(\[.*?\])\]/, '')
+      .replace(/\[COMBO_GIFTS:(\[.*?\])\]/, '')
+      .trim();
     const base = clean || 'Combo Especial';
+    if (base.includes('🎁')) return base;
     return p.promo_gift_product_name ? `${base} + 🎁 ${p.promo_gift_product_name} GRATIS` : base;
   }
   if (p.promo_type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {

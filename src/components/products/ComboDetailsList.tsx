@@ -3,6 +3,7 @@ import { Package, Gift, Sparkles } from 'lucide-react';
 import {
   isComboProduct,
   parseComboItems,
+  parseComboGifts,
   stripComboTag,
   type PromoLikeProduct,
 } from '@/utils/promotions';
@@ -28,9 +29,11 @@ export const ComboDetailsList: React.FC<ComboDetailsListProps> = ({
   const comboItems = isCombo ? parseComboItems(product.description) : [];
 
   if (isCombo && comboItems.length > 0) {
-    const giftItem = product.promo_gift_product_id
-      ? allProducts.find((p) => p.id === product.promo_gift_product_id)
-      : null;
+    const comboGifts = parseComboGifts(
+      product.description,
+      product.promo_gift_product_id,
+      product.promo_gift_product_name,
+    );
 
     return (
       <div className="space-y-2">
@@ -69,29 +72,38 @@ export const ComboDetailsList: React.FC<ComboDetailsListProps> = ({
             );
           })}
 
-          {product.promo_gift_product_name && (
-            <div className="flex items-center gap-2.5 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60">
-              <div className="w-10 h-10 rounded-lg bg-white dark:bg-zinc-800 border border-amber-200 overflow-hidden flex items-center justify-center shrink-0">
-                {giftItem?.image_url ? (
-                  <img
-                    src={giftItem.image_url}
-                    alt={product.promo_gift_product_name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <Gift className="w-4 h-4 text-amber-500" />
-                )}
+          {comboGifts.map((gift, gIdx) => {
+            const giftProduct =
+              gift.id && gift.id !== 'gift'
+                ? allProducts.find((p) => p.id === gift.id)
+                : null;
+            return (
+              <div
+                key={`${gift.id}-${gIdx}`}
+                className="flex items-center gap-2.5 p-2 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-700/60"
+              >
+                <div className="w-10 h-10 rounded-lg bg-white dark:bg-zinc-800 border border-amber-200 overflow-hidden flex items-center justify-center shrink-0">
+                  {giftProduct?.image_url ? (
+                    <img
+                      src={giftProduct.image_url}
+                      alt={gift.name}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <Gift className="w-4 h-4 text-amber-500" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-amber-900 dark:text-amber-200 truncate">
+                    🎁 {gift.qty > 1 ? `${gift.qty}× ` : ''}{gift.name}
+                  </p>
+                  <span className="inline-block text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400">
+                    Regalo incluido GRATIS {gift.qty > 1 ? `(${gift.qty} unid.)` : ''}
+                  </span>
+                </div>
               </div>
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-black text-amber-900 dark:text-amber-200 truncate">
-                  🎁 {product.promo_gift_product_name}
-                </p>
-                <span className="inline-block text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400">
-                  Regalo incluido GRATIS
-                </span>
-              </div>
-            </div>
-          )}
+            );
+          })}
         </div>
       </div>
     );
