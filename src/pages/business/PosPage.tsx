@@ -27,6 +27,8 @@ import {
   Printer,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Camera,
   Eye,
   Monitor,
@@ -1326,6 +1328,7 @@ export const PosPage: React.FC = () => {
   // ---- BARCODE SCANNER (pistola USB / Bluetooth + cámara) ----
   const [scanResult, setScanResult] = useState<ScanResultData | null>(null);
   const scanTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const categoriesBarRef = useRef<HTMLDivElement | null>(null);
   const [cameraTarget, setCameraTarget] = useState<'pos' | 'create' | null>(null);
   const isCameraOpen = cameraTarget !== null;
 
@@ -1518,51 +1521,81 @@ export const PosPage: React.FC = () => {
             </button>
           </div>
 
-          {/* Barra de Filtro de Categorías y Ofertas */}
+          {/* Barra de Filtro de Categorías y Ofertas (Deslizable con flechas, rueda o tacto) */}
           {(categories.length > 0 || promoProductsCount > 0) && (
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+            <div className="flex items-center gap-1.5 min-w-0">
               <button
                 type="button"
-                onClick={() => setSelectedCategory('all')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-                  selectedCategory === 'all'
-                    ? 'bg-slate-950 text-white shadow-xs'
-                    : 'bg-white dark:bg-[#181615] text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:border-slate-300'
-                }`}
+                onClick={() =>
+                  categoriesBarRef.current?.scrollBy({ left: -220, behavior: 'smooth' })
+                }
+                className="w-7 h-7 rounded-xl bg-white dark:bg-[#181615] border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
+                title="Deslizar categorías a la izquierda"
               >
-                {t('pos.all_categories', 'Todos')} ({products.length})
+                <ChevronLeft className="w-4 h-4" />
               </button>
-              {promoProductsCount > 0 && (
+              <div
+                ref={categoriesBarRef}
+                onWheel={(e) => {
+                  if (categoriesBarRef.current && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+                    categoriesBarRef.current.scrollLeft += e.deltaY;
+                  }
+                }}
+                className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-none scroll-smooth"
+              >
                 <button
                   type="button"
-                  onClick={() => setSelectedCategory('ofertas')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap flex items-center gap-1 ${
-                    selectedCategory === 'ofertas'
-                      ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-sm'
-                      : 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-300 border border-orange-200 dark:border-orange-800 hover:border-orange-400'
+                  onClick={() => setSelectedCategory('all')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                    selectedCategory === 'all'
+                      ? 'bg-slate-950 text-white shadow-xs'
+                      : 'bg-white dark:bg-[#181615] text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:border-slate-300'
                   }`}
                 >
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>Ofertas ({promoProductsCount})</span>
+                  {t('pos.all_categories', 'Todos')} ({products.length})
                 </button>
-              )}
-              {categories.map((c) => {
-                const count = products.filter((p) => p.category_id === c.id).length;
-                return (
+                {promoProductsCount > 0 && (
                   <button
-                    key={c.id}
                     type="button"
-                    onClick={() => setSelectedCategory(c.id)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap ${
-                      selectedCategory === c.id
-                        ? 'bg-slate-950 text-white shadow-xs'
-                        : 'bg-white dark:bg-[#181615] text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:border-slate-300'
+                    onClick={() => setSelectedCategory('ofertas')}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                      selectedCategory === 'ofertas'
+                        ? 'bg-gradient-to-r from-orange-500 to-rose-600 text-white shadow-sm'
+                        : 'bg-orange-50 dark:bg-orange-950/40 text-orange-600 dark:text-orange-300 border border-orange-200 dark:border-orange-800 hover:border-orange-400'
                     }`}
                   >
-                    {c.name} ({count})
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>Ofertas ({promoProductsCount})</span>
                   </button>
-                );
-              })}
+                )}
+                {categories.map((c) => {
+                  const count = products.filter((p) => p.category_id === c.id).length;
+                  return (
+                    <button
+                      key={c.id}
+                      type="button"
+                      onClick={() => setSelectedCategory(c.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                        selectedCategory === c.id
+                          ? 'bg-slate-950 text-white shadow-xs'
+                          : 'bg-white dark:bg-[#181615] text-slate-600 dark:text-zinc-400 border border-slate-200 dark:border-zinc-800 hover:border-slate-300'
+                      }`}
+                    >
+                      {c.name} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  categoriesBarRef.current?.scrollBy({ left: 220, behavior: 'smooth' })
+                }
+                className="w-7 h-7 rounded-xl bg-white dark:bg-[#181615] border border-slate-200 dark:border-zinc-800 text-slate-600 dark:text-zinc-300 hover:bg-slate-100 dark:hover:bg-zinc-800 flex items-center justify-center shrink-0 shadow-2xs cursor-pointer"
+                title="Deslizar categorías a la derecha"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
             </div>
           )}
 
