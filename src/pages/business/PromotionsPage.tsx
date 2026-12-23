@@ -60,6 +60,7 @@ export const PromotionsPage: React.FC = () => {
   const [comboImage, setComboImage] = useState<string | null>(null);
   const [comboSearch, setComboSearch] = useState('');
   const [comboItems, setComboItems] = useState<ComboComponentItem[]>([]);
+  const [comboGiftProductId, setComboGiftProductId] = useState('');
   const [savingCombo, setSavingCombo] = useState(false);
   const [comboError, setComboError] = useState<string | null>(null);
 
@@ -380,6 +381,7 @@ export const PromotionsPage: React.FC = () => {
               setComboImage(null);
               setComboSearch('');
               setComboItems([]);
+              setComboGiftProductId('');
               setComboError(null);
               setComboModalOpen(true);
             }}
@@ -585,12 +587,13 @@ export const PromotionsPage: React.FC = () => {
 
               <div className="p-5 space-y-4">
                 {/* Pestañas de Tipo de Oferta */}
-                <div className="grid grid-cols-3 gap-1.5 bg-slate-100 dark:bg-zinc-800 p-1 rounded-2xl">
+                <div className="grid grid-cols-4 gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-2xl">
                   {(
                     [
                       { id: 'discount', label: 'Descuento', icon: Percent },
                       { id: 'nxm', label: '2x1 / 3x1', icon: Flame },
                       { id: 'gift', label: 'Regalo', icon: Gift },
+                      { id: 'combo', label: 'Combo', icon: Sparkles },
                     ] as const
                   ).map((tab) => {
                     const Icon = tab.icon;
@@ -600,7 +603,20 @@ export const PromotionsPage: React.FC = () => {
                         key={tab.id}
                         type="button"
                         onClick={() => {
-                          setPromoType(tab.id);
+                          if (tab.id === 'combo' && modalProduct) {
+                            const seedProd = modalProduct;
+                            setModalProduct(null);
+                            setComboName(`Combo ${seedProd.name}`);
+                            setComboPrice(String(seedProd.sale_price || ''));
+                            setComboImage(null);
+                            setComboSearch('');
+                            setComboItems([{ id: seedProd.id, name: seedProd.name, qty: 1 }]);
+                            setComboGiftProductId('');
+                            setComboError(null);
+                            setComboModalOpen(true);
+                            return;
+                          }
+                          setPromoType(tab.id as PromoType);
                           setModalError(null);
                           if (tab.id === 'discount') setPromoLabel('OFERTA');
                           if (tab.id === 'nxm') {
@@ -614,7 +630,7 @@ export const PromotionsPage: React.FC = () => {
                             setPromoLabel('2 + 1 GRATIS');
                           }
                         }}
-                        className={`py-2 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        className={`py-2 px-1.5 rounded-xl text-[11px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer ${
                           active
                             ? 'bg-white dark:bg-zinc-900 text-orange-600 dark:text-orange-400 shadow-xs'
                             : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-white'
@@ -893,6 +909,9 @@ export const PromotionsPage: React.FC = () => {
                     comboImage ||
                     products.find((p) => p.id === comboItems[0]?.id)?.image_url ||
                     null;
+                  const giftProd = comboGiftProductId
+                    ? products.find((p) => p.id === comboGiftProductId)
+                    : null;
 
                   const { error: insertErr } = await supabase.from('products').insert({
                     business_id: activeBusiness.id,
@@ -910,6 +929,8 @@ export const PromotionsPage: React.FC = () => {
                     promo_type: 'combo',
                     promo_price: Number(priceNum.toFixed(2)),
                     promo_label: 'COMBO',
+                    promo_gift_product_id: giftProd ? giftProd.id : null,
+                    promo_gift_product_name: giftProd ? giftProd.name : null,
                   });
                   if (insertErr) throw insertErr;
 
@@ -1094,6 +1115,27 @@ export const PromotionsPage: React.FC = () => {
                         </button>
                       ))}
                   </div>
+                </div>
+
+                {/* Producto de regalo opcional con este combo */}
+                <div>
+                  <label className="block text-xs font-black text-slate-700 dark:text-zinc-200 mb-1">
+                    🎁 Producto de Regalo con este Combo (Opcional)
+                  </label>
+                  <select
+                    value={comboGiftProductId}
+                    onChange={(e) => setComboGiftProductId(e.target.value)}
+                    className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+                  >
+                    <option value="">Sin producto de regalo</option>
+                    {products
+                      .filter((p) => !isComboProduct(p))
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          🎁 {p.name} ({formatCurrency(p.sale_price, currency)})
+                        </option>
+                      ))}
+                  </select>
                 </div>
 
                 {comboError && (

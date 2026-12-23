@@ -1008,9 +1008,16 @@ export const PosPage: React.FC = () => {
           total_price: lineTotal,
         });
 
-        // Si es un Combo, descontar el stock real de cada producto componente
+        // Si es un Combo, descontar el stock real de cada producto componente y su regalo si tiene
         if (isComboProduct(item.product)) {
           const comboParts = parseComboItems(item.product.description);
+          if (item.product.promo_gift_product_id) {
+            comboParts.push({
+              id: item.product.promo_gift_product_id,
+              name: item.product.promo_gift_product_name || 'Regalo',
+              qty: 1,
+            });
+          }
           for (const part of comboParts) {
             const compProd = products.find((p) => p.id === part.id);
             if (!compProd) continue;

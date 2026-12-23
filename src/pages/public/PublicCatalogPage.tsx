@@ -111,7 +111,8 @@ const getPromoDetailText = (p: ProductItem): string | null => {
   if (!isProductPromo(p)) return null;
   if (p.promo_type === 'combo') {
     const clean = (p.description || '').replace(/\[COMBO_ITEMS:(\[.*?\])\]/, '').trim();
-    return clean || 'Combo Especial';
+    const base = clean || 'Combo Especial';
+    return p.promo_gift_product_name ? `${base} + 🎁 ${p.promo_gift_product_name} GRATIS` : base;
   }
   if (p.promo_type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
     return `Lleva ${p.promo_buy_qty}, paga ${p.promo_get_qty}`;

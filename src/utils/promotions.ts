@@ -98,10 +98,11 @@ export function getPromoItemSubtotal(p: PromoLikeProduct, qty: number): number {
 export function getPromoDetailText(p: PromoLikeProduct): string | null {
   if (isComboProduct(p)) {
     const items = parseComboItems(p.description);
-    if (items.length > 0) {
-      return items.map((i) => `${i.qty}x ${i.name}`).join(' + ');
+    const itemsText = items.length > 0 ? items.map((i) => `${i.qty}x ${i.name}`).join(' + ') : 'Combo Especial';
+    if (p.promo_gift_product_name) {
+      return `${itemsText} + 🎁 ${p.promo_gift_product_name} GRATIS`;
     }
-    return 'Combo Especial';
+    return itemsText;
   }
   if (!isProductPromo(p)) return null;
   if (p.promo_type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
