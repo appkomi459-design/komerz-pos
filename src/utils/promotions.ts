@@ -118,3 +118,67 @@ export function getPromoBadgeLabel(p: PromoLikeProduct): string {
   if (isComboProduct(p)) return p.promo_label || 'COMBO';
   return p.promo_label || 'OFERTA';
 }
+
+export async function recordComboPickupEntry(
+  supabaseClient: any,
+  params: {
+    businessId: string;
+    branchId?: string | null;
+    branchName?: string;
+    saleId?: string | null;
+    userId?: string | null;
+    sellerName?: string;
+    customerName?: string;
+    orderRef: string;
+    product: PromoLikeProduct & { id: string };
+    qty: number;
+    lineTotal: number;
+    channel: 'POS' | 'QR Mesa' | 'QR WhatsApp' | 'Envío';
+    specs?: string | null;
+    markDelivered?: boolean;
+  }
+): Promise<void> {
+  if (!isComboProduct(params.product)) return;
+  const detailSummary = getPromoDetailText(params.product) || params.product.name;
+  const cleanSpecs = (params.specs || '').trim();
+  const itemsSummary = [
+    `${params.qty}x ${params.product.name} (${detailSummary})`,
+    cleanSpecs ? `Esp.: ${cleanSpecs}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  const sellerLabel = (params.sellerName || 'Caja').trim();
+  const branchLabel = (params.branchName || 'Sucursal Principal').trim();
+  const nowIso = new Date().toISOString();
+
+  try {
+    await supabaseClient.from('deliveries').insert({
+      business_id: params.businessId,
+      branch_id: params.branchId || null,
+      sale_id: params.saleId || null,
+      user_id: params.userId || null,
+      delivery_number: `CMB-${params.orderRef}`,
+      customer_name: (params.customerName || 'Consumidor Final').trim(),
+      delivery_address: branchLabel,
+      transport_type: 'COMBO_PICKUP',
+      driver_name: sellerLabel,
+      vehicle_plate: params.markDelivered ? sellerLabel : null,
+      items_summary: itemsSummary,
+      order_total: Number(Number(params.lineTotal || 0).toFixed(2)),
+      payment_status: 'paid',
+      status: params.markDelivered ? 'delivered' : 'pending',
+      delivered_at: params.markDelivered ? nowIso : null,
+      notes: JSON.stringify({
+        combo_id: params.product.id,
+        combo_name: params.product.name,
+        qty: params.qty,
+        branch_id: params.branchId || 'main',
+        branch_name: branchLabel,
+        seller_name: sellerLabel,
+        channel: params.channel,
+        specs: cleanSpecs || undefined,
+      }),
+    });
+  } catch {}
+}

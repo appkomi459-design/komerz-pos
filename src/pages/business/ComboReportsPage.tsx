@@ -44,6 +44,8 @@ interface ParsedComboMeta {
   branch_id?: string;
   branch_name?: string;
   seller_name?: string;
+  channel?: string;
+  specs?: string;
 }
 
 const parseMeta = (notes?: string | null): ParsedComboMeta => {
@@ -151,6 +153,8 @@ export const ComboReportsPage: React.FC = () => {
         const deliveredBy = r.status === 'delivered' ? (r.vehicle_plate || sellerName).trim() : '';
         const comboName = meta.combo_name || (r.items_summary || 'Combo').split(' (')[0];
         const qty = Math.max(1, Number(meta.qty) || 1);
+        const channel = meta.channel || 'POS';
+        const specs = meta.specs || '';
 
         return {
           ...r,
@@ -160,6 +164,8 @@ export const ComboReportsPage: React.FC = () => {
           deliveredBy,
           comboName,
           qty,
+          channel,
+          specs,
         };
       })
       .filter((r) => {
@@ -576,6 +582,9 @@ export const ComboReportsPage: React.FC = () => {
                       </span>
                       <span className="px-2 py-0.5 rounded bg-violet-100 text-violet-700 text-[10px] font-black">
                         {r.branchName}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-sky-100 text-sky-700 text-[10px] font-black">
+                        {r.channel}
                       </span>
                       <span className="text-[10px] font-bold text-slate-500">
                         {new Date(r.created_at).toLocaleString('es-BO', {

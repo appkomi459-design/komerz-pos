@@ -26,6 +26,7 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { SaleInvoiceModal, type InvoiceModalSale } from '@/components/sales/SaleInvoiceModal';
 import { formatCurrency } from '@/utils/formatters';
+import { isComboProduct, recordComboPickupEntry } from '@/utils/promotions';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 import { PhoneWithFlag } from '@/components/common/PhoneWithFlag';
 import { openInvoiceWhatsApp } from '@/utils/invoiceShare';
@@ -385,7 +386,7 @@ export const CatalogOrdersPage: React.FC = () => {
 
         const { data: prod } = await supabase
           .from('products')
-          .select('stock')
+          .select('id, name, sale_price, stock, description, is_promo, promo_type, promo_price, promo_label, promo_gift_product_name')
           .eq('id', item.product_id)
           .single();
 
@@ -396,6 +397,32 @@ export const CatalogOrdersPage: React.FC = () => {
               stock: Math.max(0, Number(prod.stock || 0) - Number(item.quantity)),
             })
             .eq('id', item.product_id);
+
+          if (isComboProduct(prod)) {
+            const sellerLabel =
+              (user?.user_metadata?.full_name as string) ||
+              (user?.email ? user.email.split('@')[0] : 'Caja');
+            const branchLabel = (activeMembership as any)?.branch?.name || mainBranch?.name || 'Sucursal Principal';
+            const specMatch = String(item.name || '').match(/\((.+)\)$/);
+            const itemSpecs = [specMatch ? specMatch[1] : '', payTarget.customer_note]
+              .filter(Boolean)
+              .join(' · ');
+            await recordComboPickupEntry(supabase, {
+              businessId: activeBusiness.id,
+              branchId: activeMembership?.branch_id || mainBranch?.id || null,
+              branchName: branchLabel,
+              saleId: saleData.id,
+              userId: user?.id || null,
+              sellerName: sellerLabel,
+              customerName: payTarget.customer_name || 'Cliente Catálogo',
+              orderRef: invoiceNumber,
+              product: prod,
+              qty: Number(item.quantity || 1),
+              lineTotal: Number(item.price) * Number(item.quantity),
+              channel: 'QR WhatsApp',
+              specs: itemSpecs || null,
+            });
+          }
         }
       }
 

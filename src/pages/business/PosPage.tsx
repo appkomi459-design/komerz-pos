@@ -65,6 +65,7 @@ import {
   getPromoItemSubtotal,
   getPromoDetailText,
   getPromoBadgeLabel,
+  recordComboPickupEntry,
 } from '@/utils/promotions';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import {
@@ -1040,37 +1041,32 @@ export const PosPage: React.FC = () => {
             }
           }
 
-          // Registrar entrega pendiente del combo por sucursal
-          try {
-            const branchLabel =
-              isSecondaryBranch && activeBranchId
-                ? (activeMembership as any)?.branch?.name || 'Sucursal Asignada'
-                : mainBranch?.name || 'Sucursal Principal';
-            const detailSummary = getPromoDetailText(item.product) || item.product.name;
-            await supabase.from('deliveries').insert({
-              business_id: activeBusiness.id,
-              branch_id: activeBranchId || mainBranch?.id || null,
-              sale_id: saleData.id,
-              user_id: user?.id || null,
-              delivery_number: `CMB-${invoiceNumber}`,
-              customer_name: customerName || 'Consumidor Final',
-              delivery_address: branchLabel,
-              transport_type: 'COMBO_PICKUP',
-              driver_name: sellerDisplayName,
-              items_summary: `${item.quantity}x ${item.product.name} (${detailSummary})`,
-              order_total: lineTotal,
-              payment_status: 'paid',
-              status: 'pending',
-              notes: JSON.stringify({
-                combo_id: item.product.id,
-                combo_name: item.product.name,
-                qty: item.quantity,
-                branch_id: activeBranchId || mainBranch?.id || 'main',
-                branch_name: branchLabel,
-                seller_name: sellerDisplayName,
-              }),
-            });
-          } catch {}
+          // Registrar entrega pendiente del combo por sucursal (POS o QR Mesa)
+          const branchLabel =
+            isSecondaryBranch && activeBranchId
+              ? (activeMembership as any)?.branch?.name || 'Sucursal Asignada'
+              : mainBranch?.name || 'Sucursal Principal';
+          const itemSpecs = [
+            item.notes,
+            item.variant ? [item.variant.size, item.variant.color].filter(Boolean).join(' ') : '',
+          ]
+            .filter(Boolean)
+            .join(' · ');
+          await recordComboPickupEntry(supabase, {
+            businessId: activeBusiness.id,
+            branchId: activeBranchId || mainBranch?.id || null,
+            branchName: branchLabel,
+            saleId: saleData.id,
+            userId: user?.id || null,
+            sellerName: sellerDisplayName,
+            customerName: customerName || 'Consumidor Final',
+            orderRef: invoiceNumber,
+            product: item.product,
+            qty: item.quantity,
+            lineTotal,
+            channel: activeClientOrderId ? 'QR Mesa' : 'POS',
+            specs: itemSpecs || null,
+          });
         }
 
         // Reduce stock in branch_stocks (sucursal secundaria) or products (sucursal principal)

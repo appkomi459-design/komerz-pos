@@ -28,6 +28,7 @@ import { appNotify } from '@/utils/appNotify';
 import { formatDate } from '@/utils/formatters';
 import { getBusinessShippingConfig } from '@/utils/businessShipping';
 import { isSecondaryBranchSession, upsertBranchStock } from '@/utils/branchStock';
+import { isComboProduct, recordComboPickupEntry } from '@/utils/promotions';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 
 export interface DeliveryRecord {
@@ -432,6 +433,12 @@ export const DeliveriesPage: React.FC = () => {
                   total_price: Number(item.price || 0) * Number(item.quantity || 1),
                 });
 
+                const { data: prod } = await supabase
+                  .from('products')
+                  .select('id, name, sale_price, stock, description, is_promo, promo_type, promo_price, promo_label, promo_gift_product_name')
+                  .eq('id', item.product_id)
+                  .maybeSingle();
+
                 if (isSecondaryBranch && activeBranchId) {
                   const { data: bs } = await supabase
                     .from('branch_stocks')
@@ -447,20 +454,39 @@ export const DeliveriesPage: React.FC = () => {
                       stock: Math.max(0, Number(bs.stock || 0) - Number(item.quantity || 1)),
                     });
                   }
-                } else {
-                  const { data: prod } = await supabase
+                } else if (prod) {
+                  await supabase
                     .from('products')
-                    .select('stock')
-                    .eq('id', item.product_id)
-                    .maybeSingle();
-                  if (prod) {
-                    await supabase
-                      .from('products')
-                      .update({
-                        stock: Math.max(0, Number(prod.stock || 0) - Number(item.quantity || 1)),
-                      })
-                      .eq('id', item.product_id);
-                  }
+                    .update({
+                      stock: Math.max(0, Number(prod.stock || 0) - Number(item.quantity || 1)),
+                    })
+                    .eq('id', item.product_id);
+                }
+
+                if (prod && isComboProduct(prod)) {
+                  const sellerLabel =
+                    d.driver_name ||
+                    (user?.email ? user.email.split('@')[0] : 'Repartidor');
+                  const specMatch = String(item.name || '').match(/\((.+)\)$/);
+                  const itemSpecs = [specMatch ? specMatch[1] : '', order.customer_note, d.notes]
+                    .filter(Boolean)
+                    .join(' · ');
+                  await recordComboPickupEntry(supabase, {
+                    businessId: activeBusiness.id,
+                    branchId: d.branch_id || activeBranchId || null,
+                    branchName: mainBranch?.name || 'Sucursal Principal',
+                    saleId: saleData.id,
+                    userId: user?.id || d.user_id || null,
+                    sellerName: sellerLabel,
+                    customerName: d.customer_name || 'Cliente Envío',
+                    orderRef: invoiceNumber,
+                    product: prod,
+                    qty: Number(item.quantity || 1),
+                    lineTotal: Number(item.price || 0) * Number(item.quantity || 1),
+                    channel: 'Envío',
+                    specs: itemSpecs || null,
+                    markDelivered: true,
+                  });
                 }
               }
 
