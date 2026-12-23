@@ -39,6 +39,7 @@ import { PurchasesPage }         from '@/pages/business/PurchasesPage';
 import { CashPage }              from '@/pages/business/CashPage';
 import { ExpensesPage }          from '@/pages/business/ExpensesPage';
 import { ReportsPage }           from '@/pages/business/ReportsPage';
+import { ComboReportsPage }      from '@/pages/business/ComboReportsPage';
 import { EmployeesPage }         from '@/pages/business/EmployeesPage';
 import { SellerReportsPage }     from '@/pages/business/SellerReportsPage';
 import { BranchesPage }          from '@/pages/business/BranchesPage';
@@ -245,6 +246,7 @@ export const AppRoutes: React.FC = () => (
       <Route path="cash"         element={<CashPage />} />
       <Route path="expenses"     element={<ExpensesPage />} />
       <Route path="reports"      element={<ReportsPage />} />
+      <Route path="combo-reports" element={<ComboReportsPage />} />
       <Route path="employees"    element={<EmployeesPage />} />
       <Route path="stock-control" element={<BranchStockControlPage />} />
       <Route path="seller-reports" element={<SellerReportsPage />} />

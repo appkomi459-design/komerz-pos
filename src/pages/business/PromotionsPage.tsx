@@ -51,7 +51,7 @@ interface ComboDeliveryRow {
 
 export const PromotionsPage: React.FC = () => {
   const { activeBusiness, currentRole, activeMembership, mainBranch } = useBusiness();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const isCashier = currentRole === 'cashier';
   const [products, setProducts] = useState<Product[]>([]);
   const [comboDeliveries, setComboDeliveries] = useState<ComboDeliveryRow[]>([]);
@@ -135,9 +135,10 @@ export const PromotionsPage: React.FC = () => {
     try {
       setMarkingDeliveryId(row.id);
       const nowIso = new Date().toISOString();
+      const delivererName = profile?.full_name || (user?.email ? user.email.split('@')[0] : 'Caja');
       const { error } = await supabase
         .from('deliveries')
-        .update({ status: 'delivered', delivered_at: nowIso })
+        .update({ status: 'delivered', delivered_at: nowIso, vehicle_plate: delivererName })
         .eq('id', row.id);
       if (error) throw error;
       setComboDeliveries((prev) =>
