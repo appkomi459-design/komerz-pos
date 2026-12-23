@@ -49,6 +49,7 @@ import { PlanLimitModal } from '@/components/subscription/PlanLimitModal';
 import { appNotify } from '@/utils/appNotify';
 import { getBusinessUnitConfig } from '@/utils/businessUnits';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
+import { ComboDetailsList } from '@/components/products/ComboDetailsList';
 import {
   composeProductVariantsDescription,
   parseProductVariants,
@@ -1530,10 +1531,8 @@ export const ProductsPage: React.FC = () => {
             </div>
 
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 text-xs">
-              <span className="block text-[10px] font-black uppercase text-slate-400 mb-1">Descripción / Detalles</span>
-              <p className="font-bold text-slate-800 dark:text-zinc-200">
-                {detailProduct.description?.trim() ? detailProduct.description : 'Sin descripción adicional registrada.'}
-              </p>
+              <span className="block text-[10px] font-black uppercase text-slate-400 mb-1.5">Descripción / Detalles</span>
+              <ComboDetailsList product={detailProduct} allProducts={products} />
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 text-xs">

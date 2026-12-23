@@ -10,6 +10,8 @@ import {
   getColorSwatchHex,
   formatSelectedVariantGroupsLabel,
 } from '@/utils/clothingVariants';
+import { ComboDetailsList } from '@/components/products/ComboDetailsList';
+import { isComboProduct } from '@/utils/promotions';
 import {
   Store,
   Phone,
@@ -1440,6 +1442,9 @@ export const PublicCatalogPage: React.FC = () => {
               )}
 
               {(() => {
+                if (isComboProduct(detailProduct)) {
+                  return <ComboDetailsList product={detailProduct} allProducts={products} />;
+                }
                 const pv = parseProductVariants(detailProduct.description);
                 const activeGroups = ALL_VARIANT_GROUPS.filter((g) => (pv.groups[g.key]?.length || 0) > 0);
                 return (
