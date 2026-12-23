@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency } from '@/utils/formatters';
 import {
   composeComboDescription,
@@ -34,9 +35,28 @@ interface ToastState {
   message: string;
 }
 
+interface ComboDeliveryRow {
+  id: string;
+  delivery_number: string;
+  customer_name: string;
+  delivery_address: string;
+  driver_name?: string | null;
+  items_summary?: string | null;
+  order_total: number;
+  status: string;
+  branch_id?: string | null;
+  created_at: string;
+  delivered_at?: string | null;
+}
+
 export const PromotionsPage: React.FC = () => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, currentRole, activeMembership, mainBranch } = useBusiness();
+  const { user } = useAuth();
+  const isCashier = currentRole === 'cashier';
   const [products, setProducts] = useState<Product[]>([]);
+  const [comboDeliveries, setComboDeliveries] = useState<ComboDeliveryRow[]>([]);
+  const [deliveryFilter, setDeliveryFilter] = useState<'pending' | 'delivered' | 'all'>('pending');
+  const [markingDeliveryId, setMarkingDeliveryId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'promo'>('all');
@@ -86,6 +106,20 @@ export const PromotionsPage: React.FC = () => {
 
       if (error) throw error;
       setProducts((data || []) as Product[]);
+
+      let delivQuery = supabase
+        .from('deliveries')
+        .select('id, delivery_number, customer_name, delivery_address, driver_name, items_summary, order_total, status, branch_id, created_at, delivered_at')
+        .eq('business_id', activeBusiness.id)
+        .eq('transport_type', 'COMBO_PICKUP')
+        .order('created_at', { ascending: false })
+        .limit(120);
+
+      if (isCashier && activeMembership?.branch_id && mainBranch?.id && activeMembership.branch_id !== mainBranch.id) {
+        delivQuery = delivQuery.eq('branch_id', activeMembership.branch_id);
+      }
+      const { data: delivData } = await delivQuery;
+      setComboDeliveries((delivData || []) as ComboDeliveryRow[]);
     } catch (err: any) {
       showToast('error', err?.message || 'Error al cargar productos');
     } finally {
@@ -96,6 +130,37 @@ export const PromotionsPage: React.FC = () => {
   useEffect(() => {
     fetchProducts();
   }, [activeBusiness?.id]);
+
+  const handleMarkComboDelivered = async (row: ComboDeliveryRow) => {
+    try {
+      setMarkingDeliveryId(row.id);
+      const nowIso = new Date().toISOString();
+      const { error } = await supabase
+        .from('deliveries')
+        .update({ status: 'delivered', delivered_at: nowIso })
+        .eq('id', row.id);
+      if (error) throw error;
+      setComboDeliveries((prev) =>
+        prev.map((d) => (d.id === row.id ? { ...d, status: 'delivered', delivered_at: nowIso } : d))
+      );
+      showToast('success', `Combo ${row.delivery_number} marcado como entregado.`);
+    } catch (err: any) {
+      showToast('error', err?.message || 'No se pudo marcar como entregado.');
+    } finally {
+      setMarkingDeliveryId(null);
+    }
+  };
+
+  const pendingComboDeliveriesCount = useMemo(
+    () => comboDeliveries.filter((d) => d.status !== 'delivered').length,
+    [comboDeliveries]
+  );
+
+  const visibleComboDeliveries = useMemo(() => {
+    if (deliveryFilter === 'pending') return comboDeliveries.filter((d) => d.status !== 'delivered');
+    if (deliveryFilter === 'delivered') return comboDeliveries.filter((d) => d.status === 'delivered');
+    return comboDeliveries;
+  }, [comboDeliveries, deliveryFilter]);
 
   const promoCount = useMemo(
     () => products.filter((p) => p.is_promo).length,
@@ -430,6 +495,113 @@ export const PromotionsPage: React.FC = () => {
           <p className="text-[10px] text-emerald-100 font-bold mt-0.5">Se aplican directo en WhatsApp</p>
         </div>
       </div>
+
+      {/* Control de Entrega de Combos (visible si hay combos o entregas registradas) */}
+      {(comboDeliveries.length > 0 || products.some(isComboProduct)) && (
+        <div className="bg-white dark:bg-[#181615] rounded-2xl border border-violet-200 dark:border-violet-900/50 p-4 space-y-3 shadow-xs">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-violet-600" />
+                <span>Control de Entrega de Combos por Sucursal</span>
+                {pendingComboDeliveriesCount > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black">
+                    {pendingComboDeliveriesCount} pendiente{pendingComboDeliveriesCount === 1 ? '' : 's'}
+                  </span>
+                )}
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+                Marca cada combo vendido cuando sea entregado al cliente; queda registrado en el reporte diario por sucursal.
+              </p>
+            </div>
+            <div className="flex items-center gap-1 bg-slate-100 dark:bg-zinc-800 p-1 rounded-xl self-start">
+              {(
+                [
+                  { id: 'pending', label: `Pendientes (${pendingComboDeliveriesCount})` },
+                  { id: 'delivered', label: `Entregados (${comboDeliveries.length - pendingComboDeliveriesCount})` },
+                  { id: 'all', label: 'Todos' },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setDeliveryFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-black cursor-pointer transition-all ${
+                    deliveryFilter === tab.id
+                      ? 'bg-violet-600 text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-zinc-300'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {visibleComboDeliveries.length === 0 ? (
+            <div className="py-6 text-center text-xs font-bold text-slate-400 border border-dashed border-slate-200 dark:border-zinc-800 rounded-xl">
+              {deliveryFilter === 'pending'
+                ? 'No hay combos pendientes de entrega en este momento.'
+                : 'Aún no hay registros en esta vista.'}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              {visibleComboDeliveries.slice(0, 12).map((row) => {
+                const isDelivered = row.status === 'delivered';
+                return (
+                  <div
+                    key={row.id}
+                    className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                      isDelivered
+                        ? 'bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200 dark:border-emerald-900/50'
+                        : 'bg-amber-50/50 dark:bg-amber-950/15 border-amber-200 dark:border-amber-900/50'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-slate-900 text-white">
+                          {row.delivery_number}
+                        </span>
+                        <span className="text-[10px] font-black px-2 py-0.5 rounded bg-violet-100 text-violet-700">
+                          {row.delivery_address || 'Sucursal Principal'}
+                        </span>
+                        <span className="text-[10px] font-bold text-slate-400">
+                          {new Date(row.created_at).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' })}
+                        </span>
+                      </div>
+                      <p className="text-xs font-black text-slate-900 dark:text-white truncate">
+                        {row.items_summary || 'Combo'}
+                      </p>
+                      <p className="text-[10px] text-slate-500 truncate">
+                        Cliente: {row.customer_name} · Vendedor: {row.driver_name || user?.email?.split('@')[0] || 'Caja'} ·{' '}
+                        <strong className="text-slate-700 dark:text-zinc-200">
+                          {formatCurrency(row.order_total, currency)}
+                        </strong>
+                      </p>
+                    </div>
+
+                    {isDelivered ? (
+                      <span className="px-2.5 py-1.5 rounded-xl bg-emerald-600 text-white text-[10px] font-black flex items-center gap-1 shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Entregado
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={markingDeliveryId === row.id}
+                        onClick={() => handleMarkComboDelivered(row)}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black flex items-center gap-1 shadow-xs cursor-pointer shrink-0 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>{markingDeliveryId === row.id ? 'Marcando...' : 'Marcar Entregado'}</span>
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Filtros y buscador */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white dark:bg-[#181615] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800">

@@ -177,7 +177,10 @@ export const DeliveriesPage: React.FC = () => {
         .order('created_at', { ascending: false });
 
       if (error) throw error;
-      setDeliveries((data || []) as DeliveryRecord[]);
+      const onlyShipping = ((data || []) as DeliveryRecord[]).filter(
+        (d) => d.transport_type !== 'COMBO_PICKUP'
+      );
+      setDeliveries(onlyShipping);
     } catch (err) {
       console.error('Error cargando envíos:', err);
     } finally {

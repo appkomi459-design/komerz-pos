@@ -30,8 +30,9 @@ import { useBusiness } from '@/contexts/BusinessContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
-import { formatDate } from '@/utils/formatters';
-import type { Sale, Purchase, Expense, Product } from '@/types';
+import { formatDate, formatCurrency } from '@/utils/formatters';
+import { isProductPromo, isComboProduct, getPromoBadgeLabel } from '@/utils/promotions';
+import type { Sale, Purchase, Expense, Product, Branch } from '@/types';
 import { useLanguage } from '@/contexts/LanguageContext';
 
 interface ExtendedSaleItem {
@@ -50,6 +51,7 @@ export const ReportsPage: React.FC = () => {
 
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState<'today' | 'week' | 'month' | 'last_month' | 'all'>('month');
+  const [selectedBranchId, setSelectedBranchId] = useState<string>('all');
 
   // Datos cargados
   const [sales, setSales] = useState<Sale[]>([]);
@@ -57,6 +59,8 @@ export const ReportsPage: React.FC = () => {
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [comboDeliveries, setComboDeliveries] = useState<any[]>([]);
 
   /* ─────────────────────────── Carga de datos ─────────────────────────── */
   const fetchData = useCallback(async () => {
@@ -64,7 +68,7 @@ export const ReportsPage: React.FC = () => {
     try {
       setLoading(true);
 
-      const [salesRes, itemsRes, purchasesRes, expensesRes, productsRes] = await Promise.all([
+      const [salesRes, itemsRes, purchasesRes, expensesRes, productsRes, branchesRes, comboDelivRes] = await Promise.all([
         supabase
           .from('sales')
           .select('*, customer:customers(*)')
@@ -90,6 +94,17 @@ export const ReportsPage: React.FC = () => {
           .from('products')
           .select('*')
           .eq('business_id', activeBusiness.id),
+        supabase
+          .from('branches')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .order('is_main', { ascending: false }),
+        supabase
+          .from('deliveries')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .eq('transport_type', 'COMBO_PICKUP')
+          .order('created_at', { ascending: false }),
       ]);
 
       if (salesRes.data) setSales(salesRes.data as Sale[]);
@@ -97,6 +112,8 @@ export const ReportsPage: React.FC = () => {
       if (purchasesRes.data) setPurchases(purchasesRes.data as Purchase[]);
       if (expensesRes.data) setExpenses(expensesRes.data as Expense[]);
       if (productsRes.data) setProducts(productsRes.data as Product[]);
+      if (branchesRes.data) setBranches(branchesRes.data as Branch[]);
+      if (comboDelivRes.data) setComboDeliveries(comboDelivRes.data);
     } catch (err) {
       console.error('Error cargando reportes:', err);
     } finally {
@@ -134,9 +151,14 @@ export const ReportsPage: React.FC = () => {
   const filteredSales = useMemo(() => {
     return sales.filter((s) => {
       const d = new Date(s.created_at);
-      return d >= dateRange.startDate && d <= dateRange.endDate;
+      if (d < dateRange.startDate || d > dateRange.endDate) return false;
+      if (selectedBranchId !== 'all') {
+        const sBranch = (s as any).branch_id || branches.find((b) => b.is_main)?.id || 'main';
+        if (sBranch !== selectedBranchId) return false;
+      }
+      return true;
     });
-  }, [sales, dateRange]);
+  }, [sales, dateRange, selectedBranchId, branches]);
 
   const filteredPurchases = useMemo(() => {
     return purchases.filter((p) => {
@@ -157,6 +179,79 @@ export const ReportsPage: React.FC = () => {
     const validSaleIds = new Set(filteredSales.map((s) => s.id));
     return saleItems.filter((item) => validSaleIds.has(item.sale_id));
   }, [filteredSales, saleItems]);
+
+  /* ─────────────────── Reporte de Combos y Ofertas por Sucursal ───────── */
+  const promoAndComboStats = useMemo(() => {
+    const branchNameMap = new Map<string, string>();
+    branches.forEach((b) => branchNameMap.set(b.id, b.name));
+    const mainBranchId = branches.find((b) => b.is_main)?.id || 'main';
+
+    const promoMap = new Map<
+      string,
+      {
+        productId: string;
+        name: string;
+        badge: string;
+        isCombo: boolean;
+        qtySold: number;
+        revenue: number;
+        byBranch: Record<string, number>;
+      }
+    >();
+
+    const saleBranchMap = new Map<string, string>();
+    filteredSales.forEach((s) => {
+      const bId = (s as any).branch_id || mainBranchId;
+      saleBranchMap.set(s.id, bId);
+    });
+
+    filteredSaleItems.forEach((item) => {
+      const prod = item.product || products.find((p) => p.id === item.product_id);
+      if (!prod || !isProductPromo(prod)) return;
+      const bId = saleBranchMap.get(item.sale_id) || mainBranchId;
+      const bName = branchNameMap.get(bId) || 'Sucursal Principal';
+
+      const prev = promoMap.get(prod.id) || {
+        productId: prod.id,
+        name: prod.name,
+        badge: getPromoBadgeLabel(prod),
+        isCombo: isComboProduct(prod),
+        qtySold: 0,
+        revenue: 0,
+        byBranch: {},
+      };
+      const q = Number(item.quantity || 0);
+      prev.qtySold += q;
+      prev.revenue += Number(item.total_price || 0);
+      prev.byBranch[bName] = (prev.byBranch[bName] || 0) + q;
+      promoMap.set(prod.id, prev);
+    });
+
+    const filteredDeliveries = comboDeliveries.filter((d) => {
+      const dt = new Date(d.created_at);
+      if (dt < dateRange.startDate || dt > dateRange.endDate) return false;
+      if (selectedBranchId !== 'all' && (d.branch_id || mainBranchId) !== selectedBranchId) return false;
+      return true;
+    });
+
+    const deliveredCount = filteredDeliveries.filter((d) => d.status === 'delivered').length;
+    const pendingCount = filteredDeliveries.filter((d) => d.status !== 'delivered').length;
+
+    const rows = Array.from(promoMap.values()).sort((a, b) => b.qtySold - a.qtySold);
+    const totalComboQty = rows.filter((r) => r.isCombo).reduce((s, r) => s + r.qtySold, 0);
+    const totalPromoQty = rows.reduce((s, r) => s + r.qtySold, 0);
+    const totalPromoRevenue = rows.reduce((s, r) => s + r.revenue, 0);
+
+    return {
+      rows,
+      totalComboQty,
+      totalPromoQty,
+      totalPromoRevenue,
+      deliveredCount,
+      pendingCount,
+      totalDeliveryOrders: filteredDeliveries.length,
+    };
+  }, [filteredSaleItems, filteredSales, products, branches, comboDeliveries, dateRange, selectedBranchId]);
 
   /* ─────────────────── Métricas Financieras Consolidadas ──────────────── */
   const financialSummary = useMemo(() => {
@@ -409,12 +504,28 @@ export const ReportsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Selector de Período */}
+      {/* Selector de Período y Sucursal */}
       <div className="flex items-center justify-between bg-white dark:bg-zinc-900 p-1.5 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex-wrap gap-2 print:hidden">
-        <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 dark:text-zinc-500 px-3 flex items-center gap-1.5">
-          <Calendar className="w-3.5 h-3.5 text-indigo-500" />
-          <span>{t('common.date', 'Período')}:</span>
-        </span>
+        <div className="flex items-center gap-2 flex-wrap px-2">
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-400 dark:text-zinc-500 flex items-center gap-1.5">
+            <Calendar className="w-3.5 h-3.5 text-indigo-500" />
+            <span>{t('common.date', 'Período')}:</span>
+          </span>
+          {branches.length > 0 && (
+            <select
+              value={selectedBranchId}
+              onChange={(e) => setSelectedBranchId(e.target.value)}
+              className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-black text-slate-800 dark:text-zinc-100 focus:outline-none cursor-pointer"
+            >
+              <option value="all">Todas las sucursales</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} {b.is_main ? '(Principal)' : ''}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
 
         <div className="flex items-center gap-1 flex-wrap">
           {[
@@ -685,6 +796,82 @@ export const ReportsPage: React.FC = () => {
           </Card>
         </div>
       </div>
+
+      {/* ======================================================== */}
+      {/* SECCIÓN 3B: COMBOS Y OFERTAS VENDIDAS POR SUCURSAL       */}
+      {/* ======================================================== */}
+      <Card className="p-5 rounded-2xl border border-violet-200/70 dark:border-violet-900/40 bg-white dark:bg-zinc-900 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-zinc-200 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-violet-600" />
+              <span>Reporte de Combos y Ofertas por Sucursal</span>
+            </h3>
+            <p className="text-[10px] text-slate-400 mt-0.5">
+              Cantidad vendida y estado de entrega de combos y promociones en el período seleccionado
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-2.5 py-1 rounded-xl bg-violet-50 dark:bg-violet-950/40 border border-violet-200 dark:border-violet-800 text-violet-700 dark:text-violet-300 text-[11px] font-black">
+              Combos vendidos: {promoAndComboStats.totalComboQty}
+            </span>
+            <span className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-black">
+              Entregados: {promoAndComboStats.deliveredCount}
+            </span>
+            <span className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-[11px] font-black">
+              Pendientes: {promoAndComboStats.pendingCount}
+            </span>
+          </div>
+        </div>
+
+        {promoAndComboStats.rows.length === 0 ? (
+          <div className="py-8 text-center text-xs font-bold text-slate-400 border border-dashed border-slate-200 dark:border-zinc-800 rounded-xl">
+            No se registraron ventas de combos u ofertas en este período/sucursal.
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {promoAndComboStats.rows.map((r) => (
+              <div
+                key={r.productId}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200/70 dark:border-zinc-700/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[9px] font-black uppercase text-white ${
+                        r.isCombo ? 'bg-violet-600' : 'bg-orange-500'
+                      }`}
+                    >
+                      {r.badge}
+                    </span>
+                    <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                      {r.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 mt-1">
+                    {Object.entries(r.byBranch).map(([bName, qty]) => (
+                      <span
+                        key={bName}
+                        className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300"
+                      >
+                        {bName}: {qty} unid.
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="text-left sm:text-right shrink-0">
+                  <div className="text-sm font-black font-mono text-violet-600 dark:text-violet-400">
+                    {r.qtySold} vend.
+                  </div>
+                  <div className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 font-mono">
+                    {formatCurrency(r.revenue, activeBusiness?.currency || 'BOB')}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
 
       {/* ======================================================== */}
       {/* SECCIÓN 4: HORARIOS PICO DE VENTA                       */}
