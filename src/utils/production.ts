@@ -27,11 +27,12 @@ export interface ProductionRunRecord {
   created_at: string;
 }
 
-const FORMULA_TAG_REGEX = /\[PROD_FORMULA:(\{.*?\})\]/;
+const FORMULA_BLOCK_REGEX = /\[PROD_FORMULA\]([\s\S]*?)\[\/PROD_FORMULA\]/;
+const FORMULA_TAG_LEGACY_REGEX = /\[PROD_FORMULA:(\{.*\})\]/;
 
 export function parseProductFormula(description?: string | null): ProductFormulaData | null {
   if (!description) return null;
-  const m = description.match(FORMULA_TAG_REGEX);
+  const m = description.match(FORMULA_BLOCK_REGEX) || description.match(FORMULA_TAG_LEGACY_REGEX);
   if (!m || !m[1]) return null;
   try {
     const parsed = JSON.parse(m[1]);
@@ -57,7 +58,10 @@ export function parseProductFormula(description?: string | null): ProductFormula
 
 export function stripFormulaTag(description?: string | null): string {
   if (!description) return '';
-  return description.replace(FORMULA_TAG_REGEX, '').trim();
+  return description
+    .replace(FORMULA_BLOCK_REGEX, '')
+    .replace(FORMULA_TAG_LEGACY_REGEX, '')
+    .trim();
 }
 
 export function composeDescriptionWithFormula(
@@ -78,7 +82,7 @@ export function composeDescriptionWithFormula(
     })),
     ...(formula.notes?.trim() ? { notes: formula.notes.trim() } : {}),
   };
-  return `${cleanBase} [PROD_FORMULA:${JSON.stringify(cleanFormula)}]`.trim();
+  return `${cleanBase} [PROD_FORMULA]${JSON.stringify(cleanFormula)}[/PROD_FORMULA]`.trim();
 }
 
 export function loadProductionRuns(businessId: string): ProductionRunRecord[] {

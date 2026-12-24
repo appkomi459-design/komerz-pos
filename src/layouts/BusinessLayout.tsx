@@ -516,12 +516,6 @@ export const BusinessLayout: React.FC = () => {
               collapsible: true,
               items: [
                 {
-                  name: t('nav.production_purchases', 'Compras (Insumos)'),
-                  path: '/app/purchases',
-                  icon: ShoppingBag,
-                  activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white',
-                },
-                {
                   name: t('nav.production_formulas', 'Fórmulas / Recetas'),
                   path: '/app/formulas',
                   icon: FlaskConical,
