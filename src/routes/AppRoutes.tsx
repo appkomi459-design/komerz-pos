@@ -61,7 +61,8 @@ import { ContainersPage }        from '@/pages/business/ContainersPage';
 import { OrdersPage }            from '@/pages/business/OrdersPage';
 import { BranchStockControlPage } from '@/pages/business/BranchStockControlPage';
 import { ThemesPage }             from '@/pages/business/ThemesPage';
-import { TrashPage }             from '@/pages/business/TrashPage';
+import { TrashPage }              from '@/pages/business/TrashPage';
+import { ProductionPage }         from '@/pages/business/ProductionPage';
 
 // Super Admin Pages
 import { SuperAdminOverviewPage }      from '@/pages/superadmin/SuperAdminOverviewPage';
@@ -243,6 +244,8 @@ export const AppRoutes: React.FC = () => (
       <Route path="customer-sales"  element={<CustomerSalesPage />} />
       <Route path="suppliers"    element={<SuppliersPage />} />
       <Route path="purchases"    element={<PurchasesPage />} />
+      <Route path="formulas"     element={<ProductionPage defaultTab="formulas" />} />
+      <Route path="production"   element={<ProductionPage defaultTab="production" />} />
       <Route path="cash"         element={<CashPage />} />
       <Route path="expenses"     element={<ExpensesPage />} />
       <Route path="reports"      element={<ReportsPage />} />

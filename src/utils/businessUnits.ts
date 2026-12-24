@@ -149,6 +149,7 @@ export interface SpecializedModuleVisibility {
   bakeryOrders: boolean;
   butchery: boolean;
   containers: boolean;
+  production: boolean;
 }
 
 export function getSpecializedModulesForBusiness(businessType?: string | null): SpecializedModuleVisibility {
@@ -161,6 +162,14 @@ export function getSpecializedModulesForBusiness(businessType?: string | null): 
     bakeryOrders: kind === 'bakery',
     butchery: kind === 'butchery',
     containers: false,
+    production:
+      kind === 'bakery' ||
+      kind === 'restaurant' ||
+      kind === 'icecream' ||
+      kind === 'butchery' ||
+      kind === 'dermocosmetics' ||
+      kind === 'pharmacy' ||
+      kind === 'general',
   };
 }
 

@@ -49,6 +49,8 @@ import {
   PackageCheck,
   ClipboardList,
   Palette,
+  Factory,
+  FlaskConical,
 } from 'lucide-react';
 import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
 import { appNotify } from '@/utils/appNotify';
@@ -88,6 +90,7 @@ export const BusinessLayout: React.FC = () => {
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({
     sales_clients: false,
     purchases_catalog: false,
+    production_group: false,
     reports_team: false,
     settings_group: false,
   });
@@ -505,6 +508,35 @@ export const BusinessLayout: React.FC = () => {
           { name: t('nav.expenses', 'Gastos'), path: '/app/expenses', icon: TrendingDown, activeGradient: 'bg-gradient-to-r from-rose-600 to-rose-700 shadow-rose-600/30 text-white' },
         ],
       },
+      ...(getSpecializedModulesForBusiness(activeBusiness?.business_type).production
+        ? [
+            {
+              id: 'production_group',
+              title: t('nav.production_section', 'PRODUCCIÓN'),
+              collapsible: true,
+              items: [
+                {
+                  name: t('nav.production_purchases', 'Compras (Insumos)'),
+                  path: '/app/purchases',
+                  icon: ShoppingBag,
+                  activeGradient: 'bg-gradient-to-r from-[#00b09b] to-[#96c93d] shadow-emerald-600/30 text-white',
+                },
+                {
+                  name: t('nav.production_formulas', 'Fórmulas / Recetas'),
+                  path: '/app/formulas',
+                  icon: FlaskConical,
+                  activeGradient: 'bg-gradient-to-r from-violet-600 to-indigo-600 shadow-violet-600/30 text-white',
+                },
+                {
+                  name: t('nav.production_runs', 'Producción'),
+                  path: '/app/production',
+                  icon: Factory,
+                  activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white',
+                },
+              ],
+            },
+          ]
+        : []),
       {
         id: 'reports_team',
         title: t('nav.reports_team', 'REPORTES Y EQUIPO'),

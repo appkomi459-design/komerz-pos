@@ -80,7 +80,11 @@ export function parseComboGifts(
 
 export function stripComboTag(description?: string | null): string {
   if (!description) return '';
-  return description.replace(COMBO_TAG_REGEX, '').replace(COMBO_GIFTS_REGEX, '').trim();
+  return description
+    .replace(COMBO_TAG_REGEX, '')
+    .replace(COMBO_GIFTS_REGEX, '')
+    .replace(/\[PROD_FORMULA:(\{.*?\})\]/, '')
+    .trim();
 }
 
 export function composeComboDescription(
