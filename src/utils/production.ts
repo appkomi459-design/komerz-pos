@@ -27,6 +27,7 @@ export interface ProductionRunRecord {
   unit_cost: number;
   ingredients_used: FormulaIngredient[];
   notes?: string;
+  created_by_id?: string | null;
   created_by_name?: string;
   created_at: string;
 }
@@ -134,6 +135,7 @@ export async function saveProductionRunCloud(
         unit_cost: record.unit_cost,
         ingredients_used: record.ingredients_used,
         notes: record.notes || null,
+        created_by_id: record.created_by_id || userId || null,
         created_by_name: record.created_by_name || 'Usuario',
       },
     });
@@ -173,6 +175,7 @@ export async function loadAllProductionRuns(businessId: string): Promise<Product
           unit_cost: Number(d.unit_cost) || 0,
           ingredients_used: Array.isArray(d.ingredients_used) ? d.ingredients_used : [],
           notes: d.notes || undefined,
+          created_by_id: d.created_by_id || null,
           created_by_name: d.created_by_name || 'Usuario',
           created_at: row.created_at,
         } as ProductionRunRecord;

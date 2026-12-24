@@ -18,6 +18,8 @@ import {
   Layers,
   Sparkles,
   Building2,
+  Eye,
+  User,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -58,6 +60,9 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
   const currentBranchId = activeMembership?.branch_id || mainBranch?.id || null;
 
   const [branches, setBranches] = useState<Branch[]>([]);
+  const [branchMembers, setBranchMembers] = useState<
+    { userId: string; fullName: string; branchId: string | null; role: string }[]
+  >([]);
   const currentBranchName =
     branches.find((b) => b.id === currentBranchId)?.name ||
     mainBranch?.name ||
@@ -69,6 +74,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
   const [products, setProducts] = useState<Product[]>([]);
   const [runs, setRuns] = useState<ProductionRunRecord[]>([]);
   const [branchFilter, setBranchFilter] = useState<string>('all');
+  const [sellerFilter, setSellerFilter] = useState<string>('all');
+  const [detailRun, setDetailRun] = useState<ProductionRunRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
@@ -106,7 +113,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
     if (!activeBusiness?.id) return;
     setLoading(true);
     try {
-      const [{ data, error }, { data: branchesData }] = await Promise.all([
+      const [{ data, error }, { data: branchesData }, { data: membersData }] = await Promise.all([
         supabase
           .from('products')
           .select('*')
@@ -118,9 +125,39 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
           .select('*')
           .eq('business_id', activeBusiness.id)
           .order('is_main', { ascending: false }),
+        supabase
+          .from('business_members')
+          .select('user_id, role, branch_id, is_active')
+          .eq('business_id', activeBusiness.id)
+          .eq('is_active', true),
       ]);
       if (error) throw error;
       setBranches((branchesData || []) as Branch[]);
+
+      const mList = membersData || [];
+      const userIds = mList.map((m: any) => m.user_id).filter(Boolean);
+      const profilesById: Record<string, { full_name?: string | null; email?: string | null }> = {};
+      if (userIds.length > 0) {
+        const { data: profData } = await supabase
+          .from('profiles')
+          .select('id, full_name, email')
+          .in('id', userIds);
+        (profData || []).forEach((p: any) => {
+          profilesById[p.id] = p;
+        });
+      }
+      setBranchMembers(
+        mList.map((m: any) => {
+          const prof = profilesById[m.user_id];
+          return {
+            userId: m.user_id,
+            fullName: prof?.full_name || prof?.email || 'Vendedor',
+            branchId: m.branch_id || null,
+            role: m.role,
+          };
+        }),
+      );
+
       let loadedProducts = (data || []) as Product[];
 
       if (isSecondary && currentBranchId) {
@@ -177,6 +214,15 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
     );
   }, [formulaProducts, search]);
 
+  // Vendedores pertenecientes a la sucursal seleccionada en el filtro
+  const availableSellersForFilter = useMemo(() => {
+    if (branchFilter === 'all') return branchMembers;
+    return branchMembers.filter((m) => {
+      const effectiveBranchId = m.branchId || mainBranch?.id || null;
+      return effectiveBranchId === branchFilter;
+    });
+  }, [branchMembers, branchFilter, mainBranch?.id]);
+
   const filteredRuns = useMemo(() => {
     const q = search.trim().toLowerCase();
     return runs.filter((r) => {
@@ -185,6 +231,14 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
       }
       if (!isCashier && branchFilter !== 'all') {
         if ((r.branch_id || mainBranch?.id || '') !== branchFilter) return false;
+      }
+      if (!isCashier && sellerFilter !== 'all') {
+        const selectedSeller = branchMembers.find((m) => m.userId === sellerFilter);
+        const matchesId = r.created_by_id && r.created_by_id === sellerFilter;
+        const matchesName =
+          selectedSeller &&
+          (r.created_by_name || '').toLowerCase() === selectedSeller.fullName.toLowerCase();
+        if (!matchesId && !matchesName) return false;
       }
       if (!q) return true;
       return (
@@ -195,7 +249,17 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
         r.ingredients_used.some((i) => i.name.toLowerCase().includes(q))
       );
     });
-  }, [runs, search, isSecondary, currentBranchId, isCashier, branchFilter, mainBranch?.id]);
+  }, [
+    runs,
+    search,
+    isSecondary,
+    currentBranchId,
+    isCashier,
+    branchFilter,
+    sellerFilter,
+    branchMembers,
+    mainBranch?.id,
+  ]);
 
   // KPIs
   const totalUnitsProduced = useMemo(
@@ -452,6 +516,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
           unit: r.unit,
         })),
         notes: runNotes.trim() || undefined,
+        created_by_id: user?.id || null,
         created_by_name: profile?.full_name || user?.email || 'Usuario',
         created_at: new Date().toISOString(),
       };
@@ -585,19 +650,37 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {!isCashier && branches.length > 1 && activeTab === 'production' && (
-            <select
-              value={branchFilter}
-              onChange={(e) => setBranchFilter(e.target.value)}
-              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
-            >
-              <option value="all">Todas las sucursales</option>
-              {branches.map((b) => (
-                <option key={b.id} value={b.id}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
+          {!isCashier && activeTab === 'production' && (
+            <>
+              <select
+                value={branchFilter}
+                onChange={(e) => {
+                  setBranchFilter(e.target.value);
+                  setSellerFilter('all');
+                }}
+                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+              >
+                <option value="all">Todas las sucursales</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={sellerFilter}
+                onChange={(e) => setSellerFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+              >
+                <option value="all">Todos los vendedores</option>
+                {availableSellersForFilter.map((s) => (
+                  <option key={s.userId} value={s.userId}>
+                    {s.fullName}
+                  </option>
+                ))}
+              </select>
+            </>
           )}
           <div className="relative w-full sm:w-72">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -784,17 +867,141 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
                   {formatDate(run.created_at)} · Por: {run.created_by_name || 'Usuario'}
                 </p>
               </div>
-              <div className="text-left md:text-right shrink-0">
-                <p className="text-[10px] font-bold uppercase text-slate-400">Costo del lote</p>
-                <p className="text-sm font-black text-slate-900 dark:text-white">
-                  {formatCurrency(run.total_cost, currency)}
-                </p>
-                <p className="text-[11px] font-bold text-slate-500">
-                  {formatCurrency(run.unit_cost, currency)} / unid.
-                </p>
+              <div className="flex items-center gap-3 shrink-0">
+                <div className="text-left md:text-right">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Costo del lote</p>
+                  <p className="text-sm font-black text-slate-900 dark:text-white">
+                    {formatCurrency(run.total_cost, currency)}
+                  </p>
+                  <p className="text-[11px] font-bold text-slate-500">
+                    {formatCurrency(run.unit_cost, currency)} / unid.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailRun(run)}
+                  className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-amber-50 dark:hover:bg-amber-950/40 text-slate-600 hover:text-amber-600 dark:text-zinc-300 flex items-center justify-center transition-all cursor-pointer"
+                  title="Ver detalles de producción"
+                >
+                  <Eye className="w-4 h-4" />
+                </button>
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Modal: Detalles de Orden de Producción (Ojito) */}
+      {detailRun && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#181615] w-full max-w-lg rounded-3xl border border-slate-200 dark:border-zinc-800 shadow-2xl overflow-hidden">
+            <div className="p-5 border-b border-slate-100 dark:border-zinc-800 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-xl bg-amber-100 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center">
+                  <Eye className="w-5 h-5" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-black uppercase text-amber-600">
+                    Detalle de Producción · {detailRun.batch_code}
+                  </p>
+                  <h2 className="text-base font-black text-slate-900 dark:text-white">
+                    +{detailRun.units_produced} {detailRun.product_name}
+                  </h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDetailRun(null)}
+                className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 gap-2.5 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Sucursal</p>
+                  <p className="font-black text-slate-900 dark:text-white mt-0.5 flex items-center gap-1">
+                    <Building2 className="w-3.5 h-3.5 text-indigo-500" />
+                    {detailRun.branch_name || 'Sucursal Principal'}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Vendedor / Responsable</p>
+                  <p className="font-black text-slate-900 dark:text-white mt-0.5 flex items-center gap-1">
+                    <User className="w-3.5 h-3.5 text-emerald-500" />
+                    {detailRun.created_by_name || 'Usuario'}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Fecha y Hora</p>
+                  <p className="font-black text-slate-900 dark:text-white mt-0.5">
+                    {formatDate(detailRun.created_at)}
+                  </p>
+                </div>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800">
+                  <p className="text-[10px] font-bold uppercase text-slate-400">Costo Total / Unit.</p>
+                  <p className="font-black text-slate-900 dark:text-white mt-0.5">
+                    {formatCurrency(detailRun.total_cost, currency)} ({formatCurrency(detailRun.unit_cost, currency)}/u)
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-[10px] font-black uppercase text-slate-400">
+                  Insumos descontados ({detailRun.ingredients_used.length})
+                </p>
+                <div className="space-y-1.5 max-h-52 overflow-y-auto">
+                  {detailRun.ingredients_used.map((ing, idx) => {
+                    const matched = products.find((p) => p.id === ing.id);
+                    return (
+                      <div
+                        key={`${ing.id}-${idx}`}
+                        className="flex items-center justify-between gap-2.5 p-2.5 rounded-xl bg-slate-50 dark:bg-zinc-900/60 border border-slate-100 dark:border-zinc-800"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-8 h-8 rounded-lg bg-white dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 overflow-hidden flex items-center justify-center shrink-0">
+                            {matched?.image_url ? (
+                              <img
+                                src={matched.image_url}
+                                alt={ing.name}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <Package className="w-4 h-4 text-slate-400" />
+                            )}
+                          </div>
+                          <span className="text-xs font-black text-slate-900 dark:text-white truncate">
+                            {ing.name}
+                          </span>
+                        </div>
+                        <span className="text-xs font-black text-rose-600 shrink-0">
+                          -{ing.qty} {ing.unit || matched?.unit || 'u'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {detailRun.notes && (
+                <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200">
+                  <span className="font-black">Nota:</span> {detailRun.notes}
+                </div>
+              )}
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setDetailRun(null)}
+                  className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-black cursor-pointer"
+                >
+                  Cerrar
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
