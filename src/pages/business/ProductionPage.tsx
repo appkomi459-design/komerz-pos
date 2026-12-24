@@ -17,6 +17,7 @@ import {
   Clock,
   Layers,
   Sparkles,
+  Building2,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -24,31 +25,50 @@ import { useAuth } from '@/contexts/AuthContext';
 import { formatCurrency, formatDate } from '@/utils/formatters';
 import { appNotify } from '@/utils/appNotify';
 import {
+  isSecondaryBranchSession,
+  applyBranchStockOverlay,
+  upsertBranchStock,
+  type BranchStockRow,
+} from '@/utils/branchStock';
+import {
   parseProductFormula,
   composeDescriptionWithFormula,
   stripFormulaTag,
-  loadProductionRuns,
   saveProductionRun,
+  saveProductionRunCloud,
+  loadAllProductionRuns,
   type FormulaIngredient,
   type ProductFormulaData,
   type ProductionRunRecord,
 } from '@/utils/production';
 import { isComboProduct } from '@/utils/promotions';
-import type { Product } from '@/types';
+import type { Product, Branch } from '@/types';
 
 interface ProductionPageProps {
   defaultTab?: 'formulas' | 'production';
 }
 
 export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'formulas' }) => {
-  const { activeBusiness } = useBusiness();
+  const { activeBusiness, mainBranch, activeMembership, currentRole } = useBusiness();
   const { profile, user } = useAuth();
   const location = useLocation();
   const currency = activeBusiness?.currency || 'BOB';
+  const isCashier = currentRole === 'cashier';
+  const isSecondary = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
+  const currentBranchId = activeMembership?.branch_id || mainBranch?.id || null;
 
-  const [activeTab, setActiveTab] = useState<'formulas' | 'production'>(defaultTab);
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const currentBranchName =
+    branches.find((b) => b.id === currentBranchId)?.name ||
+    mainBranch?.name ||
+    'Sucursal Principal';
+
+  const [activeTab, setActiveTab] = useState<'formulas' | 'production'>(
+    isCashier ? 'production' : defaultTab,
+  );
   const [products, setProducts] = useState<Product[]>([]);
   const [runs, setRuns] = useState<ProductionRunRecord[]>([]);
+  const [branchFilter, setBranchFilter] = useState<string>('all');
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
 
@@ -86,15 +106,41 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
     if (!activeBusiness?.id) return;
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from('products')
-        .select('*')
-        .eq('business_id', activeBusiness.id)
-        .eq('is_active', true)
-        .order('name', { ascending: true });
+      const [{ data, error }, { data: branchesData }] = await Promise.all([
+        supabase
+          .from('products')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .eq('is_active', true)
+          .order('name', { ascending: true }),
+        supabase
+          .from('branches')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .order('is_main', { ascending: false }),
+      ]);
       if (error) throw error;
-      setProducts((data || []) as Product[]);
-      setRuns(loadProductionRuns(activeBusiness.id));
+      setBranches((branchesData || []) as Branch[]);
+      let loadedProducts = (data || []) as Product[];
+
+      if (isSecondary && currentBranchId) {
+        const { data: bsData } = await supabase
+          .from('branch_stocks')
+          .select('*')
+          .eq('business_id', activeBusiness.id)
+          .eq('branch_id', currentBranchId);
+        loadedProducts = applyBranchStockOverlay(
+          loadedProducts,
+          (bsData || []) as BranchStockRow[],
+          currentBranchId,
+          mainBranch?.id,
+          true,
+        );
+      }
+
+      setProducts(loadedProducts);
+      const allRuns = await loadAllProductionRuns(activeBusiness.id);
+      setRuns(allRuns);
     } catch (err) {
       console.error('Error cargando datos de producción:', err);
     } finally {
@@ -104,7 +150,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
 
   useEffect(() => {
     loadData();
-  }, [activeBusiness?.id]);
+  }, [activeBusiness?.id, currentBranchId, isSecondary]);
 
   // Productos que tienen fórmula configurada
   const formulaProducts = useMemo(() => {
@@ -133,14 +179,23 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
 
   const filteredRuns = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return runs;
-    return runs.filter(
-      (r) =>
+    return runs.filter((r) => {
+      if (isSecondary && currentBranchId && r.branch_id && r.branch_id !== currentBranchId) {
+        return false;
+      }
+      if (!isCashier && branchFilter !== 'all') {
+        if ((r.branch_id || mainBranch?.id || '') !== branchFilter) return false;
+      }
+      if (!q) return true;
+      return (
         r.product_name.toLowerCase().includes(q) ||
         r.batch_code.toLowerCase().includes(q) ||
-        r.ingredients_used.some((i) => i.name.toLowerCase().includes(q)),
-    );
-  }, [runs, search]);
+        (r.branch_name || '').toLowerCase().includes(q) ||
+        (r.created_by_name || '').toLowerCase().includes(q) ||
+        r.ingredients_used.some((i) => i.name.toLowerCase().includes(q))
+      );
+    });
+  }, [runs, search, isSecondary, currentBranchId, isCashier, branchFilter, mainBranch?.id]);
 
   // KPIs
   const totalUnitsProduced = useMemo(
@@ -332,36 +387,58 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
 
     setExecutingRun(true);
     try {
-      // 1. Descontar stock de cada materia prima / insumo en Supabase
+      // 1. Descontar stock de cada materia prima / insumo en la sucursal correspondiente
       for (const req of runPreview.requiredIngredients) {
         const currentProd = products.find((p) => p.id === req.id);
         if (!currentProd) continue;
         const nextStock = Math.max(0, Number((currentProd.stock - req.needed).toFixed(4)));
-        const { error: decErr } = await supabase
-          .from('products')
-          .update({ stock: nextStock })
-          .eq('id', currentProd.id);
-        if (decErr) throw decErr;
+        if (isSecondary && currentBranchId) {
+          await upsertBranchStock({
+            businessId: activeBusiness.id,
+            branchId: currentBranchId,
+            productId: currentProd.id,
+            stock: nextStock,
+            minStock: currentProd.min_stock,
+          });
+        } else {
+          const { error: decErr } = await supabase
+            .from('products')
+            .update({ stock: nextStock })
+            .eq('id', currentProd.id);
+          if (decErr) throw decErr;
+        }
       }
 
-      // 2. Sumar stock al producto terminado en Supabase
+      // 2. Sumar stock al producto terminado en la sucursal correspondiente
       const finished = selectedRunEntry.product;
       const nextFinishedStock = Number((finished.stock + runPreview.unitsProduced).toFixed(2));
-      const { error: incErr } = await supabase
-        .from('products')
-        .update({
+      if (isSecondary && currentBranchId) {
+        await upsertBranchStock({
+          businessId: activeBusiness.id,
+          branchId: currentBranchId,
+          productId: finished.id,
           stock: nextFinishedStock,
-          ...(runPreview.unitCost > 0 ? { cost_price: runPreview.unitCost } : {}),
-        })
-        .eq('id', finished.id);
-      if (incErr) throw incErr;
+          minStock: finished.min_stock,
+        });
+      } else {
+        const { error: incErr } = await supabase
+          .from('products')
+          .update({
+            stock: nextFinishedStock,
+            ...(runPreview.unitCost > 0 ? { cost_price: runPreview.unitCost } : {}),
+          })
+          .eq('id', finished.id);
+        if (incErr) throw incErr;
+      }
 
-      // 3. Registrar orden de producción en historial
+      // 3. Registrar orden de producción en historial local y en la nube (audit_logs) por sucursal
       const batchCode = `PROD-${Math.floor(1000 + Math.random() * 9000)}`;
       const record: ProductionRunRecord = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         business_id: activeBusiness.id,
         batch_code: batchCode,
+        branch_id: currentBranchId,
+        branch_name: currentBranchName,
         product_id: finished.id,
         product_name: finished.name,
         batches_count: runPreview.batches,
@@ -380,6 +457,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
       };
       const updatedRuns = saveProductionRun(activeBusiness.id, record);
       setRuns(updatedRuns);
+      await saveProductionRunCloud(record, user?.id);
 
       appNotify(
         `Producción ${batchCode} completada: +${runPreview.unitsProduced} ${finished.name}`,
@@ -410,6 +488,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
                 Compras → Fórmulas → Producción
               </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                <Building2 className="w-3 h-3" />
+                {currentBranchName}{isSecondary ? ' (Stock propio)' : ''}
+              </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
               Crea recetas con tus insumos y transforma materia prima en productos terminados descontando stock automáticamente.
@@ -418,21 +500,25 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Link
-            to="/app/purchases"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-black transition-all"
-          >
-            <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
-            Ir a Compras (Insumos)
-          </Link>
-          <button
-            type="button"
-            onClick={openNewFormulaModal}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Nueva Fórmula
-          </button>
+          {!isCashier && (
+            <>
+              <Link
+                to="/app/purchases"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-black transition-all"
+              >
+                <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
+                Ir a Compras (Insumos)
+              </Link>
+              <button
+                type="button"
+                onClick={openNewFormulaModal}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                Nueva Fórmula
+              </button>
+            </>
+          )}
           <button
             type="button"
             onClick={() => openRunProductionModal()}
@@ -498,19 +584,35 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
           </button>
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={
-              activeTab === 'formulas'
-                ? 'Buscar fórmula o ingrediente...'
-                : 'Buscar lote o producto...'
-            }
-            className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          {!isCashier && branches.length > 1 && activeTab === 'production' && (
+            <select
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-amber-500"
+            >
+              <option value="all">Todas las sucursales</option>
+              {branches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <div className="relative w-full sm:w-72">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={
+                activeTab === 'formulas'
+                  ? 'Buscar fórmula o ingrediente...'
+                  : 'Buscar lote, producto o sucursal...'
+              }
+              className="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-violet-500"
+            />
+          </div>
         </div>
       </div>
 
@@ -611,22 +713,26 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
                       <Play className="w-3.5 h-3.5" />
                       Producir
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditFormulaModal(product, formula)}
-                      className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer"
-                      title="Editar fórmula"
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteFormula(product)}
-                      className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 cursor-pointer"
-                      title="Eliminar fórmula"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {!isCashier && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => openEditFormulaModal(product, formula)}
+                          className="p-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 cursor-pointer"
+                          title="Editar fórmula"
+                        >
+                          <Edit3 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteFormula(product)}
+                          className="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/30 hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          title="Eliminar fórmula"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
               );
@@ -654,6 +760,10 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="px-2.5 py-0.5 rounded-lg bg-slate-900 dark:bg-zinc-800 text-white text-[11px] font-black">
                     {run.batch_code}
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-black">
+                    <Building2 className="w-3 h-3" />
+                    {run.branch_name || 'Sucursal Principal'}
                   </span>
                   <span className="text-sm font-black text-slate-900 dark:text-white">
                     +{run.units_produced} {run.product_name}

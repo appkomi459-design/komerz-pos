@@ -1,3 +1,5 @@
+import { supabase } from '@/integrations/supabase/client';
+
 export interface FormulaIngredient {
   id: string;
   name: string;
@@ -15,6 +17,8 @@ export interface ProductionRunRecord {
   id: string;
   business_id: string;
   batch_code: string;
+  branch_id?: string | null;
+  branch_name?: string | null;
   product_id: string;
   product_name: string;
   batches_count: number;
@@ -105,4 +109,86 @@ export function saveProductionRun(businessId: string, record: ProductionRunRecor
     } catch {}
   }
   return next;
+}
+
+export async function saveProductionRunCloud(
+  record: ProductionRunRecord,
+  userId?: string | null,
+): Promise<void> {
+  try {
+    await supabase.from('audit_logs').insert({
+      business_id: record.business_id,
+      user_id: userId || null,
+      action: 'PRODUCTION_RUN',
+      entity: 'products',
+      details: {
+        id: record.id,
+        batch_code: record.batch_code,
+        branch_id: record.branch_id || null,
+        branch_name: record.branch_name || 'Sucursal Principal',
+        product_id: record.product_id,
+        product_name: record.product_name,
+        batches_count: record.batches_count,
+        units_produced: record.units_produced,
+        total_cost: record.total_cost,
+        unit_cost: record.unit_cost,
+        ingredients_used: record.ingredients_used,
+        notes: record.notes || null,
+        created_by_name: record.created_by_name || 'Usuario',
+      },
+    });
+  } catch (err) {
+    console.warn('No se pudo guardar registro de producción en audit_logs:', err);
+  }
+}
+
+export async function loadAllProductionRuns(businessId: string): Promise<ProductionRunRecord[]> {
+  const localRuns = loadProductionRuns(businessId);
+  try {
+    const { data, error } = await supabase
+      .from('audit_logs')
+      .select('id, business_id, details, created_at')
+      .eq('business_id', businessId)
+      .eq('action', 'PRODUCTION_RUN')
+      .order('created_at', { ascending: false })
+      .limit(200);
+
+    if (error || !data) return localRuns;
+
+    const cloudRuns: ProductionRunRecord[] = data
+      .map((row: any) => {
+        const d = row.details || {};
+        if (!d.batch_code || !d.product_name) return null;
+        return {
+          id: d.id || row.id,
+          business_id: row.business_id,
+          batch_code: d.batch_code,
+          branch_id: d.branch_id || null,
+          branch_name: d.branch_name || 'Sucursal Principal',
+          product_id: d.product_id || '',
+          product_name: d.product_name,
+          batches_count: Number(d.batches_count) || 1,
+          units_produced: Number(d.units_produced) || 0,
+          total_cost: Number(d.total_cost) || 0,
+          unit_cost: Number(d.unit_cost) || 0,
+          ingredients_used: Array.isArray(d.ingredients_used) ? d.ingredients_used : [],
+          notes: d.notes || undefined,
+          created_by_name: d.created_by_name || 'Usuario',
+          created_at: row.created_at,
+        } as ProductionRunRecord;
+      })
+      .filter((x): x is ProductionRunRecord => x !== null);
+
+    const seen = new Set<string>();
+    const merged: ProductionRunRecord[] = [];
+    for (const r of [...cloudRuns, ...localRuns]) {
+      const key = `${r.batch_code}-${r.product_id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      merged.push(r);
+    }
+    return merged.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+  } catch {
+    return localRuns;
+  }
 }
