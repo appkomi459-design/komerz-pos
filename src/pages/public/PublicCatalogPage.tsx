@@ -537,29 +537,40 @@ export const PublicCatalogPage: React.FC = () => {
         </div>
       </nav>
 
-      {/* HERO BANNER PRINCIPAL CON PORTADA DEL NEGOCIO */}
-      <section className="relative overflow-hidden">
-        <div className="max-w-5xl mx-auto px-4 pt-4 pb-2">
-          <div className="relative rounded-3xl overflow-hidden min-h-[240px] sm:min-h-[300px] flex items-center p-6 sm:p-10 shadow-xl">
-            {business.cover_url ? (
+      {/* HERO BANNER PRINCIPAL CON PORTADA DEL NEGOCIO (ANCHO COMPLETO Y NÍTIDA) */}
+      <section className="relative w-full overflow-hidden">
+        <div className="relative w-full min-h-[270px] sm:min-h-[360px] lg:min-h-[410px] flex items-center py-8 sm:py-12">
+          {business.cover_url ? (
+            <>
               <img
                 src={business.cover_url}
                 alt={business.name}
-                className="absolute inset-0 w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover object-center"
               />
-            ) : (
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 45%, rgba(0,0,0,0.04) 100%)',
+                }}
+              />
+            </>
+          ) : (
+            <>
               <div
                 className="absolute inset-0"
                 style={{ background: theme.previewGradient }}
               />
-            )}
-            <div
-              className="absolute inset-0"
-              style={{ background: theme.heroOverlay }}
-            />
+              <div
+                className="absolute inset-0"
+                style={{ background: theme.heroOverlay }}
+              />
+            </>
+          )}
 
-            <div className="relative z-10 max-w-xl space-y-3.5">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs border border-white/25 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+          <div className="relative z-10 w-full max-w-5xl mx-auto px-5 sm:px-8">
+            <div className="max-w-xl space-y-3.5">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-black/30 backdrop-blur-xs border border-white/25 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
                 <span>Catálogo Oficial · {business.name}</span>
               </div>
@@ -568,7 +579,7 @@ export const PublicCatalogPage: React.FC = () => {
                 {heroHeadline}
               </h2>
 
-              <p className="text-xs sm:text-sm text-white/85 font-medium max-w-md">
+              <p className="text-xs sm:text-sm text-white/90 font-medium max-w-md drop-shadow-xs">
                 {theme.defaultSubheadline}
               </p>
 
@@ -586,7 +597,7 @@ export const PublicCatalogPage: React.FC = () => {
                     href={`https://wa.me/${business.phone.replace(/[^0-9]/g, '')}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-white/15 hover:bg-white/25 backdrop-blur-xs border border-white/25 text-white font-black text-xs transition-all"
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-2xl bg-black/30 hover:bg-black/45 backdrop-blur-xs border border-white/30 text-white font-black text-xs transition-all"
                   >
                     <Phone className="w-3.5 h-3.5" />
                     <span>WhatsApp</span>
@@ -595,7 +606,7 @@ export const PublicCatalogPage: React.FC = () => {
               </div>
 
               {business.address && (
-                <div className="flex items-center gap-1.5 text-[11px] text-white/80 font-medium pt-0.5">
+                <div className="flex items-center gap-1.5 text-[11px] text-white/85 font-medium pt-0.5 drop-shadow-xs">
                   <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
                   <span>
                     {business.address}
