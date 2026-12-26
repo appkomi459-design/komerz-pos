@@ -961,24 +961,35 @@ export const PublicCustomerScreenPage: React.FC = () => {
       {/* MODO 3: VITRINA TÁCTIL + CARRITO DE AUTOSERVICIO */}
       {!submittedOrderInfo && (visor.status === 'idle' || (visor.status === 'cart' && visor.items.length === 0)) && (
         <main className="flex-1 pt-4 space-y-5">
-          {/* PORTADA HERO DEL NEGOCIO (igual que QR Catálogo, nítida y sin recortar el mensaje) */}
-          <section className="relative rounded-3xl overflow-hidden min-h-[150px] sm:min-h-[190px] flex items-center p-5 sm:p-8 shadow-lg border border-sky-100">
+          {/* PORTADA HERO DEL NEGOCIO (ancho completo, nítida y sin filtro opaco) */}
+          <section className="relative -mx-4 sm:-mx-6 overflow-hidden min-h-[210px] sm:min-h-[260px] flex items-center px-5 sm:px-8 py-6 sm:py-9 shadow-md">
             {coverUrl ? (
-              <img
-                src={coverUrl}
-                alt={businessName}
-                className="absolute inset-0 w-full h-full object-cover object-center"
-              />
+              <>
+                <img
+                  src={coverUrl}
+                  alt={businessName}
+                  className="absolute inset-0 w-full h-full object-cover object-center"
+                />
+                <div
+                  className="absolute inset-0"
+                  style={{
+                    background:
+                      'linear-gradient(90deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 45%, rgba(0,0,0,0.04) 100%)',
+                  }}
+                />
+              </>
             ) : (
-              <div
-                className="absolute inset-0"
-                style={{ background: catalogTheme.previewGradient }}
-              />
+              <>
+                <div
+                  className="absolute inset-0"
+                  style={{ background: catalogTheme.previewGradient }}
+                />
+                <div
+                  className="absolute inset-0"
+                  style={{ background: catalogTheme.heroOverlay }}
+                />
+              </>
             )}
-            <div
-              className="absolute inset-0"
-              style={{ background: catalogTheme.heroOverlay }}
-            />
             <div className="relative z-10 flex items-center gap-4 max-w-2xl">
               {logoUrl && (
                 <img
@@ -988,14 +999,14 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 />
               )}
               <div className="space-y-1.5">
-                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/15 backdrop-blur-xs border border-white/25 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
+                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-black/30 backdrop-blur-xs border border-white/25 text-white text-[10px] sm:text-[11px] font-black uppercase tracking-wider">
                   <Sparkles className="w-3 h-3 text-amber-300" />
                   <span>Autoservicio · {businessName}</span>
                 </div>
-                <h2 className="text-xl sm:text-3xl font-black text-white leading-tight drop-shadow-sm">
+                <h2 className="text-xl sm:text-3xl font-black text-white leading-tight drop-shadow-md">
                   {catalogHeadline?.trim() || catalogTheme.defaultHeadline}
                 </h2>
-                <p className="text-xs sm:text-sm text-white/85 font-medium">
+                <p className="text-xs sm:text-sm text-white/90 font-medium drop-shadow-xs">
                   Toca cualquier producto para ver detalles, elegir cantidad y generar tu orden al instante.
                 </p>
               </div>
