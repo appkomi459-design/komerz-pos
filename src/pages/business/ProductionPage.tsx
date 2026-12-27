@@ -200,15 +200,11 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
       .filter((x): x is { product: Product; formula: ProductFormulaData } => x.formula !== null);
   }, [products]);
 
-  // Productos simples disponibles como materia prima (priorizando los marcados como Materia Prima)
+  // Solo insumos registrados en Materia Prima
   const rawMaterialOptions = useMemo(() => {
-    const simple = products.filter((p) => !isComboProduct(p));
-    return [...simple].sort((a, b) => {
-      const aRaw = isRawMaterialProduct(a) ? 0 : 1;
-      const bRaw = isRawMaterialProduct(b) ? 0 : 1;
-      if (aRaw !== bRaw) return aRaw - bRaw;
-      return a.name.localeCompare(b.name);
-    });
+    return products
+      .filter((p) => !isComboProduct(p) && isRawMaterialProduct(p))
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [products]);
 
   // Productos terminados (excluye materia prima para no vender insumos)
@@ -1134,34 +1130,47 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
                   />
                 </div>
 
-                <div className="max-h-36 overflow-y-auto rounded-xl border border-slate-200 dark:border-zinc-700 divide-y divide-slate-100 dark:divide-zinc-800">
-                  {rawMaterialOptions
-                    .filter(
-                      (p) =>
-                        p.id !== targetProductId &&
-                        p.name.toLowerCase().includes(ingSearch.trim().toLowerCase()),
-                    )
-                    .slice(0, 20)
-                    .map((p) => (
-                      <button
-                        key={p.id}
-                        type="button"
-                        onClick={() => addIngredientToDraft(p)}
-                        className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors cursor-pointer"
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 dark:border-zinc-700 divide-y divide-slate-100 dark:divide-zinc-800">
+                  {rawMaterialOptions.length === 0 ? (
+                    <div className="p-4 text-center space-y-2">
+                      <p className="text-xs font-bold text-slate-500 dark:text-zinc-400">
+                        Aún no tienes insumos registrados en <strong>Materia Prima</strong>.
+                      </p>
+                      <Link
+                        to="/app/raw-materials"
+                        onClick={() => setFormulaModalOpen(false)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black"
                       >
-                        <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
-                          {isRawMaterialProduct(p) && (
+                        Ir a Materia Prima para registrar insumos
+                      </Link>
+                    </div>
+                  ) : (
+                    rawMaterialOptions
+                      .filter(
+                        (p) =>
+                          p.id !== targetProductId &&
+                          p.name.toLowerCase().includes(ingSearch.trim().toLowerCase()),
+                      )
+                      .slice(0, 20)
+                      .map((p) => (
+                        <button
+                          key={p.id}
+                          type="button"
+                          onClick={() => addIngredientToDraft(p)}
+                          className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors cursor-pointer"
+                        >
+                          <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
                             <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[9px] font-black uppercase shrink-0">
                               Materia Prima
                             </span>
-                          )}
-                          <span className="truncate">{p.name}</span>
-                        </span>
-                        <span className="text-[11px] font-black text-violet-600 shrink-0">
-                          + Agregar (Stock: {p.stock} {p.unit || ''})
-                        </span>
-                      </button>
-                    ))}
+                            <span className="truncate">{p.name}</span>
+                          </span>
+                          <span className="text-[11px] font-black text-violet-600 shrink-0">
+                            + Agregar (Stock: {p.stock} {p.unit || ''})
+                          </span>
+                        </button>
+                      ))
+                  )}
                 </div>
 
                 {ingredients.length > 0 && (
