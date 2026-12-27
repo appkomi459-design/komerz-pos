@@ -47,7 +47,8 @@ import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import { getPlanLimits } from '@/utils/planLimits';
 import { PlanLimitModal } from '@/components/subscription/PlanLimitModal';
 import { appNotify } from '@/utils/appNotify';
-import { getBusinessUnitConfig } from '@/utils/businessUnits';
+import { getBusinessUnitConfig, getSpecializedModulesForBusiness } from '@/utils/businessUnits';
+import { isRawMaterialProduct, markAsRawMaterialDescription } from '@/utils/production';
 import { ClothingVariantsSelector } from '@/components/products/ClothingVariantsSelector';
 import { ComboDetailsList } from '@/components/products/ComboDetailsList';
 import {
@@ -251,7 +252,7 @@ export const ProductsPage: React.FC = () => {
           }
         }
 
-        setProducts(resolved as Product[]);
+        setProducts((resolved as Product[]).filter((p) => !isRawMaterialProduct(p)));
       }
       if (catsRes.data) setCategories(catsRes.data as Category[]);
     } catch (err) {
@@ -1579,6 +1580,14 @@ export const ProductsPage: React.FC = () => {
           title="Registrar Nuevo Producto"
           className="max-w-4xl"
         >
+          {getSpecializedModulesForBusiness(activeBusiness?.business_type).production && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2 flex-wrap">
+              <span>
+                💡 ¿Es un <strong>insumo o materia prima</strong> que no se vende directo? Regístralo en <strong>Producción → Materia Prima</strong> para que no salga en Caja ni en QR.
+              </span>
+            </div>
+          )}
+
           {error && (
             <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 text-xs text-rose-700 font-bold">
               {error}
@@ -1913,6 +1922,34 @@ export const ProductsPage: React.FC = () => {
           title={`Editar Producto: ${editingProduct.name}`}
           className="max-w-4xl"
         >
+          {getSpecializedModulesForBusiness(activeBusiness?.business_type).production && (
+            <div className="mb-4 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-2 flex-wrap">
+              <span>¿Este artículo es un insumo que solo usas para producir y no se vende directo?</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!editingProduct) return;
+                  const nextDesc = markAsRawMaterialDescription(editingProduct.description);
+                  const { error: mvErr } = await supabase
+                    .from('products')
+                    .update({ description: nextDesc })
+                    .eq('id', editingProduct.id);
+                  if (mvErr) {
+                    appNotify(mvErr.message || 'No se pudo mover a Materia Prima', 'error');
+                    return;
+                  }
+                  appNotify(`"${editingProduct.name}" movido a Materia Prima`, 'success');
+                  const movedId = editingProduct.id;
+                  setEditingProduct(null);
+                  setProducts((prev) => prev.filter((item) => item.id !== movedId));
+                }}
+                className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer"
+              >
+                Mover a Materia Prima
+              </button>
+            </div>
+          )}
+
           {editError && (
             <div className="mb-4 p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 text-xs text-rose-700 font-bold">
               {editError}

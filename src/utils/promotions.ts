@@ -85,6 +85,7 @@ export function stripComboTag(description?: string | null): string {
     .replace(COMBO_GIFTS_REGEX, '')
     .replace(/\[PROD_FORMULA\][\s\S]*?\[\/PROD_FORMULA\]/, '')
     .replace(/\[PROD_FORMULA:(\{.*\})\]/, '')
+    .replace(/\[RAW_MATERIAL\]/g, '')
     .trim();
 }
 

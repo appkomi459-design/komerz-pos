@@ -36,6 +36,7 @@ import {
   parseProductFormula,
   composeDescriptionWithFormula,
   stripFormulaTag,
+  isRawMaterialProduct,
   saveProductionRun,
   saveProductionRunCloud,
   loadAllProductionRuns,
@@ -199,9 +200,20 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
       .filter((x): x is { product: Product; formula: ProductFormulaData } => x.formula !== null);
   }, [products]);
 
-  // Productos simples disponibles para usar como materia prima / insumo
+  // Productos simples disponibles como materia prima (priorizando los marcados como Materia Prima)
   const rawMaterialOptions = useMemo(() => {
-    return products.filter((p) => !isComboProduct(p));
+    const simple = products.filter((p) => !isComboProduct(p));
+    return [...simple].sort((a, b) => {
+      const aRaw = isRawMaterialProduct(a) ? 0 : 1;
+      const bRaw = isRawMaterialProduct(b) ? 0 : 1;
+      if (aRaw !== bRaw) return aRaw - bRaw;
+      return a.name.localeCompare(b.name);
+    });
+  }, [products]);
+
+  // Productos terminados (excluye materia prima para no vender insumos)
+  const finishedProductOptions = useMemo(() => {
+    return products.filter((p) => !isComboProduct(p) && !isRawMaterialProduct(p));
   }, [products]);
 
   const filteredFormulas = useMemo(() => {
@@ -1072,7 +1084,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
                     required
                   >
                     <option value="">Seleccionar producto del inventario...</option>
-                    {rawMaterialOptions.map((p) => (
+                    {finishedProductOptions.map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name} (Stock: {p.stock} · {formatCurrency(p.sale_price, currency)})
                       </option>
@@ -1137,8 +1149,13 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
                         onClick={() => addIngredientToDraft(p)}
                         className="w-full px-3 py-2 flex items-center justify-between text-left hover:bg-violet-50 dark:hover:bg-violet-950/30 transition-colors cursor-pointer"
                       >
-                        <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate">
-                          {p.name}
+                        <span className="text-xs font-bold text-slate-800 dark:text-zinc-200 truncate flex items-center gap-1.5">
+                          {isRawMaterialProduct(p) && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 text-[9px] font-black uppercase shrink-0">
+                              Materia Prima
+                            </span>
+                          )}
+                          <span className="truncate">{p.name}</span>
                         </span>
                         <span className="text-[11px] font-black text-violet-600 shrink-0">
                           + Agregar (Stock: {p.stock} {p.unit || ''})

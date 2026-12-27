@@ -26,6 +26,7 @@ import {
   parseComboItems,
   type ComboComponentItem,
 } from '@/utils/promotions';
+import { isRawMaterialProduct } from '@/utils/production';
 import type { Product } from '@/types';
 
 type PromoType = 'discount' | 'nxm' | 'gift';
@@ -106,7 +107,7 @@ export const PromotionsPage: React.FC = () => {
         .order('name', { ascending: true });
 
       if (error) throw error;
-      setProducts((data || []) as Product[]);
+      setProducts(((data || []) as Product[]).filter((p) => !isRawMaterialProduct(p)));
 
       let delivQuery = supabase
         .from('deliveries')

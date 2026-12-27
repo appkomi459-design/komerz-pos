@@ -519,6 +519,12 @@ export const BusinessLayout: React.FC = () => {
               collapsible: true,
               items: [
                 {
+                  name: t('nav.production_raw_materials', 'Materia Prima'),
+                  path: '/app/raw-materials',
+                  icon: Boxes,
+                  activeGradient: 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-600/30 text-white',
+                },
+                {
                   name: t('nav.production_formulas', 'Fórmulas / Recetas'),
                   path: '/app/formulas',
                   icon: FlaskConical,

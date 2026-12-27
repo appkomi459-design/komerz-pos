@@ -34,6 +34,22 @@ export interface ProductionRunRecord {
 
 const FORMULA_BLOCK_REGEX = /\[PROD_FORMULA\]([\s\S]*?)\[\/PROD_FORMULA\]/;
 const FORMULA_TAG_LEGACY_REGEX = /\[PROD_FORMULA:(\{.*\})\]/;
+export const RAW_MATERIAL_TAG = '[RAW_MATERIAL]';
+
+export function isRawMaterialProduct(p?: { description?: string | null } | null): boolean {
+  if (!p?.description) return false;
+  return p.description.includes(RAW_MATERIAL_TAG);
+}
+
+export function markAsRawMaterialDescription(description?: string | null): string {
+  const base = (description || '').replace(RAW_MATERIAL_TAG, '').trim();
+  return base ? `${base} ${RAW_MATERIAL_TAG}` : RAW_MATERIAL_TAG;
+}
+
+export function unmarkRawMaterialDescription(description?: string | null): string {
+  if (!description) return '';
+  return description.replace(RAW_MATERIAL_TAG, '').trim();
+}
 
 export function parseProductFormula(description?: string | null): ProductFormulaData | null {
   if (!description) return null;
@@ -66,6 +82,7 @@ export function stripFormulaTag(description?: string | null): string {
   return description
     .replace(FORMULA_BLOCK_REGEX, '')
     .replace(FORMULA_TAG_LEGACY_REGEX, '')
+    .replace(RAW_MATERIAL_TAG, '')
     .trim();
 }
 

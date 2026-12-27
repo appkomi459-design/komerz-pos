@@ -68,6 +68,7 @@ import {
   getPromoBadgeLabel,
   recordComboPickupEntry,
 } from '@/utils/promotions';
+import { isRawMaterialProduct } from '@/utils/production';
 import { lookupBarcodeOnline } from '@/utils/barcodeLookup';
 import {
   isSecondaryBranchSession,
@@ -581,7 +582,7 @@ export const PosPage: React.FC = () => {
           mainBranch?.id,
           isSecondaryBranch
         );
-        setProducts(resolved as Product[]);
+        setProducts((resolved as Product[]).filter((p) => !isRawMaterialProduct(p)));
       }
       if (catRes.data) setCategories(catRes.data);
       if (custRes.data) setAvailableCustomers(custRes.data);

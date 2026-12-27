@@ -11,6 +11,7 @@ import {
   formatSelectedVariantGroupsLabel,
 } from '@/utils/clothingVariants';
 import { ComboDetailsList } from '@/components/products/ComboDetailsList';
+import { isRawMaterialProduct } from '@/utils/production';
 import { isComboProduct } from '@/utils/promotions';
 import {
   Store,
@@ -234,7 +235,7 @@ export const PublicCatalogPage: React.FC = () => {
           }
         } catch {}
 
-        setProducts(loadedProducts);
+        setProducts(loadedProducts.filter((p) => !isRawMaterialProduct(p)));
         setCategories((catalogData.categories || []) as CategoryItem[]);
       } catch (err: any) {
         console.error('Error cargando catálogo público:', err);

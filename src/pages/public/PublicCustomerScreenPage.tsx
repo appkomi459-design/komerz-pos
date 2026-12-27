@@ -28,6 +28,7 @@ import {
   formatSelectedVariantGroupsLabel,
 } from '@/utils/clothingVariants';
 import { ComboDetailsList } from '@/components/products/ComboDetailsList';
+import { isRawMaterialProduct } from '@/utils/production';
 import { isComboProduct } from '@/utils/promotions';
 import { getCatalogTheme } from '@/utils/catalogThemes';
 
@@ -259,10 +260,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 descRows.map((r: { id: string; description: string | null }) => [r.id, r.description])
               );
               setProducts((prev) =>
-                prev.map((p) => ({
-                  ...p,
-                  description: p.description ?? descMap.get(p.id) ?? null,
-                }))
+                prev
+                  .map((p) => ({
+                    ...p,
+                    description: p.description ?? descMap.get(p.id) ?? null,
+                  }))
+                  .filter((p) => !isRawMaterialProduct(p))
               );
             }
           } catch {}
@@ -297,7 +300,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
         .order('name')
         .limit(180)
         .then(({ data }) => {
-          if (!cancelled) setProducts((data || []) as ShowcaseProduct[]);
+          if (!cancelled) setProducts(((data || []) as ShowcaseProduct[]).filter((p) => !isRawMaterialProduct(p)));
         });
 
       supabase
