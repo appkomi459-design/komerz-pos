@@ -1086,7 +1086,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
                 No hay productos disponibles con esa búsqueda.
               </div>
             ) : (
-              <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
+              <div className="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
                 {visibleShowcase.map((p) => {
                   const hasPromo = isShowcasePromo(p);
                   const effectivePrice = getEffectiveShowcasePrice(p);

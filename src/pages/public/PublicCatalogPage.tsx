@@ -112,13 +112,7 @@ const getGiftCount = (p: ProductItem, qty: number): number => {
 const getPromoDetailText = (p: ProductItem): string | null => {
   if (!isProductPromo(p)) return null;
   if (p.promo_type === 'combo') {
-    const clean = (p.description || '')
-      .replace(/\[COMBO_ITEMS:(\[.*?\])\]/, '')
-      .replace(/\[COMBO_GIFTS:(\[.*?\])\]/, '')
-      .trim();
-    const base = clean || 'Combo Especial';
-    if (base.includes('🎁')) return base;
-    return p.promo_gift_product_name ? `${base} + 🎁 ${p.promo_gift_product_name} GRATIS` : base;
+    return null;
   }
   if (p.promo_type === 'nxm' && p.promo_buy_qty && p.promo_get_qty) {
     return `Lleva ${p.promo_buy_qty}, paga ${p.promo_get_qty}`;
@@ -833,7 +827,7 @@ export const PublicCatalogPage: React.FC = () => {
             <p className={`text-xs mt-1 ${theme.navSubtext}`}>Prueba con otra palabra en el buscador</p>
           </div>
         ) : (
-          <div className="grid grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
+          <div className="grid grid-cols-3 md:grid-cols-5 lg:grid-cols-6 gap-2 sm:gap-3">
             {filteredProducts.map((p) => {
               const qtyInCart = getCartQuantity(p.id);
               const stockAvailable = Number(p.stock);
