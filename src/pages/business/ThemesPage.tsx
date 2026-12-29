@@ -135,38 +135,49 @@ export const ThemesPage: React.FC = () => {
                     : 'border-slate-200 dark:border-zinc-800 hover:border-fuchsia-300 hover:-translate-y-0.5'
                 }`}
               >
-                {/* Vista previa visual del Panel con su menú, fondo y partículas */}
-                <div className={`relative h-28 w-full overflow-hidden flex ${thm.mainBg} border-b border-slate-200/60 dark:border-zinc-800`}>
+                {/* Vista previa visual animada del Panel (sin emojis) */}
+                <div className={`relative h-32 w-full overflow-hidden flex ${thm.mainBg} border-b border-slate-200/60 dark:border-zinc-800`}>
                   {/* Mini Sidebar */}
                   <div className={`w-16 h-full p-2 flex flex-col gap-1.5 shrink-0 ${thm.sidebarBg}`}>
-                    <div className="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center text-xs">
-                      {thm.badgeEmoji}
+                    <div className="w-6 h-6 rounded-lg bg-white/25 flex items-center justify-center">
+                      <Sparkles className="w-3.5 h-3.5 text-white animate-pulse" />
                     </div>
-                    <div className="h-2 w-full rounded bg-white/40" />
-                    <div className="h-1.5 w-4/5 rounded bg-white/20" />
-                    <div className="h-1.5 w-3/5 rounded bg-white/20" />
+                    <div className="h-2 w-full rounded bg-white/45" />
+                    <div className="h-1.5 w-4/5 rounded bg-white/25" />
+                    <div className="h-1.5 w-3/5 rounded bg-white/25" />
                   </div>
-                  {/* Mini Área principal + tarjetas */}
-                  <div className="flex-1 p-2.5 flex flex-col justify-between relative">
-                    <div className={`h-6 w-full rounded-lg bg-gradient-to-r ${thm.pillGradient} opacity-90 flex items-center px-2 justify-between`}>
+                  {/* Mini Área principal + partículas vectoriales animadas */}
+                  <div className="flex-1 p-2.5 flex flex-col justify-between relative overflow-hidden">
+                    <div className={`h-6 w-full rounded-lg bg-gradient-to-r ${thm.pillGradient} flex items-center px-2.5 justify-between shadow-2xs`}>
                       <span className="text-[9px] font-black text-white uppercase tracking-wider truncate">
                         {thm.name}
                       </span>
-                      <span className="text-xs">{thm.badgeEmoji}</span>
+                      <span className="w-2 h-2 rounded-full bg-white animate-ping" />
                     </div>
-                    <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-3 gap-1.5 relative z-10">
                       {thm.previewSwatches.map((hex, si) => (
                         <div
                           key={si}
-                          className="h-7 rounded-md shadow-2xs opacity-90"
+                          className="h-8 rounded-lg shadow-2xs opacity-90 transition-transform duration-500 group-hover:scale-105"
                           style={{ backgroundColor: hex }}
                         />
                       ))}
                     </div>
-                    {/* Partículas decorativas en vista previa */}
-                    <div className="absolute right-2 bottom-2 flex gap-1.5 text-sm opacity-90 group-hover:scale-110 transition-transform">
-                      {thm.particles.slice(0, 3).map((pt, pi) => (
-                        <span key={pi} className="drop-shadow-xs">{pt}</span>
+                    {/* Orbes y destellos vectoriales animados dentro de la vista previa */}
+                    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+                      {thm.previewSwatches.map((hex, pi) => (
+                        <span
+                          key={pi}
+                          className="absolute rounded-full animate-bounce opacity-65"
+                          style={{
+                            backgroundColor: hex,
+                            width: `${10 + pi * 3}px`,
+                            height: `${10 + pi * 3}px`,
+                            right: `${14 + pi * 26}px`,
+                            top: `${18 + (pi % 2) * 32}px`,
+                            animationDuration: `${1.8 + pi * 0.4}s`,
+                          }}
+                        />
                       ))}
                     </div>
                   </div>
