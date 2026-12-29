@@ -9,11 +9,6 @@ interface Props {
 }
 
 function buildThemeParticleOptions(themeConfig: PanelThemeConfig): ISourceOptions {
-  const isFloat = themeConfig.animationDirection === 'float';
-  const baseColors = themeConfig.previewSwatches?.length
-    ? themeConfig.previewSwatches
-    : ['#10b981', '#38bdf8', '#fbbf24'];
-
   switch (themeConfig.id) {
     case 'christmas':
       return {
@@ -21,19 +16,60 @@ function buildThemeParticleOptions(themeConfig: PanelThemeConfig): ISourceOption
         fpsLimit: 60,
         detectRetina: true,
         particles: {
-          number: { value: 45, density: { enable: true } },
-          color: { value: ['#ffffff', '#e0f2fe', '#fef08a'] },
-          shape: { type: ['circle', 'star'] },
-          opacity: { value: { min: 0.35, max: 0.85 } },
-          size: { value: { min: 2.5, max: 6 } },
+          number: { value: 42, density: { enable: true } },
+          color: { value: ['#ffffff', '#e0f2fe', '#fde047', '#ef4444'] },
+          shape: {
+            type: ['char', 'circle'],
+            options: {
+              char: [
+                { value: '❄️', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🎄', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🎁', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '⭐', font: 'Segoe UI Emoji', weight: '400' },
+              ],
+            },
+          },
+          opacity: { value: { min: 0.5, max: 0.9 } },
+          size: { value: { min: 6, max: 13 } },
+          rotate: { value: { min: 0, max: 360 }, animation: { enable: true, speed: 4 } },
           move: {
             enable: true,
             direction: 'bottom',
-            speed: { min: 0.8, max: 2.0 },
-            straight: false,
+            speed: { min: 0.9, max: 2.1 },
             outModes: { default: 'out' },
           },
-          wobble: { enable: true, distance: 10, speed: 6 },
+          wobble: { enable: true, distance: 12, speed: 6 },
+        },
+      };
+
+    case 'halloween':
+      return {
+        fullScreen: { enable: false },
+        fpsLimit: 60,
+        detectRetina: true,
+        particles: {
+          number: { value: 30, density: { enable: true } },
+          color: { value: ['#f97316', '#a855f7', '#fbbf24'] },
+          shape: {
+            type: ['char', 'star'],
+            options: {
+              char: [
+                { value: '🎃', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🦇', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '👻', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🕸️', font: 'Segoe UI Emoji', weight: '400' },
+              ],
+            },
+          },
+          opacity: { value: { min: 0.55, max: 0.95 } },
+          size: { value: { min: 8, max: 15 } },
+          move: {
+            enable: true,
+            direction: 'top',
+            speed: { min: 0.8, max: 2.0 },
+            outModes: { default: 'out' },
+          },
+          wobble: { enable: true, distance: 16, speed: 8 },
         },
       };
 
@@ -43,19 +79,89 @@ function buildThemeParticleOptions(themeConfig: PanelThemeConfig): ISourceOption
         fpsLimit: 60,
         detectRetina: true,
         particles: {
-          number: { value: 42, density: { enable: true } },
+          number: { value: 44, density: { enable: true } },
           color: { value: ['#f43f5e', '#fbbf24', '#38bdf8', '#a855f7', '#10b981'] },
-          shape: { type: ['square', 'circle', 'triangle'] },
-          opacity: { value: { min: 0.45, max: 0.85 } },
-          size: { value: { min: 3.5, max: 7 } },
-          rotate: { value: { min: 0, max: 360 }, animation: { enable: true, speed: 12 } },
+          shape: {
+            type: ['char', 'square', 'triangle'],
+            options: {
+              char: [
+                { value: '🎭', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🎉', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🎊', font: 'Segoe UI Emoji', weight: '400' },
+              ],
+            },
+          },
+          opacity: { value: { min: 0.55, max: 0.95 } },
+          size: { value: { min: 6, max: 13 } },
+          rotate: { value: { min: 0, max: 360 }, animation: { enable: true, speed: 14 } },
           move: {
             enable: true,
             direction: 'bottom',
-            speed: { min: 1.2, max: 2.6 },
+            speed: { min: 1.3, max: 2.8 },
             outModes: { default: 'out' },
           },
-          wobble: { enable: true, distance: 12, speed: 8 },
+          wobble: { enable: true, distance: 14, speed: 9 },
+        },
+      };
+
+    case 'mothers_day':
+      return {
+        fullScreen: { enable: false },
+        fpsLimit: 60,
+        detectRetina: true,
+        particles: {
+          number: { value: 32, density: { enable: true } },
+          color: { value: ['#f472b6', '#fb7185', '#f43f5e', '#fda4af'] },
+          shape: {
+            type: ['char', 'circle'],
+            options: {
+              char: [
+                { value: '🌸', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '💐', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '💖', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🌷', font: 'Segoe UI Emoji', weight: '400' },
+              ],
+            },
+          },
+          opacity: { value: { min: 0.55, max: 0.9 } },
+          size: { value: { min: 8, max: 14 } },
+          move: {
+            enable: true,
+            direction: 'top',
+            speed: { min: 0.7, max: 1.7 },
+            outModes: { default: 'out' },
+          },
+          wobble: { enable: true, distance: 12, speed: 5 },
+        },
+      };
+
+    case 'fathers_day':
+      return {
+        fullScreen: { enable: false },
+        fpsLimit: 60,
+        detectRetina: true,
+        particles: {
+          number: { value: 30, density: { enable: true } },
+          color: { value: ['#38bdf8', '#fbbf24', '#60a5fa'] },
+          shape: {
+            type: ['char', 'star'],
+            options: {
+              char: [
+                { value: '👔', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🏆', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '⭐', font: 'Segoe UI Emoji', weight: '400' },
+              ],
+            },
+          },
+          opacity: { value: { min: 0.5, max: 0.9 } },
+          size: { value: { min: 7, max: 13 } },
+          move: {
+            enable: true,
+            direction: 'top',
+            speed: { min: 0.7, max: 1.6 },
+            outModes: { default: 'out' },
+          },
+          wobble: { enable: true, distance: 10, speed: 5 },
         },
       };
 
@@ -65,18 +171,27 @@ function buildThemeParticleOptions(themeConfig: PanelThemeConfig): ISourceOption
         fpsLimit: 60,
         detectRetina: true,
         particles: {
-          number: { value: 38, density: { enable: true } },
+          number: { value: 36, density: { enable: true } },
           color: { value: ['#ef4444', '#f97316', '#facc15', '#22c55e', '#3b82f6', '#a855f7'] },
-          shape: { type: ['star', 'circle'] },
-          opacity: { value: { min: 0.4, max: 0.85 } },
-          size: { value: { min: 3, max: 6.5 } },
+          shape: {
+            type: ['char', 'star'],
+            options: {
+              char: [
+                { value: '🏳️‍🌈', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '🌈', font: 'Segoe UI Emoji', weight: '400' },
+                { value: '✨', font: 'Segoe UI Emoji', weight: '400' },
+              ],
+            },
+          },
+          opacity: { value: { min: 0.55, max: 0.95 } },
+          size: { value: { min: 7, max: 14 } },
           move: {
             enable: true,
             direction: 'top',
             speed: { min: 0.8, max: 1.9 },
             outModes: { default: 'out' },
           },
-          wobble: { enable: true, distance: 8, speed: 5 },
+          wobble: { enable: true, distance: 12, speed: 6 },
         },
       };
 
@@ -86,18 +201,12 @@ function buildThemeParticleOptions(themeConfig: PanelThemeConfig): ISourceOption
         fpsLimit: 60,
         detectRetina: true,
         particles: {
-          number: { value: 34, density: { enable: true } },
-          color: { value: [...baseColors, '#ffffff'] },
+          number: { value: 28, density: { enable: true } },
+          color: { value: ['#ffffff', '#fde047'] },
           shape: { type: ['circle', 'star'] },
           opacity: { value: { min: 0.35, max: 0.8 } },
-          size: { value: { min: 2.5, max: 6 } },
-          move: {
-            enable: true,
-            direction: isFloat ? 'top' : 'bottom',
-            speed: { min: 0.7, max: 1.8 },
-            outModes: { default: 'out' },
-          },
-          wobble: { enable: true, distance: 8, speed: 5 },
+          size: { value: { min: 3, max: 6 } },
+          move: { enable: true, direction: 'bottom', speed: 1.2, outModes: { default: 'out' } },
         },
       };
   }
