@@ -70,6 +70,7 @@ export const SuperAdminOverviewPage: React.FC = () => {
           .from('business_members')
           .select(`
             user_id,
+            role,
             business:businesses (
               id,
               name,
@@ -86,11 +87,18 @@ export const SuperAdminOverviewPage: React.FC = () => {
           .select('*')
           .order('price_monthly');
 
-        const resolvedProfiles = (profiles || []).filter((p: any) => !p.is_super_admin);
+        // Excluir vendedores/empleados (solo contar propietarios o cuentas sin membresía aún)
+        const resolvedProfiles = (profiles || []).filter((p: any) => {
+          if (p.is_super_admin) return false;
+          const userMemberships = (members || []).filter((m: any) => m.user_id === p.id);
+          if (userMemberships.length === 0) return true;
+          return userMemberships.some((m: any) => !m.role || m.role === 'owner');
+        });
 
-        // Mapear usuario → plan
+        // Mapear propietario → plan (solo desde su membresía de propietario)
         const userPlanMap: Record<string, { planCode: string; planName: string; planPrice: number; bizName: string; joinedAt: string }> = {};
         (members || []).forEach((m: any) => {
+          if (m.role && m.role !== 'owner') return;
           const rawBiz = Array.isArray(m.business) ? m.business[0] : m.business;
           const rawSub = Array.isArray(rawBiz?.subscription) ? rawBiz.subscription[0] : rawBiz?.subscription;
           const rawPlan = Array.isArray(rawSub?.plan) ? rawSub.plan[0] : rawSub?.plan;

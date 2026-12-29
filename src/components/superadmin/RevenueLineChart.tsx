@@ -48,20 +48,53 @@ export const RevenueLineChart: React.FC = () => {
   const loadSubscriptions = async () => {
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from('subscriptions')
-        .select(`
-          id,
-          status,
-          created_at,
-          current_period_start,
-          plan:plans ( id, name, code, price_monthly )
-        `);
+      const [{ data, error }, { data: membersData }, { data: superAdmins }] = await Promise.all([
+        supabase
+          .from('subscriptions')
+          .select(`
+            id,
+            business_id,
+            status,
+            created_at,
+            updated_at,
+            current_period_start,
+            plan:plans ( id, name, code, price_monthly )
+          `),
+        supabase
+          .from('business_members')
+          .select('business_id, user_id, role')
+          .eq('role', 'owner'),
+        supabase
+          .from('profiles')
+          .select('id')
+          .eq('is_super_admin', true),
+      ]);
 
       if (error) {
         console.warn('Error fetching subscriptions for chart:', error);
       }
-      setRawSubscriptions(data || []);
+
+      const superAdminIds = new Set((superAdmins || []).map((p: any) => p.id));
+      const ownerByBiz = new Map<string, string>();
+      (membersData || []).forEach((m: any) => {
+        if (m.business_id && m.user_id && !ownerByBiz.has(m.business_id)) {
+          ownerByBiz.set(m.business_id, m.user_id);
+        }
+      });
+
+      // Deduplicar por business_id y excluir cuentas de superadmin o suscripciones sin propietario real
+      const seenBiz = new Set<string>();
+      const filtered = (data || []).filter((sub: any) => {
+        if (sub.business_id) {
+          if (seenBiz.has(sub.business_id)) return false;
+          seenBiz.add(sub.business_id);
+          const ownerId = ownerByBiz.get(sub.business_id);
+          if (ownerId && superAdminIds.has(ownerId)) return false;
+        }
+        return true;
+      });
+
+      setRawSubscriptions(filtered);
     } catch (err) {
       console.error('Error in loadSubscriptions:', err);
     } finally {
@@ -167,9 +200,10 @@ export const RevenueLineChart: React.FC = () => {
     rawSubscriptions.forEach((sub: any) => {
       const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
       const price = Number(plan?.price_monthly || 0);
-      const isPaid = price > 0 && plan?.code !== 'free';
+      const isPaid = price > 0 && plan?.code !== 'free' && sub.status !== 'cancelled' && sub.status !== 'suspended';
+      if (!isPaid) return;
 
-      const dateStr = sub.created_at || sub.current_period_start;
+      const dateStr = sub.current_period_start || sub.updated_at || sub.created_at;
       if (!dateStr) return;
 
       const d = new Date(dateStr);
@@ -181,9 +215,7 @@ export const RevenueLineChart: React.FC = () => {
         hasAnyData = true;
         const cur = map.get(key)!;
         cur.subs += 1;
-        if (isPaid) {
-          cur.revenue += price;
-        }
+        cur.revenue += price;
       }
     });
 
@@ -242,13 +274,14 @@ export const RevenueLineChart: React.FC = () => {
     rawSubscriptions.forEach((sub: any) => {
       const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
       const price = Number(plan?.price_monthly || 0);
-      const isPaid = price > 0 && plan?.code !== 'free';
-      const dateStr = sub.created_at || sub.current_period_start;
+      const isPaid = price > 0 && plan?.code !== 'free' && sub.status !== 'cancelled' && sub.status !== 'suspended';
+      if (!isPaid) return;
+      const dateStr = sub.current_period_start || sub.updated_at || sub.created_at;
       if (!dateStr) return;
       const dayKey = new Date(dateStr).toISOString().split('T')[0];
       if (dayKey === todayKey) {
         todaySubs += 1;
-        if (isPaid) todayUSD += price;
+        todayUSD += price;
       }
     });
     const todayPoint = chartData.find((p) => p.dateKey === todayKey);
