@@ -215,18 +215,7 @@ function resolveHeroSpec(businessType?: string | null): { artKey: string; spec: 
   }
 }
 
-const HERO_IMAGE_KEYS = new Set([
-  'minimarket',
-  'shoes',
-  'electronics',
-  'hardware',
-  'dermocosmetics',
-  'liquor',
-]);
-
 const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
-  const has3dRender = HERO_IMAGE_KEYS.has(artKey);
-
   return (
     <div className="relative w-52 sm:w-64 h-36 sm:h-44 flex items-center justify-center select-none pointer-events-none shrink-0">
       {/* Glow de fondo */}
@@ -236,19 +225,208 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
       <span className="absolute bottom-3 right-3 text-amber-200 text-sm komerz-hero-sparkle-delay z-20">✦</span>
 
       <div className="komerz-hero-float w-full h-full flex items-center justify-center">
-        {has3dRender && (
-          <img
-            src={`/hero-art/${artKey}.jpg`}
-            alt={artKey}
-            className="w-full h-full object-contain scale-110"
-            style={{
-              WebkitMaskImage: 'radial-gradient(ellipse 72% 72% at 50% 50%, black 52%, transparent 95%)',
-              maskImage: 'radial-gradient(ellipse 72% 72% at 50% 50%, black 52%, transparent 95%)',
-            }}
-          />
+        {artKey === 'minimarket' && (
+          <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
+            <defs>
+              <linearGradient id="shelfBody" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#cbd5e1" />
+              </linearGradient>
+              <linearGradient id="cartGreen" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fbbf24" />
+                <stop offset="100%" stopColor="#d97706" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="122" cy="147" rx="82" ry="9" fill="rgba(0,0,0,0.24)" className="komerz-hero-shadow" />
+            {/* Estantería 3D */}
+            <rect x="48" y="34" width="90" height="96" rx="12" fill="url(#shelfBody)" stroke="#e2e8f0" strokeWidth="2" />
+            <rect x="56" y="64" width="74" height="5" rx="2.5" fill="#64748b" />
+            <rect x="56" y="96" width="74" height="5" rx="2.5" fill="#64748b" />
+            {/* Productos coloridos en estantes */}
+            <rect x="60" y="44" width="14" height="20" rx="3" fill="#f43f5e" />
+            <rect x="78" y="42" width="16" height="22" rx="3" fill="#3b82f6" />
+            <rect x="98" y="45" width="13" height="19" rx="3" fill="#f59e0b" />
+            <rect x="115" y="43" width="12" height="21" rx="3" fill="#10b981" />
+            <rect x="60" y="75" width="16" height="21" rx="3" fill="#ec4899" />
+            <rect x="80" y="77" width="14" height="19" rx="3" fill="#06b6d4" />
+            <rect x="98" y="74" width="15" height="22" rx="3" fill="#eab308" />
+            <rect x="116" y="76" width="12" height="20" rx="3" fill="#8b5cf6" />
+            <rect x="62" y="106" width="20" height="16" rx="3" fill="#10b981" />
+            <rect x="88" y="105" width="18" height="17" rx="3" fill="#f97316" />
+            {/* Carrito de compras 3D */}
+            <g className="komerz-hero-bob">
+              <path d="M142 74 L152 74 L162 114 L202 114 L210 86 L156 86" fill="url(#cartGreen)" stroke="#ffffff" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+              <circle cx="166" cy="124" r="6" fill="#0f172a" stroke="#ffffff" strokeWidth="2" />
+              <circle cx="196" cy="124" r="6" fill="#0f172a" stroke="#ffffff" strokeWidth="2" />
+            </g>
+          </svg>
         )}
 
-        {!has3dRender && artKey === 'clothing' && (
+        {artKey === 'shoes' && (
+          <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
+            <defs>
+              <linearGradient id="shoeBox" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fb923c" />
+                <stop offset="100%" stopColor="#c2410c" />
+              </linearGradient>
+              <linearGradient id="sneakerUpper" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#a78bfa" />
+                <stop offset="100%" stopColor="#4f46e5" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="122" cy="147" rx="82" ry="9" fill="rgba(0,0,0,0.25)" className="komerz-hero-shadow" />
+            {/* Caja de calzado detrás */}
+            <rect x="44" y="84" width="84" height="48" rx="9" fill="url(#shoeBox)" />
+            <rect x="40" y="76" width="92" height="14" rx="5" fill="#fed7aa" />
+            {/* Zapatilla deportiva 3D flotante */}
+            <g className="komerz-hero-bob">
+              {/* Suela blanca gruesa */}
+              <path d="M78 110 C78 118, 198 118, 200 108 L196 100 L82 100 Z" fill="#ffffff" />
+              {/* Cuerpo de la zapatilla */}
+              <path d="M84 100 L92 64 C104 72, 118 70, 128 56 L154 76 C172 82, 194 88, 196 100 Z" fill="url(#sneakerUpper)" stroke="#ffffff" strokeWidth="2" strokeLinejoin="round" />
+              {/* Franja dinámica y agujetas */}
+              <path d="M108 92 Q138 90 162 84" stroke="#fde047" strokeWidth="4" strokeLinecap="round" fill="none" />
+              <line x1="136" y1="68" x2="146" y2="63" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="143" y1="74" x2="153" y2="69" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+              <line x1="150" y1="80" x2="160" y2="75" stroke="#ffffff" strokeWidth="2.5" strokeLinecap="round" />
+            </g>
+          </svg>
+        )}
+
+        {artKey === 'electronics' && (
+          <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
+            <defs>
+              <linearGradient id="laptopScreen" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#0f172a" />
+                <stop offset="100%" stopColor="#1e3a8a" />
+              </linearGradient>
+              <linearGradient id="laptopBody" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#94a3b8" />
+                <stop offset="50%" stopColor="#f8fafc" />
+                <stop offset="100%" stopColor="#64748b" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="120" cy="147" rx="84" ry="9" fill="rgba(0,0,0,0.28)" className="komerz-hero-shadow" />
+            {/* Laptop 3D */}
+            <rect x="46" y="42" width="118" height="78" rx="9" fill="#e2e8f0" />
+            <rect x="52" y="48" width="106" height="66" rx="6" fill="url(#laptopScreen)" />
+            {/* Gráfica brillante en pantalla */}
+            <path d="M62 98 L82 84 L98 90 L122 66 L146 58" stroke="#38bdf8" strokeWidth="3.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <circle cx="146" cy="58" r="4" fill="#34d399" className="animate-pulse" />
+            <path d="M32 120 L178 120 L168 132 L42 132 Z" fill="url(#laptopBody)" />
+            {/* Smartphone 3D flotando */}
+            <g className="komerz-hero-bob">
+              <rect x="156" y="54" width="48" height="82" rx="10" fill="#0f172a" stroke="#38bdf8" strokeWidth="2.5" />
+              <rect x="161" y="62" width="38" height="64" rx="6" fill="#0284c7" />
+              {/* Rayo de carga */}
+              <polygon points="182,74 172,94 180,94 176,112 190,90 182,90" fill="#fde047" />
+            </g>
+          </svg>
+        )}
+
+        {artKey === 'hardware' && (
+          <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
+            <defs>
+              <linearGradient id="helmetYellow" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fde047" />
+                <stop offset="100%" stopColor="#d97706" />
+              </linearGradient>
+              <linearGradient id="toolboxRed" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fb923c" />
+                <stop offset="100%" stopColor="#c2410c" />
+              </linearGradient>
+              <linearGradient id="wrenchSteel" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#64748b" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="122" cy="147" rx="82" ry="9" fill="rgba(0,0,0,0.22)" className="komerz-hero-shadow" />
+            {/* Caja de herramientas 3D */}
+            <rect x="52" y="84" width="112" height="50" rx="10" fill="url(#toolboxRed)" />
+            <rect x="52" y="84" width="112" height="14" rx="5" fill="#ea580c" />
+            <path d="M90 84 L90 72 L126 72 L126 84" stroke="#334155" strokeWidth="5" fill="none" strokeLinecap="round" />
+            <rect x="98" y="95" width="20" height="8" rx="3" fill="#fde047" />
+            {/* Casco de seguridad 3D */}
+            <g className="komerz-hero-bob">
+              <path d="M74 66 C74 34, 142 34, 142 66 Z" fill="url(#helmetYellow)" />
+              <rect x="66" y="64" width="84" height="8" rx="4" fill="#b45309" />
+              <rect x="103" y="39" width="10" height="25" rx="4" fill="#fef08a" opacity="0.7" />
+            </g>
+            {/* Llave inglesa balanceándose */}
+            <g className="komerz-hero-swing" style={{ transformOrigin: '182px 88px' }}>
+              <rect x="176" y="54" width="12" height="68" rx="6" transform="rotate(24 182 88)" fill="url(#wrenchSteel)" stroke="#334155" strokeWidth="1.5" />
+              <circle cx="195" cy="54" r="13" fill="url(#wrenchSteel)" stroke="#334155" strokeWidth="1.5" />
+              <circle cx="198" cy="51" r="6" fill="#fef3c7" />
+            </g>
+          </svg>
+        )}
+
+        {artKey === 'dermocosmetics' && (
+          <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
+            <defs>
+              <linearGradient id="serumBottle" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#fbcfe8" />
+                <stop offset="100%" stopColor="#db2777" />
+              </linearGradient>
+              <linearGradient id="creamJar" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#f3e8ff" />
+              </linearGradient>
+              <linearGradient id="goldCap" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#fde047" />
+                <stop offset="100%" stopColor="#d97706" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="122" cy="147" rx="80" ry="9" fill="rgba(0,0,0,0.22)" className="komerz-hero-shadow" />
+            {/* Frasco de sérum 3D */}
+            <rect x="64" y="62" width="48" height="72" rx="14" fill="url(#serumBottle)" stroke="#ffffff" strokeWidth="2" />
+            <rect x="76" y="46" width="24" height="16" rx="4" fill="url(#goldCap)" />
+            <path d="M82 46 L82 32 C82 26, 94 26, 94 32 L94 46 Z" fill="#1e293b" />
+            <rect x="74" y="82" width="28" height="32" rx="6" fill="#ffffff" opacity="0.9" />
+            {/* Tarro de crema facial 3D */}
+            <rect x="122" y="96" width="66" height="38" rx="12" fill="url(#creamJar)" stroke="#f9a8d4" strokeWidth="2" />
+            <rect x="124" y="84" width="62" height="14" rx="6" fill="url(#goldCap)" />
+            {/* Gotita de sérum flotando */}
+            <g className="komerz-hero-bob">
+              <path d="M164 42 C164 42, 178 60, 178 70 A14 14 0 1 1 150 70 C150 60, 164 42, 164 42 Z" fill="#38bdf8" stroke="#ffffff" strokeWidth="2" />
+              <circle cx="159" cy="68" r="3" fill="#ffffff" opacity="0.8" />
+            </g>
+          </svg>
+        )}
+
+        {artKey === 'liquor' && (
+          <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
+            <defs>
+              <linearGradient id="wineBottle" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#10b981" />
+                <stop offset="100%" stopColor="#064e3b" />
+              </linearGradient>
+              <linearGradient id="glassCup" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.9" />
+                <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.55" />
+              </linearGradient>
+            </defs>
+            <ellipse cx="122" cy="147" rx="78" ry="9" fill="rgba(0,0,0,0.26)" className="komerz-hero-shadow" />
+            {/* Burbujas subiendo */}
+            <circle cx="164" cy="48" r="3" fill="#fde047" className="komerz-hero-steam" />
+            <circle cx="176" cy="40" r="2.5" fill="#ffffff" className="komerz-hero-steam" />
+            {/* Botella 3D */}
+            <rect x="70" y="64" width="42" height="72" rx="10" fill="url(#wineBottle)" stroke="#6ee7b7" strokeWidth="1.5" />
+            <rect x="83" y="34" width="16" height="32" rx="5" fill="url(#wineBottle)" />
+            <rect x="82" y="28" width="18" height="10" rx="3" fill="#fbbf24" />
+            <rect x="76" y="84" width="30" height="32" rx="4" fill="#fef3c7" />
+            <circle cx="91" cy="100" r="6" fill="#d97706" />
+            {/* Copa con bebida y hielo flotando */}
+            <g className="komerz-hero-bob">
+              <path d="M142 66 L188 66 L182 104 Q165 114 148 104 Z" fill="url(#glassCup)" stroke="#ffffff" strokeWidth="2" />
+              <path d="M146 84 L184 84 L180 102 Q165 110 150 102 Z" fill="#f43f5e" opacity="0.85" />
+              <rect x="162" y="108" width="6" height="24" fill="#e2e8f0" />
+              <ellipse cx="165" cy="133" rx="18" ry="4.5" fill="#ffffff" />
+            </g>
+          </svg>
+        )}
+
+        {artKey === 'clothing' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="dressGrad" x1="0" y1="0" x2="1" y2="1">
@@ -301,7 +479,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           </svg>
         )}
 
-        {!has3dRender && artKey === 'restaurant' && (
+        {artKey === 'restaurant' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <radialGradient id="clocheSilver" cx="35%" cy="25%" r="72%">
@@ -350,7 +528,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           </svg>
         )}
 
-        {!has3dRender && artKey === 'icecream' && (
+        {artKey === 'icecream' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="coneGrad" x1="0" y1="0" x2="1" y2="1">
@@ -404,7 +582,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           </svg>
         )}
 
-        {!has3dRender && artKey === 'bakery' && (
+        {artKey === 'bakery' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="cakeBody" x1="0" y1="0" x2="0" y2="1">
@@ -442,7 +620,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           </svg>
         )}
 
-        {!has3dRender && artKey === 'pharmacy' && (
+        {artKey === 'pharmacy' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="bottleWhite" x1="0" y1="0" x2="1" y2="1">
@@ -484,7 +662,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           </svg>
         )}
 
-        {!has3dRender && artKey === 'butchery' && (
+        {artKey === 'butchery' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="woodBoard" x1="0" y1="0" x2="1" y2="1">
@@ -521,7 +699,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           </svg>
         )}
 
-        {!has3dRender && artKey === 'general' && (
+        {artKey === 'general' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="storeWall3d" x1="0" y1="0" x2="1" y2="1">
