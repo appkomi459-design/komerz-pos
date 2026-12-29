@@ -11,9 +11,21 @@ import {
   Info,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import {
+  BOLIVIA_PLAN_PRICES,
+  LOCAL_PLAN_PRICES,
+  resolveCountryCodeFromBusiness,
+} from '@/utils/planLimits';
 
 export type TimeRange = 'today' | '7d' | '30d' | '12m' | 'custom';
 export type CurrencyType = 'USD' | 'BOB';
+
+interface CountryHit {
+  code: string;
+  flag: string;
+  name: string;
+  count: number;
+}
 
 interface DataPoint {
   dateKey: string;      // YYYY-MM-DD o YYYY-MM
@@ -21,6 +33,7 @@ interface DataPoint {
   fullDate: string;     // "10 de Noviembre, 2026"
   revenueUSD: number;   // Ganancias en USD
   subscriptions: number;// Cantidad de nuevas/activas suscripciones
+  countries: CountryHit[];
 }
 
 export const RevenueLineChart: React.FC = () => {
@@ -58,7 +71,8 @@ export const RevenueLineChart: React.FC = () => {
             created_at,
             updated_at,
             current_period_start,
-            plan:plans ( id, name, code, price_monthly )
+            plan:plans ( id, name, code, price_monthly ),
+            business:businesses ( id, name, country, currency )
           `),
         supabase
           .from('business_members')
@@ -106,6 +120,39 @@ export const RevenueLineChart: React.FC = () => {
     loadSubscriptions();
   }, []);
 
+  // Calcular monto real en USD según país (ej. Bolivia: Pro 80 Bs, Empresarial 250 Bs)
+  const getSubscriptionRevenueInfo = (sub: any) => {
+    const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
+    const biz = Array.isArray(sub.business) ? sub.business[0] : sub.business;
+    const code = String(plan?.code || '').toLowerCase();
+    const dbPriceUSD = Number(plan?.price_monthly || 0);
+    const countryCode = resolveCountryCodeFromBusiness(biz);
+    const countryMeta = LOCAL_PLAN_PRICES[countryCode];
+    const flag = countryMeta?.flag || '🌎';
+    const countryName = countryMeta?.countryName || biz?.country || 'Internacional';
+
+    let revenueUSD = dbPriceUSD;
+    if (countryCode === 'BO') {
+      const bobPrice =
+        code === 'enterprise'
+          ? BOLIVIA_PLAN_PRICES.enterprise.monthly
+          : code === 'pro'
+          ? BOLIVIA_PLAN_PRICES.pro.monthly
+          : dbPriceUSD * exchangeRate;
+      revenueUSD = exchangeRate > 0 ? bobPrice / exchangeRate : dbPriceUSD;
+    }
+
+    return {
+      plan,
+      biz,
+      isPaid: dbPriceUSD > 0 && code !== 'free' && sub.status !== 'cancelled' && sub.status !== 'suspended',
+      revenueUSD,
+      countryCode,
+      flag,
+      countryName,
+    };
+  };
+
   // Generar puntos del gráfico según el período
   const chartData = useMemo<DataPoint[]>(() => {
     const now = new Date();
@@ -130,6 +177,7 @@ export const RevenueLineChart: React.FC = () => {
           fullDate: `Hoy de ${hh}:00 a ${nextHh}:59`,
           revenueUSD: 0,
           subscriptions: 0,
+          countries: [],
         });
       });
     } else if (timeRange === '7d') {
@@ -153,6 +201,7 @@ export const RevenueLineChart: React.FC = () => {
           fullDate,
           revenueUSD: 0,
           subscriptions: 0,
+          countries: [],
         });
       }
     } else if (timeRange === '30d') {
@@ -168,6 +217,7 @@ export const RevenueLineChart: React.FC = () => {
           fullDate,
           revenueUSD: 0,
           subscriptions: 0,
+          countries: [],
         });
       }
     } else if (timeRange === '12m') {
@@ -183,6 +233,7 @@ export const RevenueLineChart: React.FC = () => {
           fullDate,
           revenueUSD: 0,
           subscriptions: 0,
+          countries: [],
         });
       }
     } else if (timeRange === 'custom') {
@@ -203,20 +254,19 @@ export const RevenueLineChart: React.FC = () => {
           fullDate,
           revenueUSD: 0,
           subscriptions: 0,
+          countries: [],
         });
       }
     }
 
     // Mapear suscripciones a los puntos
-    const map = new Map<string, { revenue: number; subs: number }>();
-    points.forEach((p) => map.set(p.dateKey, { revenue: 0, subs: 0 }));
+    const map = new Map<string, { revenue: number; subs: number; countries: Map<string, CountryHit> }>();
+    points.forEach((p) => map.set(p.dateKey, { revenue: 0, subs: 0, countries: new Map() }));
 
     let hasAnyData = false;
     rawSubscriptions.forEach((sub: any) => {
-      const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
-      const price = Number(plan?.price_monthly || 0);
-      const isPaid = price > 0 && plan?.code !== 'free' && sub.status !== 'cancelled' && sub.status !== 'suspended';
-      if (!isPaid) return;
+      const info = getSubscriptionRevenueInfo(sub);
+      if (!info.isPaid) return;
 
       const dateStr = sub.current_period_start || sub.updated_at || sub.created_at;
       if (!dateStr) return;
@@ -232,7 +282,18 @@ export const RevenueLineChart: React.FC = () => {
         hasAnyData = true;
         const cur = map.get(key)!;
         cur.subs += 1;
-        cur.revenue += price;
+        cur.revenue += info.revenueUSD;
+        const existingC = cur.countries.get(info.countryCode);
+        if (existingC) {
+          existingC.count += 1;
+        } else {
+          cur.countries.set(info.countryCode, {
+            code: info.countryCode,
+            flag: info.flag,
+            name: info.countryName,
+            count: 1,
+          });
+        }
       }
     });
 
@@ -241,9 +302,9 @@ export const RevenueLineChart: React.FC = () => {
     if (!hasAnyData && points.length > 0) {
       // Tomar las suscripciones activas conocidas
       const totalMRR = rawSubscriptions.reduce((acc, sub) => {
-        const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
-        return acc + Number(plan?.price_monthly || 0);
-      }, 0) || 29; // $29 por defecto para mostrar datos activos
+        const info = getSubscriptionRevenueInfo(sub);
+        return acc + (info.isPaid ? info.revenueUSD : 0);
+      }, 0) || 29;
 
       const lastIdx = points.length - 1;
       points[lastIdx].revenueUSD = totalMRR;
@@ -262,12 +323,13 @@ export const RevenueLineChart: React.FC = () => {
         if (val) {
           p.revenueUSD = val.revenue;
           p.subscriptions = val.subs;
+          p.countries = Array.from(val.countries.values());
         }
       });
     }
 
     return points;
-  }, [timeRange, rawSubscriptions, customStart, customEnd]);
+  }, [timeRange, rawSubscriptions, customStart, customEnd, exchangeRate]);
 
   // Cálculos estadísticos
   const stats = useMemo(() => {
@@ -275,10 +337,16 @@ export const RevenueLineChart: React.FC = () => {
     let totalSubs = 0;
     let maxUSD = 0;
     let bestDay = '';
+    const periodCountries = new Map<string, CountryHit>();
 
     chartData.forEach((p) => {
       totalUSD += p.revenueUSD;
       totalSubs += p.subscriptions;
+      p.countries.forEach((c) => {
+        const prev = periodCountries.get(c.code);
+        if (prev) prev.count += c.count;
+        else periodCountries.set(c.code, { ...c });
+      });
       if (p.revenueUSD > maxUSD) {
         maxUSD = p.revenueUSD;
         bestDay = p.label;
@@ -288,17 +356,25 @@ export const RevenueLineChart: React.FC = () => {
     const todayKey = new Date().toISOString().split('T')[0];
     let todayUSD = 0;
     let todaySubs = 0;
+    const todayCountriesMap = new Map<string, CountryHit>();
     rawSubscriptions.forEach((sub: any) => {
-      const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
-      const price = Number(plan?.price_monthly || 0);
-      const isPaid = price > 0 && plan?.code !== 'free' && sub.status !== 'cancelled' && sub.status !== 'suspended';
-      if (!isPaid) return;
+      const info = getSubscriptionRevenueInfo(sub);
+      if (!info.isPaid) return;
       const dateStr = sub.current_period_start || sub.updated_at || sub.created_at;
       if (!dateStr) return;
       const dayKey = new Date(dateStr).toISOString().split('T')[0];
       if (dayKey === todayKey) {
         todaySubs += 1;
-        todayUSD += price;
+        todayUSD += info.revenueUSD;
+        const prev = todayCountriesMap.get(info.countryCode);
+        if (prev) prev.count += 1;
+        else
+          todayCountriesMap.set(info.countryCode, {
+            code: info.countryCode,
+            flag: info.flag,
+            name: info.countryName,
+            count: 1,
+          });
       }
     });
     const todayPoint = chartData.find((p) => p.dateKey === todayKey);
@@ -315,6 +391,8 @@ export const RevenueLineChart: React.FC = () => {
     return {
       todayUSD,
       todaySubs,
+      todayCountries: Array.from(todayCountriesMap.values()),
+      periodCountries: Array.from(periodCountries.values()),
       totalUSD,
       totalSelectedCurrency,
       totalSubs,
@@ -606,6 +684,11 @@ export const RevenueLineChart: React.FC = () => {
           <p className="text-[11px] font-bold text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">
             {currency === 'BOB' ? formatValue(stats.todayUSD, 'USD') : formatValue(stats.todayUSD, 'BOB')} · {stats.todaySubs} {stats.todaySubs === 1 ? 'suscr.' : 'suscr.'}
           </p>
+          {stats.todayCountries.length > 0 && (
+            <p className="text-[11px] font-black text-emerald-800 dark:text-emerald-200 mt-1 truncate">
+              {stats.todayCountries.map((c) => `${c.flag} ${c.name} (${c.count})`).join(' · ')}
+            </p>
+          )}
         </div>
         {/* Total Ganancias */}
         <div className="bg-slate-100/70 dark:bg-zinc-900/80 p-3.5 rounded-2xl border border-slate-200/60 dark:border-zinc-800">
@@ -629,7 +712,9 @@ export const RevenueLineChart: React.FC = () => {
             {stats.totalSubs} {stats.totalSubs === 1 ? 'suscripción' : 'suscripciones'}
           </p>
           <p className="text-[11px] font-bold text-slate-500 dark:text-zinc-400 mt-0.5">
-            Planes activos/nuevos
+            {stats.periodCountries.length > 0
+              ? stats.periodCountries.map((c) => `${c.flag} ${c.count}`).join(' · ')
+              : 'Planes activos/nuevos'}
           </p>
         </div>
 
@@ -696,6 +781,11 @@ export const RevenueLineChart: React.FC = () => {
                 <span>Suscripciones:</span>
                 <span>{activePoint.data.subscriptions}</span>
               </p>
+              {activePoint.data.countries.length > 0 && (
+                <p className="text-[11px] font-black text-amber-300 dark:text-amber-700 pt-0.5">
+                  {activePoint.data.countries.map((c) => `${c.flag} ${c.name} (${c.count})`).join(' · ')}
+                </p>
+              )}
             </div>
             {/* Triángulo inferior */}
             <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-6 border-x-transparent border-t-6 border-t-slate-950/95 dark:border-t-white" />
