@@ -33,6 +33,9 @@ import {
   Building2,
   Percent,
   Wallet,
+  Factory,
+  Flame,
+  ShoppingCart,
 } from 'lucide-react';
 import { appNotify } from '@/utils/appNotify';
 import { supabase } from '@/integrations/supabase/client';
@@ -45,6 +48,7 @@ import { Badge } from '@/components/ui/Badge';
 import { formatDate, formatCurrency } from '@/utils/formatters';
 import { WhatsAppIcon } from '@/components/common/WhatsAppIcon';
 import type { BusinessMember, Profile, Sale } from '@/types';
+import { resolveMemberPermissions, type EmployeeArea } from '@/utils/memberPermissions';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getPlanLimits } from '@/utils/planLimits';
 import { PlanLimitModal } from '@/components/subscription/PlanLimitModal';
@@ -58,6 +62,9 @@ interface SellerWithStats {
   role: 'owner' | 'admin' | 'manager' | 'cashier';
   isActive: boolean;
   canAccessCash: boolean;
+  canAccessSales: boolean;
+  canAccessProduction: boolean;
+  canManagePromotions: boolean;
   createdAt: string;
   branchId?: string | null;
   branchName?: string | null;
@@ -85,6 +92,9 @@ export const EmployeesPage: React.FC = () => {
   const [password, setPassword] = useState('');
   const [phone, setPhone] = useState('');
   const [selectedBranchId, setSelectedBranchId] = useState<string>('');
+  const [employeeArea, setEmployeeArea] = useState<EmployeeArea>('sales');
+  const [allowCashAccess, setAllowCashAccess] = useState(true);
+  const [allowManagePromotions, setAllowManagePromotions] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -122,6 +132,11 @@ export const EmployeesPage: React.FC = () => {
   const [editFullName, setEditFullName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editBranchId, setEditBranchId] = useState('');
+  const [editArea, setEditArea] = useState<EmployeeArea>('sales');
+  const [editCanAccessCash, setEditCanAccessCash] = useState(true);
+  const [editCanAccessSales, setEditCanAccessSales] = useState(true);
+  const [editCanAccessProduction, setEditCanAccessProduction] = useState(false);
+  const [editCanManagePromotions, setEditCanManagePromotions] = useState(false);
   const [editNewPassword, setEditNewPassword] = useState('');
   const [showEditPassword, setShowEditPassword] = useState(false);
   const [editSaving, setEditSaving] = useState(false);
@@ -178,7 +193,7 @@ export const EmployeesPage: React.FC = () => {
           .order('is_main', { ascending: false }),
         supabase
           .from('business_members')
-          .select('id, user_id, role, is_active, created_at, branch_id')
+          .select('*')
           .eq('business_id', activeBusiness.id)
           .order('created_at', { ascending: false }),
         supabase
@@ -259,6 +274,7 @@ export const EmployeesPage: React.FC = () => {
       const list: SellerWithStats[] = membersData.map((m: any) => {
         const prof = profilesById[m.user_id];
         const stats = salesByUser[m.user_id] || { count: 0, total: 0 };
+        const perms = resolveMemberPermissions(m);
         return {
           memberId: m.id,
           userId: m.user_id,
@@ -267,7 +283,10 @@ export const EmployeesPage: React.FC = () => {
           phone: null,
           role: m.role,
           isActive: m.is_active,
-          canAccessCash: m.can_access_cash !== false,
+          canAccessCash: perms.canAccessCash,
+          canAccessSales: perms.canAccessSales,
+          canAccessProduction: perms.canAccessProduction,
+          canManagePromotions: perms.canManagePromotions,
           createdAt: m.created_at,
           branchId: m.branch_id,
           branchName: m.branch_id ? branchById[m.branch_id] || null : null,
@@ -400,22 +419,69 @@ export const EmployeesPage: React.FC = () => {
         console.warn('Aviso al actualizar perfil:', profileErr);
       }
 
-      // 3. Agregar como miembro al negocio
-      const { error: memberError } = await supabase.from('business_members').insert({
+      // 3. Agregar como miembro al negocio con su área y permisos
+      const targetRole = employeeArea === 'admin' ? 'admin' : 'cashier';
+      const permPayload =
+        employeeArea === 'admin'
+          ? {
+              can_access_cash: true,
+              can_access_sales: true,
+              can_access_production: true,
+              can_manage_promotions: true,
+            }
+          : employeeArea === 'production'
+          ? {
+              can_access_cash: false,
+              can_access_sales: false,
+              can_access_production: true,
+              can_manage_promotions: false,
+            }
+          : {
+              can_access_cash: allowCashAccess,
+              can_access_sales: true,
+              can_access_production: false,
+              can_manage_promotions: allowManagePromotions,
+            };
+
+      let { error: memberError } = await supabase.from('business_members').insert({
         business_id: activeBusiness.id,
         user_id: newUserId,
-        role: 'cashier',
+        role: targetRole,
         is_active: true,
         branch_id: selectedBranchId || null,
+        ...permPayload,
       });
+
+      if (memberError && /column|schema cache/i.test(memberError.message || '')) {
+        const retry = await supabase.from('business_members').insert({
+          business_id: activeBusiness.id,
+          user_id: newUserId,
+          role: targetRole,
+          is_active: true,
+          branch_id: selectedBranchId || null,
+        });
+        memberError = retry.error;
+      }
 
       if (memberError) {
         if (memberError.code === '23505') {
-          await supabase
+          const upd = await supabase
             .from('business_members')
-            .update({ is_active: true, role: 'cashier', branch_id: selectedBranchId || null })
+            .update({
+              is_active: true,
+              role: targetRole,
+              branch_id: selectedBranchId || null,
+              ...permPayload,
+            })
             .eq('business_id', activeBusiness.id)
             .eq('user_id', newUserId);
+          if (upd.error && /column|schema cache/i.test(upd.error.message || '')) {
+            await supabase
+              .from('business_members')
+              .update({ is_active: true, role: targetRole, branch_id: selectedBranchId || null })
+              .eq('business_id', activeBusiness.id)
+              .eq('user_id', newUserId);
+          }
         } else {
           throw memberError;
         }
@@ -458,6 +524,9 @@ export const EmployeesPage: React.FC = () => {
       setEmail('');
       setPassword('');
       setPhone('');
+      setEmployeeArea('sales');
+      setAllowCashAccess(true);
+      setAllowManagePromotions(false);
       setIsModalOpen(false);
 
       await fetchData();
@@ -469,30 +538,67 @@ export const EmployeesPage: React.FC = () => {
     }
   };
 
-  /* ────────────────────────── Alternar Acceso a Caja ────────────────────────── */
-  const handleToggleCashAccess = async (memberId: string, currentAccess: boolean) => {
+  /* ────────────────────────── Alternar Permisos de Área ────────────────────────── */
+  const handleToggleMemberPermission = async (
+    seller: SellerWithStats,
+    field: 'can_access_cash' | 'can_access_sales' | 'can_access_production' | 'can_manage_promotions',
+    currentVal: boolean
+  ) => {
     try {
-      setUpdatingMemberId(memberId);
-      const nextAccess = !currentAccess;
+      setUpdatingMemberId(seller.memberId);
+      const nextVal = !currentVal;
+      const updatePayload: Record<string, boolean> = { [field]: nextVal };
+
+      // Si desactiva Ventas y no tiene Producción, o activa Producción sola, mantenemos coherencia
+      if (field === 'can_access_sales' && !nextVal) {
+        updatePayload.can_access_cash = false;
+        updatePayload.can_manage_promotions = false;
+      }
 
       const { error: updErr } = await supabase
         .from('business_members')
-        .update({ can_access_cash: nextAccess })
-        .eq('id', memberId);
+        .update(updatePayload)
+        .eq('id', seller.memberId);
 
       if (updErr) throw updErr;
 
       setSellers((prev) =>
-        prev.map((s) => (s.memberId === memberId ? { ...s, canAccessCash: nextAccess } : s))
+        prev.map((s) => {
+          if (s.memberId !== seller.memberId) return s;
+          return {
+            ...s,
+            canAccessCash:
+              field === 'can_access_cash'
+                ? nextVal
+                : field === 'can_access_sales' && !nextVal
+                ? false
+                : s.canAccessCash,
+            canAccessSales: field === 'can_access_sales' ? nextVal : s.canAccessSales,
+            canAccessProduction: field === 'can_access_production' ? nextVal : s.canAccessProduction,
+            canManagePromotions:
+              field === 'can_manage_promotions'
+                ? nextVal
+                : field === 'can_access_sales' && !nextVal
+                ? false
+                : s.canManagePromotions,
+          };
+        })
       );
+
+      const labels: Record<typeof field, string> = {
+        can_access_cash: 'Permiso de Caja',
+        can_access_sales: 'Permiso de Ventas',
+        can_access_production: 'Permiso de Producción',
+        can_manage_promotions: 'Permiso de Combos / Promociones',
+      };
       appNotify(
-        nextAccess ? 'El vendedor ahora puede abrir y usar Caja.' : 'Acceso a Caja bloqueado para este vendedor.',
-        nextAccess ? 'success' : 'warning',
-        'Permiso de Caja actualizado'
+        `${labels[field]} ${nextVal ? 'habilitado' : 'bloqueado'} para ${seller.fullName}.`,
+        nextVal ? 'success' : 'warning',
+        'Permiso actualizado'
       );
     } catch (err: any) {
       appNotify(
-        err?.message || 'Ejecuta la migración SQL de Caja en Supabase para guardar permisos por vendedor.',
+        err?.message || 'Ejecuta la migración SQL de permisos en Supabase para guardar cambios por empleado.',
         'error',
         'No se pudo actualizar'
       );
@@ -530,6 +636,17 @@ export const EmployeesPage: React.FC = () => {
     setEditFullName(seller.fullName);
     setEditPhone(seller.phone || '');
     setEditBranchId(seller.branchId || '');
+    const area: EmployeeArea =
+      seller.role === 'admin' || seller.role === 'manager'
+        ? 'admin'
+        : !seller.canAccessSales && seller.canAccessProduction
+        ? 'production'
+        : 'sales';
+    setEditArea(area);
+    setEditCanAccessCash(seller.canAccessCash);
+    setEditCanAccessSales(seller.canAccessSales);
+    setEditCanAccessProduction(seller.canAccessProduction);
+    setEditCanManagePromotions(seller.canManagePromotions);
     setEditNewPassword('');
     setShowEditPassword(false);
     setEditError(null);
@@ -558,11 +675,35 @@ export const EmployeesPage: React.FC = () => {
         .update({ full_name: editFullName.trim() })
         .eq('id', editingSeller.userId);
 
-      // 2. Actualizar sucursal en business_members
-      const { error: memberErr } = await supabase
+      // 2. Actualizar sucursal, rol y permisos en business_members
+      const nextRole = editArea === 'admin' ? 'admin' : 'cashier';
+      const permUpdate =
+        editArea === 'admin'
+          ? {
+              can_access_sales: true,
+              can_access_cash: true,
+              can_access_production: true,
+              can_manage_promotions: true,
+            }
+          : {
+              can_access_sales: editCanAccessSales,
+              can_access_cash: editCanAccessSales ? editCanAccessCash : false,
+              can_access_production: editCanAccessProduction,
+              can_manage_promotions: editCanAccessSales ? editCanManagePromotions : false,
+            };
+
+      let { error: memberErr } = await supabase
         .from('business_members')
-        .update({ branch_id: editBranchId || null })
+        .update({ branch_id: editBranchId || null, role: nextRole, ...permUpdate })
         .eq('id', editingSeller.memberId);
+
+      if (memberErr && /column|schema cache/i.test(memberErr.message || '')) {
+        const retry = await supabase
+          .from('business_members')
+          .update({ branch_id: editBranchId || null, role: nextRole })
+          .eq('id', editingSeller.memberId);
+        memberErr = retry.error;
+      }
 
       if (memberErr) throw memberErr;
 
@@ -1017,20 +1158,78 @@ export const EmployeesPage: React.FC = () => {
                               </span>
                             </button>
 
-                            <button
-                              type="button"
-                              disabled={updatingMemberId === seller.memberId}
-                              onClick={() => handleToggleCashAccess(seller.memberId, seller.canAccessCash)}
-                              title={seller.canAccessCash ? 'Clic para bloquear Caja a este vendedor' : 'Clic para habilitar Caja a este vendedor'}
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black border transition-colors cursor-pointer ${
-                                seller.canAccessCash
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-100'
-                                  : 'bg-slate-100 text-slate-500 border-slate-200 dark:bg-zinc-800 dark:text-zinc-400 dark:border-zinc-700 hover:bg-slate-200'
-                              }`}
-                            >
-                              <Wallet className="w-2.5 h-2.5" />
-                              <span>{seller.canAccessCash ? 'Caja: Sí' : 'Caja: No'}</span>
-                            </button>
+                            {seller.role === 'admin' || seller.role === 'manager' ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800">
+                                <ShieldCheck className="w-2.5 h-2.5" />
+                                Admin: Acceso Total
+                              </span>
+                            ) : (
+                              <div className="flex flex-wrap items-center justify-center gap-1 max-w-[200px]">
+                                <button
+                                  type="button"
+                                  disabled={updatingMemberId === seller.memberId}
+                                  onClick={() => handleToggleMemberPermission(seller, 'can_access_sales', seller.canAccessSales)}
+                                  title={seller.canAccessSales ? 'Clic para quitar acceso a Ventas' : 'Clic para habilitar acceso a Ventas'}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black border transition-colors cursor-pointer ${
+                                    seller.canAccessSales
+                                      ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:border-blue-800 hover:bg-blue-100'
+                                      : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  <ShoppingCart className="w-2.5 h-2.5" />
+                                  <span>{seller.canAccessSales ? 'Ventas: Sí' : 'Ventas: No'}</span>
+                                </button>
+
+                                {seller.canAccessSales && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingMemberId === seller.memberId}
+                                    onClick={() => handleToggleMemberPermission(seller, 'can_access_cash', seller.canAccessCash)}
+                                    title={seller.canAccessCash ? 'Clic para bloquear Caja' : 'Clic para habilitar Caja'}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black border transition-colors cursor-pointer ${
+                                      seller.canAccessCash
+                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800 hover:bg-emerald-100'
+                                        : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    <Wallet className="w-2.5 h-2.5" />
+                                    <span>{seller.canAccessCash ? 'Caja: Sí' : 'Caja: No'}</span>
+                                  </button>
+                                )}
+
+                                <button
+                                  type="button"
+                                  disabled={updatingMemberId === seller.memberId}
+                                  onClick={() => handleToggleMemberPermission(seller, 'can_access_production', seller.canAccessProduction)}
+                                  title={seller.canAccessProduction ? 'Clic para bloquear Producción y Materia Prima' : 'Clic para habilitar Producción y Materia Prima'}
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black border transition-colors cursor-pointer ${
+                                    seller.canAccessProduction
+                                      ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800 hover:bg-amber-100'
+                                      : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700 hover:bg-slate-200'
+                                  }`}
+                                >
+                                  <Factory className="w-2.5 h-2.5" />
+                                  <span>{seller.canAccessProduction ? 'Prod.: Sí' : 'Prod.: No'}</span>
+                                </button>
+
+                                {seller.canAccessSales && (
+                                  <button
+                                    type="button"
+                                    disabled={updatingMemberId === seller.memberId}
+                                    onClick={() => handleToggleMemberPermission(seller, 'can_manage_promotions', seller.canManagePromotions)}
+                                    title={seller.canManagePromotions ? 'Clic para bloquear creación de Combos/Promociones' : 'Clic para permitir crear Combos/Promociones'}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black border transition-colors cursor-pointer ${
+                                      seller.canManagePromotions
+                                        ? 'bg-orange-50 text-orange-700 border-orange-200 dark:bg-orange-950/50 dark:text-orange-300 dark:border-orange-800 hover:bg-orange-100'
+                                        : 'bg-slate-100 text-slate-400 border-slate-200 dark:bg-zinc-800 dark:text-zinc-500 dark:border-zinc-700 hover:bg-slate-200'
+                                    }`}
+                                  >
+                                    <Flame className="w-2.5 h-2.5" />
+                                    <span>{seller.canManagePromotions ? 'Combos: Sí' : 'Combos: No'}</span>
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         ) : (
                           <span className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-600 dark:text-emerald-400">
@@ -1229,8 +1428,78 @@ export const EmployeesPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Asignación de Área y Permisos */}
+            <div className="space-y-2 pt-1">
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                Área / Rol del Personal <span className="text-rose-500">*</span>
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'sales' as const, label: 'Ventas', desc: 'POS, Caja y Clientes', icon: ShoppingCart, activeCls: 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300' },
+                  { id: 'production' as const, label: 'Producción', desc: 'Insumos y Fórmulas', icon: Factory, activeCls: 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300' },
+                  { id: 'admin' as const, label: 'Admin', desc: 'Acceso completo', icon: ShieldCheck, activeCls: 'border-indigo-500 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300' },
+                ].map((opt) => {
+                  const IconComp = opt.icon;
+                  const active = employeeArea === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => setEmployeeArea(opt.id)}
+                      className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                        active
+                          ? `${opt.activeCls} shadow-xs`
+                          : 'border-slate-200 dark:border-zinc-700 bg-slate-50/70 dark:bg-zinc-800/60 text-slate-600 dark:text-zinc-400 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 font-black text-[11px]">
+                        <IconComp className="w-3.5 h-3.5 shrink-0" />
+                        <span>{opt.label}</span>
+                      </div>
+                      <p className="text-[9px] opacity-80 mt-0.5 leading-tight">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {employeeArea === 'sales' && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                  <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/60 cursor-pointer">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
+                      <Wallet className="w-3.5 h-3.5 text-emerald-600" />
+                      Acceso a Caja
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={allowCashAccess}
+                      onChange={(e) => setAllowCashAccess(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/60 cursor-pointer">
+                    <span className="text-[11px] font-bold text-slate-700 dark:text-zinc-300 flex items-center gap-1.5">
+                      <Flame className="w-3.5 h-3.5 text-orange-500" />
+                      Crear Combos / Promos
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={allowManagePromotions}
+                      onChange={(e) => setAllowManagePromotions(e.target.checked)}
+                      className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                    />
+                  </label>
+                </div>
+              )}
+            </div>
+
             <div className="p-3 bg-blue-50/70 dark:bg-blue-950/30 rounded-xl border border-blue-200/80 dark:border-blue-900/60 text-[11px] text-blue-900 dark:text-blue-300 leading-relaxed">
-              <span className="font-bold">✓ Acceso directo:</span> Este vendedor podrá entrar con su correo y contraseña al Punto de Venta (POS) y cobrar inmediatamente.
+              {employeeArea === 'production' ? (
+                <span><span className="font-bold">✓ Control de Área:</span> Este usuario solo verá <strong>Materia Prima, Fórmulas y Producción</strong> (sin acceso a Ventas ni Caja).</span>
+              ) : employeeArea === 'admin' ? (
+                <span><span className="font-bold">✓ Acceso Total:</span> Podrá gestionar Ventas, Producción, Combos y reportes del negocio.</span>
+              ) : (
+                <span><span className="font-bold">✓ Control de Área:</span> Solo verá el área de <strong>Ventas</strong> (sin acceso a Producción ni Materia Prima).</span>
+              )}
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-zinc-800">
@@ -1496,6 +1765,102 @@ export const EmployeesPage: React.FC = () => {
                   </option>
                 ))}
               </select>
+            </div>
+
+            {/* Área y Permisos */}
+            <div className="space-y-2 pt-1">
+              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-600 dark:text-zinc-400">
+                Área Asignada
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'sales' as const, label: 'Ventas', icon: ShoppingCart },
+                  { id: 'production' as const, label: 'Producción', icon: Factory },
+                  { id: 'admin' as const, label: 'Admin', icon: ShieldCheck },
+                ].map((opt) => {
+                  const IconComp = opt.icon;
+                  const active = editArea === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setEditArea(opt.id);
+                        if (opt.id === 'sales') {
+                          setEditCanAccessSales(true);
+                          setEditCanAccessProduction(false);
+                        } else if (opt.id === 'production') {
+                          setEditCanAccessSales(false);
+                          setEditCanAccessCash(false);
+                          setEditCanAccessProduction(true);
+                          setEditCanManagePromotions(false);
+                        } else {
+                          setEditCanAccessSales(true);
+                          setEditCanAccessCash(true);
+                          setEditCanAccessProduction(true);
+                          setEditCanManagePromotions(true);
+                        }
+                      }}
+                      className={`px-2.5 py-2 rounded-xl border text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        active
+                          ? 'border-blue-500 bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300'
+                          : 'border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800 text-slate-600 dark:text-zinc-400'
+                      }`}
+                    >
+                      <IconComp className="w-3.5 h-3.5" />
+                      <span>{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {editArea !== 'admin' && (
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/60 cursor-pointer text-[11px] font-bold">
+                    <span>Ventas / POS</span>
+                    <input
+                      type="checkbox"
+                      checked={editCanAccessSales}
+                      onChange={(e) => {
+                        const v = e.target.checked;
+                        setEditCanAccessSales(v);
+                        if (!v) {
+                          setEditCanAccessCash(false);
+                          setEditCanManagePromotions(false);
+                        }
+                      }}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/60 cursor-pointer text-[11px] font-bold">
+                    <span>Producción</span>
+                    <input
+                      type="checkbox"
+                      checked={editCanAccessProduction}
+                      onChange={(e) => setEditCanAccessProduction(e.target.checked)}
+                    />
+                  </label>
+                  {editCanAccessSales && (
+                    <>
+                      <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/60 cursor-pointer text-[11px] font-bold">
+                        <span>Acceso a Caja</span>
+                        <input
+                          type="checkbox"
+                          checked={editCanAccessCash}
+                          onChange={(e) => setEditCanAccessCash(e.target.checked)}
+                        />
+                      </label>
+                      <label className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-zinc-700 bg-slate-50 dark:bg-zinc-800/60 cursor-pointer text-[11px] font-bold">
+                        <span>Crear Combos</span>
+                        <input
+                          type="checkbox"
+                          checked={editCanManagePromotions}
+                          onChange={(e) => setEditCanManagePromotions(e.target.checked)}
+                        />
+                      </label>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Cambiar o Asignar Nueva Contraseña */}

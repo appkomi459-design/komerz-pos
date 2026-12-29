@@ -45,6 +45,7 @@ import {
   type ProductionRunRecord,
 } from '@/utils/production';
 import { isComboProduct } from '@/utils/promotions';
+import { resolveMemberPermissions } from '@/utils/memberPermissions';
 import type { Product, Branch } from '@/types';
 
 interface ProductionPageProps {
@@ -57,6 +58,8 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
   const location = useLocation();
   const currency = activeBusiness?.currency || 'BOB';
   const isCashier = currentRole === 'cashier';
+  const memberPerms = resolveMemberPermissions(activeMembership, currentRole);
+  const canOperateProduction = memberPerms.canAccessProduction;
   const isSecondary = isSecondaryBranchSession(currentRole, activeMembership?.branch_id, mainBranch?.id);
   const currentBranchId = activeMembership?.branch_id || mainBranch?.id || null;
 
@@ -70,7 +73,7 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
     'Sucursal Principal';
 
   const [activeTab, setActiveTab] = useState<'formulas' | 'production'>(
-    isCashier ? 'production' : defaultTab,
+    canOperateProduction ? defaultTab : 'production',
   );
   const [products, setProducts] = useState<Product[]>([]);
   const [runs, setRuns] = useState<ProductionRunRecord[]>([]);
@@ -574,23 +577,23 @@ export const ProductionPage: React.FC<ProductionPageProps> = ({ defaultTab = 'fo
 
         <div className="flex flex-wrap items-center gap-2">
           {!isCashier && (
-            <>
-              <Link
-                to="/app/purchases"
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-black transition-all"
-              >
-                <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
-                Ir a Compras (Insumos)
-              </Link>
-              <button
-                type="button"
-                onClick={openNewFormulaModal}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Nueva Fórmula
-              </button>
-            </>
+            <Link
+              to="/app/purchases"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-zinc-800 hover:bg-slate-200 dark:hover:bg-zinc-700 text-slate-700 dark:text-zinc-200 text-xs font-black transition-all"
+            >
+              <ShoppingBag className="w-3.5 h-3.5 text-emerald-600" />
+              Ir a Compras (Insumos)
+            </Link>
+          )}
+          {canOperateProduction && (
+            <button
+              type="button"
+              onClick={openNewFormulaModal}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Nueva Fórmula
+            </button>
           )}
           <button
             type="button"

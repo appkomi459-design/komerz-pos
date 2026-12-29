@@ -27,6 +27,7 @@ import {
   type ComboComponentItem,
 } from '@/utils/promotions';
 import { isRawMaterialProduct } from '@/utils/production';
+import { resolveMemberPermissions } from '@/utils/memberPermissions';
 import type { Product } from '@/types';
 
 type PromoType = 'discount' | 'nxm' | 'gift';
@@ -54,6 +55,7 @@ export const PromotionsPage: React.FC = () => {
   const { activeBusiness, currentRole, activeMembership, mainBranch } = useBusiness();
   const { user, profile } = useAuth();
   const isCashier = currentRole === 'cashier';
+  const canManagePromotions = resolveMemberPermissions(activeMembership, currentRole).canManagePromotions;
   const [products, setProducts] = useState<Product[]>([]);
   const [comboDeliveries, setComboDeliveries] = useState<ComboDeliveryRow[]>([]);
   const [deliveryFilter, setDeliveryFilter] = useState<'pending' | 'delivered' | 'all'>('pending');
@@ -441,24 +443,30 @@ export const PromotionsPage: React.FC = () => {
         </div>
 
         <div className="flex items-center gap-2 self-start">
-          <button
-            type="button"
-            onClick={() => {
-              setComboName('');
-              setComboPrice('');
-              setComboImage(null);
-              setComboSearch('');
-              setComboItems([]);
-              setComboGifts([]);
-              setComboGiftDraftId('');
-              setComboError(null);
-              setComboModalOpen(true);
-            }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Crear Combo
-          </button>
+          {canManagePromotions ? (
+            <button
+              type="button"
+              onClick={() => {
+                setComboName('');
+                setComboPrice('');
+                setComboImage(null);
+                setComboSearch('');
+                setComboItems([]);
+                setComboGifts([]);
+                setComboGiftDraftId('');
+                setComboError(null);
+                setComboModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black shadow-md transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              Crear Combo
+            </button>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-700 dark:text-amber-300 text-[11px] font-bold">
+              Solo lectura (sin permiso para crear combos)
+            </span>
+          )}
           <button
             type="button"
             onClick={fetchProducts}

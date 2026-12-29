@@ -58,6 +58,9 @@ export interface BusinessMember {
   role: BusinessRole;
   is_active: boolean;
   can_access_cash?: boolean;
+  can_access_sales?: boolean;
+  can_access_production?: boolean;
+  can_manage_promotions?: boolean;
   branch_id?: string | null;
   created_at: string;
   updated_at: string;

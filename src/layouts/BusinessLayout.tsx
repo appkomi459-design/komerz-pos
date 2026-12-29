@@ -53,6 +53,7 @@ import {
   FlaskConical,
 } from 'lucide-react';
 import { getSpecializedModulesForBusiness } from '@/utils/businessUnits';
+import { resolveMemberPermissions } from '@/utils/memberPermissions';
 import { appNotify } from '@/utils/appNotify';
 import { initNotificationAudioUnlock, playOrderNotificationSound } from '@/utils/notificationSound';
 import { isSecondaryBranchSession } from '@/utils/branchStock';
@@ -405,16 +406,59 @@ export const BusinessLayout: React.FC = () => {
     };
   }, [activeBusiness?.id, isSecondaryBranch, activeMembership?.branch_id, mainBranch?.id]);
 
-  const navSections = useMemo(() => {
-    const canUseCash =
-      isSuperAdmin ||
-      currentRole === 'owner' ||
-      currentRole === 'admin' ||
-      activeMembership?.can_access_cash !== false;
+  const memberPerms = useMemo(
+    () => resolveMemberPermissions(activeMembership, currentRole),
+    [activeMembership, currentRole]
+  );
 
-    // Si el usuario es Vendedor / Cajero, mostrar únicamente sus herramientas permitidas
+  // Redirección automática por área para evitar acceso directo por URL
+  useEffect(() => {
+    if (currentRole !== 'cashier') return;
+    const p = location.pathname;
+    const isProductionRoute =
+      p.startsWith('/app/raw-materials') ||
+      p.startsWith('/app/formulas') ||
+      p.startsWith('/app/production');
+
+    if (!memberPerms.canAccessSales && memberPerms.canAccessProduction) {
+      if (!isProductionRoute && !p.startsWith('/app/themes')) {
+        navigate('/app/production', { replace: true });
+      }
+      return;
+    }
+
+    if (isProductionRoute && !memberPerms.canAccessProduction) {
+      navigate('/app/pos', { replace: true });
+      return;
+    }
+
+    if (p.startsWith('/app/cash') && !memberPerms.canAccessCash) {
+      navigate('/app/pos', { replace: true });
+    }
+  }, [currentRole, location.pathname, memberPerms, navigate]);
+
+  const navSections = useMemo(() => {
+    const canUseCash = isSuperAdmin || memberPerms.canAccessCash;
+
+    // Si el usuario es personal operativo (Vendedor o Producción), mostrar únicamente sus áreas permitidas
     if (currentRole === 'cashier') {
       const spec = getSpecializedModulesForBusiness(activeBusiness?.business_type);
+
+      // Personal exclusivo de Producción (sin acceso a Ventas ni Caja)
+      if (!memberPerms.canAccessSales && memberPerms.canAccessProduction) {
+        return [
+          {
+            title: t('nav.production_section', 'PRODUCCIÓN Y FÓRMULAS'),
+            items: [
+              { name: t('nav.production_raw_materials', 'Materia Prima'), path: '/app/raw-materials', icon: Boxes, activeGradient: 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-600/30 text-white' },
+              { name: t('nav.production_formulas', 'Fórmulas / Recetas'), path: '/app/formulas', icon: FlaskConical, activeGradient: 'bg-gradient-to-r from-violet-500 to-indigo-600 shadow-violet-600/30 text-white' },
+              { name: t('nav.production_runs', 'Producción'), path: '/app/production', icon: Factory, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' },
+              { name: t('nav.themes', 'Temáticas'), path: '/app/themes', icon: Palette, activeGradient: 'bg-gradient-to-r from-fuchsia-500 to-indigo-600 shadow-fuchsia-600/30 text-white' },
+            ],
+          },
+        ];
+      }
+
       return [
         {
           title: t('nav.pos_section', 'PUNTO DE VENTA'),
@@ -429,7 +473,9 @@ export const BusinessLayout: React.FC = () => {
             { name: t('nav.catalog_qr', 'QR Catálogo'), path: '/app/catalog-qr', icon: QrCode, activeGradient: 'bg-gradient-to-r from-indigo-600 to-purple-600 shadow-indigo-600/30 text-white' },
             { name: t('nav.catalog_orders', 'Pedidos WhatsApp'), path: '/app/catalog-orders', icon: MessageCircle, badge: pendingOrdersCount, activeGradient: 'bg-gradient-to-r from-emerald-500 to-green-600 shadow-emerald-600/30 text-white' },
             { name: t('nav.deliveries', 'Envíos'), path: '/app/deliveries', icon: Truck, activeGradient: 'bg-gradient-to-r from-sky-500 to-blue-600 shadow-sky-600/30 text-white' },
-            { name: t('nav.promotions', 'Promociones'), path: '/app/promotions', icon: Flame, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' },
+            ...(memberPerms.canManagePromotions
+              ? [{ name: t('nav.promotions', 'Promociones'), path: '/app/promotions', icon: Flame, activeGradient: 'bg-gradient-to-r from-orange-500 to-rose-600 shadow-orange-600/30 text-white' }]
+              : []),
             ...(spec.quotes
               ? [{ name: t('nav.quotes', 'Cotizaciones'), path: '/app/quotes', icon: FileText, activeGradient: 'bg-gradient-to-r from-sky-500 to-indigo-600 shadow-sky-600/30 text-white' }]
               : []),
@@ -445,9 +491,10 @@ export const BusinessLayout: React.FC = () => {
             ...(spec.butchery
               ? [{ name: t('nav.butchery', 'Desposte / Cortes'), path: '/app/butchery', icon: Scale, activeGradient: 'bg-gradient-to-r from-rose-600 to-red-700 shadow-rose-600/30 text-white' }]
               : []),
-            ...(spec.production
+            ...(memberPerms.canAccessProduction
               ? [
                   { name: t('nav.production_raw_materials', 'Materia Prima'), path: '/app/raw-materials', icon: Boxes, activeGradient: 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-600/30 text-white' },
+                  { name: t('nav.production_formulas', 'Fórmulas / Recetas'), path: '/app/formulas', icon: FlaskConical, activeGradient: 'bg-gradient-to-r from-violet-500 to-indigo-600 shadow-violet-600/30 text-white' },
                   { name: t('nav.production_runs', 'Producción'), path: '/app/production', icon: Factory, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' },
                 ]
               : []),
@@ -578,7 +625,7 @@ export const BusinessLayout: React.FC = () => {
         ],
       },
     ];
-  }, [currentRole, activeMembership?.can_access_cash, isSuperAdmin, language, t, pendingOrdersCount, pendingClientOrdersCount, stockAlertCount, activeBusiness?.business_type]);
+  }, [currentRole, memberPerms, isSuperAdmin, language, t, pendingOrdersCount, pendingClientOrdersCount, stockAlertCount, activeBusiness?.business_type]);
 
   // Abrir automáticamente la sección si el usuario navega a una de sus rutas
   useEffect(() => {
@@ -623,7 +670,9 @@ export const BusinessLayout: React.FC = () => {
       case 'manager':
         return t('role.manager', 'Gerente');
       case 'cashier':
-        return t('role.cashier', 'Vendedor / Cajero');
+        return !memberPerms.canAccessSales && memberPerms.canAccessProduction
+          ? t('role.production', 'Producción')
+          : t('role.cashier', 'Vendedor / Cajero');
       default:
         return t('role.seller', 'Vendedor');
     }
