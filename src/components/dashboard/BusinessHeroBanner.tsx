@@ -244,7 +244,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
   }, [artKey]);
 
   return (
-    <div className="relative w-52 sm:w-64 h-36 sm:h-44 flex items-center justify-center select-none pointer-events-none shrink-0">
+    <div className="relative w-64 sm:w-80 lg:w-96 h-44 sm:h-52 lg:h-56 flex items-center justify-center select-none pointer-events-none shrink-0">
       {/* Glow de fondo */}
       <div className="absolute inset-2 rounded-full bg-white/15 blur-2xl animate-pulse" />
       {/* Destellos flotantes */}
@@ -257,7 +257,7 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
             src={lottieData}
             loop
             autoplay
-            className="w-full h-full max-h-44 drop-shadow-2xl"
+            className="w-full h-full max-h-56 drop-shadow-2xl"
           />
         ) : (
           <>
