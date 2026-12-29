@@ -43,6 +43,7 @@ export const SubscriptionPage: React.FC = () => {
           if (p.code === 'free') {
             return {
               ...p,
+              max_branches: 2,
               max_products: 20,
             };
           }

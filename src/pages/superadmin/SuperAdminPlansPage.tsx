@@ -68,8 +68,17 @@ export const SuperAdminPlansPage: React.FC = () => {
           const activeSubs = (subs || []).filter(
             (s: any) => s.plan_id === p.id && s.status === 'active'
           ).length;
+          const isFreePlan = p.code === 'free';
+          const normalizedFeatures =
+            isFreePlan && Array.isArray(p.features)
+              ? p.features.map((f: string) =>
+                  /^1\s+sucursal$/i.test(String(f).trim()) ? 'Hasta 2 sucursales' : f
+                )
+              : p.features;
           return {
             ...p,
+            max_branches: isFreePlan ? Math.max(2, Number(p.max_branches) || 2) : p.max_branches,
+            features: normalizedFeatures,
             businessCount: activeSubs,
             monthlyRevenue: activeSubs * Number(p.price_monthly),
           };

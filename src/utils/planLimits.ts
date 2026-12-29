@@ -40,7 +40,7 @@ export function getPlanLimits(subscription: Subscription | null): PlanLimits {
   return {
     planCode: 'free',
     planName: 'Gratis / Prueba',
-    maxBranches: 1,
+    maxBranches: 2,
     maxSellers: 2,
     maxProducts: 20,
     nextPlanName: 'Profesional',
