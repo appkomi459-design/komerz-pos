@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Palette, Sparkles, CheckCircle2, RotateCcw } from 'lucide-react';
+import confetti from 'canvas-confetti';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
@@ -25,10 +26,20 @@ export const ThemesPage: React.FC = () => {
   const autoTheme = resolvePanelTheme(activeBusiness?.business_type, 'auto');
   const festiveList = Object.values(FESTIVE_THEMES);
 
-  const handleSelect = (themeId: FestiveThemeId, label: string) => {
+  const handleSelect = (themeId: FestiveThemeId, label: string, swatches?: string[]) => {
     if (!activeBusiness?.id) return;
     setSelectedId(themeId);
     savePanelThemeId(activeBusiness.id, themeId);
+    if (themeId !== 'auto') {
+      try {
+        confetti({
+          particleCount: 55,
+          spread: 70,
+          origin: { y: 0.65 },
+          colors: swatches && swatches.length ? swatches : undefined,
+        });
+      } catch {}
+    }
     appNotify(`Temática "${label}" activada en todo tu panel.`, 'success', 'Temáticas');
   };
 
@@ -117,13 +128,14 @@ export const ThemesPage: React.FC = () => {
             return (
               <Card
                 key={thm.id}
-                onClick={() => handleSelect(thm.id, thm.name)}
-                className={`p-5 border-2 transition-all cursor-pointer flex flex-col justify-between gap-4 relative overflow-hidden ${
+                onClick={() => handleSelect(thm.id, thm.name, thm.previewSwatches)}
+                className={`p-5 pt-6 border-2 transition-all cursor-pointer flex flex-col justify-between gap-4 relative overflow-hidden ${
                   isActive
                     ? 'border-fuchsia-500 ring-2 ring-fuchsia-200 dark:ring-fuchsia-900 shadow-lg'
                     : 'border-slate-200 dark:border-zinc-800 hover:border-fuchsia-300'
                 }`}
               >
+                <div className={`absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r ${thm.pillGradient}`} />
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-3">
                     <div
