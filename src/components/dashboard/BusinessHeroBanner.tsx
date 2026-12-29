@@ -444,21 +444,109 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
         {!has3dRender && artKey === 'general' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
-              <linearGradient id="storeWall" x1="0" y1="0" x2="1" y2="1">
+              <linearGradient id="storeWall3d" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="100%" stopColor="#e2e8f0" />
+                <stop offset="65%" stopColor="#f1f5f9" />
+                <stop offset="100%" stopColor="#cbd5e1" />
               </linearGradient>
-              <linearGradient id="awningGold" x1="0" y1="0" x2="1" y2="0">
+              <linearGradient id="storeSide3d" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#e2e8f0" />
+                <stop offset="100%" stopColor="#94a3b8" />
+              </linearGradient>
+              <linearGradient id="awningOrange" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#fbbf24" />
-                <stop offset="100%" stopColor="#d97706" />
+                <stop offset="100%" stopColor="#ea580c" />
+              </linearGradient>
+              <linearGradient id="awningCream" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#fef3c7" />
+              </linearGradient>
+              <linearGradient id="windowGlass" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#e0f2fe" />
+                <stop offset="50%" stopColor="#bae6fd" />
+                <stop offset="100%" stopColor="#38bdf8" />
+              </linearGradient>
+              <linearGradient id="bagEmerald" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#34d399" />
+                <stop offset="100%" stopColor="#059669" />
               </linearGradient>
             </defs>
-            <ellipse cx="120" cy="146" rx="76" ry="9" fill="rgba(0,0,0,0.22)" />
-            <rect x="66" y="58" width="108" height="74" rx="14" fill="url(#storeWall)" />
-            <path d="M56 58 L184 58 L172 34 L68 34 Z" fill="url(#awningGold)" />
+
+            {/* Sombra respirando en el suelo */}
+            <ellipse
+              cx="118"
+              cy="148"
+              rx="82"
+              ry="9"
+              fill="rgba(0,0,0,0.28)"
+              className="komerz-hero-shadow"
+            />
+
+            {/* Base / escalón de la tienda */}
+            <rect x="44" y="132" width="136" height="10" rx="5" fill="#1e293b" opacity="0.7" />
+            <rect x="48" y="129" width="128" height="7" rx="3.5" fill="#cbd5e1" />
+
+            {/* Cuerpo 3D de la tienda */}
+            <rect x="52" y="54" width="118" height="76" rx="12" fill="url(#storeWall3d)" />
+            {/* Lateral 3D sutil */}
+            <path d="M164 56 L172 60 L172 128 L164 130 Z" fill="url(#storeSide3d)" />
+
+            {/* Puerta con letrero ABIERTO balanceándose */}
+            <rect x="64" y="74" width="34" height="56" rx="6" fill="#0f172a" />
+            <rect x="68" y="78" width="26" height="32" rx="4" fill="#38bdf8" opacity="0.85" />
+            <circle cx="93" cy="105" r="2" fill="#fbbf24" />
+            <g className="komerz-hero-swing" style={{ transformOrigin: '81px 82px' }}>
+              <line x1="75" y1="84" x2="81" y2="80" stroke="#e2e8f0" strokeWidth="1" />
+              <line x1="87" y1="84" x2="81" y2="80" stroke="#e2e8f0" strokeWidth="1" />
+              <rect x="71" y="84" width="20" height="10" rx="3" fill="#10b981" stroke="#ffffff" strokeWidth="1" />
+              <rect x="74" y="88" width="14" height="2" rx="1" fill="#ffffff" />
+            </g>
+
+            {/* Vitrina de vidrio con estantes y productos coloridos */}
+            <rect x="106" y="74" width="54" height="42" rx="7" fill="url(#windowGlass)" stroke="#ffffff" strokeWidth="2.5" />
+            {/* Estantes interiores */}
+            <line x1="110" y1="95" x2="156" y2="95" stroke="#0284c7" strokeWidth="1.5" opacity="0.45" />
+            <line x1="110" y1="110" x2="156" y2="110" stroke="#0284c7" strokeWidth="1.5" opacity="0.45" />
+            {/* Mini productos en vitrina */}
+            <rect x="114" y="83" width="8" height="11" rx="2" fill="#f43f5e" />
+            <rect x="125" y="81" width="9" height="13" rx="2" fill="#f59e0b" />
+            <rect x="137" y="84" width="8" height="10" rx="2" fill="#10b981" />
+            <rect x="147" y="82" width="7" height="12" rx="2" fill="#8b5cf6" />
+            <rect x="115" y="99" width="11" height="10" rx="2" fill="#0ea5e9" />
+            <rect x="129" y="98" width="10" height="11" rx="2" fill="#ec4899" />
+            <rect x="142" y="100" width="10" height="9" rx="2" fill="#14b8a6" />
+            {/* Reflejo diagonal en vidrio */}
+            <path d="M112 76 L124 76 L112 104 L108 104 Z" fill="#ffffff" opacity="0.45" />
+
+            {/* Sombra bajo el toldo */}
+            <rect x="52" y="57" width="120" height="6" fill="#0f172a" opacity="0.16" />
+
+            {/* Toldo rayado con ondas */}
+            <path d="M44 55 L178 55 L168 30 L54 30 Z" fill="url(#awningOrange)" />
+            <path d="M68 30 L64 55 L82 55 L84 30 Z" fill="url(#awningCream)" />
+            <path d="M102 30 L100 55 L118 55 L118 30 Z" fill="url(#awningCream)" />
+            <path d="M136 30 L136 55 L154 55 L152 30 Z" fill="url(#awningCream)" />
+            {/* Ondas inferiores del toldo */}
+            <circle cx="53" cy="55" r="9" fill="#ea580c" />
+            <circle cx="71" cy="55" r="9" fill="#fef3c7" />
+            <circle cx="89" cy="55" r="9" fill="#ea580c" />
+            <circle cx="107" cy="55" r="9" fill="#fef3c7" />
+            <circle cx="125" cy="55" r="9" fill="#ea580c" />
+            <circle cx="143" cy="55" r="9" fill="#fef3c7" />
+            <circle cx="161" cy="55" r="9" fill="#ea580c" />
+            <circle cx="174" cy="55" r="6" fill="#d97706" />
+
+            {/* Bolsa de compras flotando a la derecha */}
             <g className="komerz-hero-bob">
-              <rect x="86" y="76" width="68" height="40" rx="8" fill="#bae6fd" />
-              <circle cx="120" cy="96" r="11" fill="#0284c7" />
+              <path d="M188 94 C188 84, 206 84, 206 94" fill="none" stroke="#fcd34d" strokeWidth="3" strokeLinecap="round" />
+              <rect x="180" y="94" width="34" height="36" rx="8" fill="url(#bagEmerald)" stroke="#ffffff" strokeWidth="2" />
+              <circle cx="197" cy="112" r="5" fill="#fef08a" />
+            </g>
+
+            {/* Moneda dorada flotando arriba a la izquierda */}
+            <g className="komerz-hero-steam">
+              <circle cx="36" cy="48" r="10" fill="#fbbf24" stroke="#ffffff" strokeWidth="2" />
+              <circle cx="36" cy="48" r="5.5" fill="#f59e0b" />
             </g>
           </svg>
         )}
@@ -482,7 +570,17 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           0%, 100% { opacity: 0.35; transform: scale(0.85); }
           50% { opacity: 1; transform: scale(1.25); }
         }
+        @keyframes komerzHeroSwing {
+          0%, 100% { transform: rotate(-6deg); }
+          50% { transform: rotate(6deg); }
+        }
+        @keyframes komerzHeroShadow {
+          0%, 100% { transform: scaleX(1); opacity: 0.28; }
+          50% { transform: scaleX(0.9); opacity: 0.18; }
+        }
         .komerz-hero-float { animation: komerzHeroFloat 4.2s ease-in-out infinite; }
+        .komerz-hero-swing { animation: komerzHeroSwing 3s ease-in-out infinite; }
+        .komerz-hero-shadow { transform-origin: 118px 148px; animation: komerzHeroShadow 4.2s ease-in-out infinite; }
         .komerz-hero-bob { animation: komerzHeroBob 3.4s ease-in-out infinite; transform-origin: center; }
         .komerz-hero-steam { animation: komerzHeroSteam 2.6s ease-in-out infinite; }
         .komerz-hero-sparkle { animation: komerzHeroSparkle 2.4s ease-in-out infinite; }
