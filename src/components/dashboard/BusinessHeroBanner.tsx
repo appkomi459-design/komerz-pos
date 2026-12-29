@@ -253,42 +253,50 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
             <defs>
               <linearGradient id="dressGrad" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="65%" stopColor="#fce7f3" />
-                <stop offset="100%" stopColor="#fbcfe8" />
+                <stop offset="55%" stopColor="#fbcfe8" />
+                <stop offset="100%" stopColor="#db2777" />
+              </linearGradient>
+              <linearGradient id="bodicePink" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#f472b6" />
+                <stop offset="100%" stopColor="#be185d" />
               </linearGradient>
               <linearGradient id="bagPink" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="100%" stopColor="#f8fafc" />
+                <stop offset="100%" stopColor="#e2e8f0" />
               </linearGradient>
               <linearGradient id="bagGold" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#fde047" />
-                <stop offset="100%" stopColor="#f59e0b" />
+                <stop offset="100%" stopColor="#d97706" />
               </linearGradient>
               <radialGradient id="skinGlow" cx="35%" cy="35%">
                 <stop offset="0%" stopColor="#fff1f2" />
                 <stop offset="100%" stopColor="#fda4af" />
               </radialGradient>
             </defs>
-            <ellipse cx="122" cy="148" rx="78" ry="9" fill="rgba(0,0,0,0.22)" />
-            {/* Gancho flotante 3D */}
-            <g className="komerz-hero-bob">
-              <path d="M56 46 C56 36,69 36,69 44 L86 58 L28 58 L48 44" stroke="url(#bagGold)" strokeWidth="4" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+            <ellipse cx="122" cy="148" rx="80" ry="9" fill="rgba(0,0,0,0.24)" className="komerz-hero-shadow" />
+            {/* Perchero lateral con camisa balanceándose */}
+            <path d="M26 140 L26 42 Q26 36 32 36 L72 36" stroke="#e2e8f0" strokeWidth="4" fill="none" strokeLinecap="round" />
+            <ellipse cx="26" cy="142" rx="12" ry="3.5" fill="#cbd5e1" />
+            <g className="komerz-hero-swing" style={{ transformOrigin: '54px 36px' }}>
+              <path d="M54 36 L54 45 L72 56 L36 56 Z" stroke="url(#bagGold)" strokeWidth="2.5" fill="none" strokeLinejoin="round" />
+              <path d="M37 56 L71 56 L76 74 L67 76 L64 65 L64 102 L44 102 L44 65 L41 76 L32 74 Z" fill="#38bdf8" stroke="#ffffff" strokeWidth="1.5" />
             </g>
             {/* Base y tubo cromado del maniquí */}
-            <rect x="108" y="108" width="7" height="34" rx="3.5" fill="url(#dressGrad)" />
-            <ellipse cx="111.5" cy="143" rx="22" ry="5" fill="#e2e8f0" />
+            <rect x="108" y="108" width="7" height="34" rx="3.5" fill="#e2e8f0" />
+            <ellipse cx="111.5" cy="143" rx="22" ry="5" fill="#cbd5e1" />
             {/* Maniquí 3D */}
             <circle cx="111.5" cy="27" r="10.5" fill="url(#skinGlow)" />
-            <path d="M94 43 Q111.5 37 129 43 L122 74 L101 74 Z" fill="#f472b6" />
-            <path d="M101 74 L122 74 L138 122 Q111.5 130 85 122 Z" fill="url(#dressGrad)" />
-            <path d="M106 76 L100 120 M117 76 L124 120" stroke="rgba(244,114,182,0.35)" strokeWidth="2" strokeLinecap="round" />
+            <path d="M94 43 Q111.5 37 129 43 L122 74 L101 74 Z" fill="url(#bodicePink)" />
+            <rect x="100" y="71" width="23" height="5" rx="2.5" fill="url(#bagGold)" />
+            <path d="M101 75 L122 75 L140 124 Q111.5 133 83 124 Z" fill="url(#dressGrad)" />
+            <path d="M106 78 L99 122 M117 78 L125 122" stroke="rgba(255,255,255,0.6)" strokeWidth="2" strokeLinecap="round" />
             {/* Bolsas de boutique 3D */}
             <g className="komerz-hero-bob">
-              <rect x="148" y="76" width="38" height="52" rx="7" fill="url(#bagPink)" />
-              <path d="M157 76 C157 62,177 62,177 76" stroke="#e11d48" strokeWidth="3.5" fill="none" strokeLinecap="round" />
-              <circle cx="167" cy="102" r="6" fill="#f43f5e" />
-              <rect x="176" y="96" width="32" height="40" rx="6" fill="url(#bagGold)" />
-              <path d="M184 96 C184 86,200 86,200 96" stroke="#78350f" strokeWidth="3" fill="none" strokeLinecap="round" />
+              <rect x="150" y="74" width="40" height="54" rx="8" fill="url(#bagPink)" stroke="#f9a8d4" strokeWidth="1.5" />
+              <path d="M160 74 C160 60,180 60,180 74" stroke="#e11d48" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+              <circle cx="170" cy="101" r="7" fill="#f43f5e" />
+              <rect x="178" y="96" width="32" height="40" rx="7" fill="url(#bagGold)" stroke="#ffffff" strokeWidth="1.5" />
+              <path d="M186 96 C186 86,202 86,202 96" stroke="#78350f" strokeWidth="3" fill="none" strokeLinecap="round" />
             </g>
           </svg>
         )}
@@ -296,38 +304,49 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
         {!has3dRender && artKey === 'restaurant' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
-              <radialGradient id="clocheSilver" cx="35%" cy="28%" r="70%">
+              <radialGradient id="clocheSilver" cx="35%" cy="25%" r="72%">
                 <stop offset="0%" stopColor="#ffffff" />
-                <stop offset="45%" stopColor="#e2e8f0" />
-                <stop offset="100%" stopColor="#64748b" />
+                <stop offset="48%" stopColor="#e2e8f0" />
+                <stop offset="100%" stopColor="#475569" />
               </radialGradient>
               <linearGradient id="plateBase" x1="0" y1="0" x2="1" y2="0">
                 <stop offset="0%" stopColor="#94a3b8" />
-                <stop offset="50%" stopColor="#f8fafc" />
+                <stop offset="50%" stopColor="#ffffff" />
                 <stop offset="100%" stopColor="#64748b" />
               </linearGradient>
-              <linearGradient id="bowlGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#fb923c" />
-                <stop offset="100%" stopColor="#c2410c" />
+              <linearGradient id="coffeeCup" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#cbd5e1" />
+              </linearGradient>
+              <linearGradient id="burgerBun" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#fbbf24" />
+                <stop offset="100%" stopColor="#d97706" />
               </linearGradient>
             </defs>
-            <ellipse cx="120" cy="146" rx="80" ry="9" fill="rgba(0,0,0,0.28)" />
-            {/* Vapor suave */}
-            <path d="M92 48 Q86 35 92 22" stroke="#fde68a" strokeWidth="3.5" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
-            <path d="M112 42 Q106 28 112 16" stroke="#fef3c7" strokeWidth="3.5" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
-            {/* Campana cloche 3D */}
-            <path d="M56 116 C56 68,154 68,154 116 Z" fill="url(#clocheSilver)" />
-            <path d="M68 106 C74 82,108 78,108 78" stroke="rgba(255,255,255,0.85)" strokeWidth="4.5" fill="none" strokeLinecap="round" />
-            <circle cx="105" cy="66" r="7.5" fill="url(#clocheSilver)" />
-            <rect x="44" y="115" width="122" height="10" rx="5" fill="url(#plateBase)" />
-            {/* Gorro chef 3D */}
-            <g className="komerz-hero-bob">
-              <path d="M160 66 C150 54,164 40,178 45 C190 38,204 52,194 66 L192 82 L162 82 Z" fill="#ffffff" />
-              <rect x="162" y="78" width="30" height="6" rx="2" fill="#e2e8f0" />
+            <ellipse cx="120" cy="147" rx="84" ry="9" fill="rgba(0,0,0,0.28)" className="komerz-hero-shadow" />
+            {/* Vapor cálido */}
+            <path d="M84 48 Q78 35 84 22" stroke="#fde68a" strokeWidth="3.5" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
+            <path d="M105 42 Q99 28 105 16" stroke="#fef3c7" strokeWidth="3.5" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
+            <path d="M178 66 Q173 55 178 44" stroke="#fef3c7" strokeWidth="3" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
+            {/* Comida debajo (visible cuando la campana sube) */}
+            <path d="M74 114 C74 92, 136 92, 136 114 Z" fill="url(#burgerBun)" />
+            <rect x="70" y="109" width="70" height="6" rx="3" fill="#22c55e" />
+            <rect x="72" y="113" width="66" height="6" rx="3" fill="#7c2d12" />
+            {/* Campana cloche 3D animada subiendo/bajando */}
+            <g className="komerz-hero-cloche">
+              <path d="M56 114 C56 64,154 64,154 114 Z" fill="url(#clocheSilver)" />
+              <path d="M68 103 C75 78,108 75,108 75" stroke="rgba(255,255,255,0.9)" strokeWidth="4.5" fill="none" strokeLinecap="round" />
+              <circle cx="105" cy="64" r="7.5" fill="url(#clocheSilver)" />
             </g>
-            {/* Bowl gourmet */}
-            <path d="M150 104 L204 104 C200 128,154 128,150 104 Z" fill="url(#bowlGrad)" />
-            <ellipse cx="177" cy="104" rx="27" ry="5" fill="#fde047" />
+            <rect x="44" y="117" width="122" height="10" rx="5" fill="url(#plateBase)" />
+            {/* Taza de café latte al costado */}
+            <g className="komerz-hero-bob">
+              <path d="M196 98 C208 98,208 118,196 118" fill="none" stroke="#e2e8f0" strokeWidth="4" strokeLinecap="round" />
+              <path d="M158 92 L198 92 L193 128 Q178 134 163 128 Z" fill="url(#coffeeCup)" />
+              <ellipse cx="178" cy="92" rx="20" ry="5.5" fill="#78350f" />
+              <ellipse cx="178" cy="92" rx="12" ry="3" fill="#fef3c7" opacity="0.7" />
+              <ellipse cx="178" cy="132" rx="25" ry="4.5" fill="#cbd5e1" />
+            </g>
           </svg>
         )}
 
@@ -335,13 +354,13 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="coneGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#fbbf24" />
+                <stop offset="0%" stopColor="#fcd34d" />
                 <stop offset="100%" stopColor="#b45309" />
               </linearGradient>
               <radialGradient id="scoopPink" cx="35%" cy="30%">
                 <stop offset="0%" stopColor="#fff1f2" />
                 <stop offset="55%" stopColor="#f9a8d4" />
-                <stop offset="100%" stopColor="#ec4899" />
+                <stop offset="100%" stopColor="#db2777" />
               </radialGradient>
               <radialGradient id="scoopMint" cx="35%" cy="30%">
                 <stop offset="0%" stopColor="#ecfdf5" />
@@ -354,17 +373,34 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
                 <stop offset="100%" stopColor="#eab308" />
               </radialGradient>
             </defs>
-            <ellipse cx="122" cy="148" rx="68" ry="8" fill="rgba(0,0,0,0.22)" />
-            <polygon points="84,84 126,84 105,144" fill="url(#coneGrad)" />
+            <ellipse cx="122" cy="148" rx="74" ry="9" fill="rgba(0,0,0,0.24)" className="komerz-hero-shadow" />
+            {/* Barquillo 3D con textura */}
+            <polygon points="80,82 130,82 105,146" fill="url(#coneGrad)" />
+            <path d="M87 95 L122 95 M92 110 L117 110 M97 125 L112 125" stroke="#92400e" strokeWidth="1.5" opacity="0.45" />
+            <path d="M92 82 L105 144 M118 82 L105 144" stroke="#92400e" strokeWidth="1.5" opacity="0.35" />
+            {/* Bolas de helado + salsa + cereza */}
             <g className="komerz-hero-bob">
-              <circle cx="92" cy="72" r="20" fill="url(#scoopPink)" />
-              <circle cx="118" cy="72" r="20" fill="url(#scoopMint)" />
-              <circle cx="105" cy="50" r="21" fill="url(#scoopVan)" />
-              <circle cx="105" cy="26" r="7" fill="#dc2626" />
-              <circle cx="103" cy="24" r="2" fill="#ffffff" />
+              <circle cx="91" cy="70" r="20" fill="url(#scoopPink)" />
+              <circle cx="119" cy="70" r="20" fill="url(#scoopMint)" />
+              <circle cx="105" cy="48" r="22" fill="url(#scoopVan)" />
+              {/* Salsa chocolate chorreando */}
+              <path d="M87 44 Q96 58 104 46 Q113 60 123 44 Q115 30 105 28 Q94 30 87 44 Z" fill="#7c2d12" opacity="0.88" />
+              {/* Chispas de colores */}
+              <circle cx="95" cy="40" r="2" fill="#f43f5e" />
+              <circle cx="114" cy="42" r="2" fill="#38bdf8" />
+              <circle cx="106" cy="36" r="2" fill="#10b981" />
+              {/* Cereza con tallo */}
+              <path d="M105 22 Q112 12 118 14" stroke="#166534" strokeWidth="2.5" fill="none" strokeLinecap="round" />
+              <circle cx="105" cy="24" r="7" fill="#dc2626" />
+              <circle cx="102.5" cy="21.5" r="2.2" fill="#ffffff" />
             </g>
-            <path d="M148 98 L192 98 L184 134 L156 134 Z" fill="#ffffff" />
-            <circle cx="170" cy="88" r="18" fill="url(#scoopPink)" />
+            {/* Vasito / copa lateral */}
+            <g className="komerz-hero-swing" style={{ transformOrigin: '170px 134px' }}>
+              <rect x="172" y="68" width="6" height="28" rx="3" fill="#fde047" transform="rotate(20 175 82)" />
+              <circle cx="170" cy="88" r="18" fill="url(#scoopPink)" />
+              <path d="M148 96 L192 96 L184 134 L156 134 Z" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
+              <path d="M153 108 L187 108 L185 118 L155 118 Z" fill="#38bdf8" opacity="0.85" />
+            </g>
           </svg>
         )}
 
@@ -373,24 +409,35 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
             <defs>
               <linearGradient id="cakeBody" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor="#fef3c7" />
-                <stop offset="100%" stopColor="#fde68a" />
+                <stop offset="100%" stopColor="#f59e0b" />
               </linearGradient>
               <linearGradient id="frosting" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stopColor="#f472b6" />
                 <stop offset="100%" stopColor="#db2777" />
               </linearGradient>
               <linearGradient id="croissantGrad" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#fcd34d" />
+                <stop offset="0%" stopColor="#fde047" />
                 <stop offset="100%" stopColor="#b45309" />
               </linearGradient>
             </defs>
-            <ellipse cx="122" cy="146" rx="78" ry="9" fill="rgba(0,0,0,0.24)" />
-            <rect x="62" y="80" width="84" height="50" rx="12" fill="url(#cakeBody)" />
-            <path d="M62 90 Q76 102 90 90 Q104 102 118 90 Q132 102 146 90 L146 80 L62 80 Z" fill="url(#frosting)" />
-            <rect x="101" y="56" width="6" height="24" rx="3" fill="#38bdf8" />
-            <circle cx="104" cy="50" r="6" fill="#fde047" className="animate-pulse" />
+            <ellipse cx="122" cy="147" rx="82" ry="9" fill="rgba(0,0,0,0.24)" className="komerz-hero-shadow" />
+            {/* Vapor de pan recién horneado */}
+            <path d="M168 78 Q163 66 168 54" stroke="#fef3c7" strokeWidth="3" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
+            <path d="M186 74 Q181 62 186 50" stroke="#fde68a" strokeWidth="3" fill="none" strokeLinecap="round" className="komerz-hero-steam" />
+            {/* Plato de torta */}
+            <rect x="48" y="128" width="106" height="8" rx="4" fill="#ffffff" />
+            {/* Torta 2 pisos 3D */}
+            <rect x="58" y="84" width="86" height="44" rx="10" fill="url(#cakeBody)" />
+            <rect x="70" y="56" width="62" height="30" rx="8" fill="#fffbeb" />
+            <path d="M58 92 Q72 103 86 92 Q100 103 114 92 Q128 103 144 92 L144 84 L58 84 Z" fill="url(#frosting)" />
+            <path d="M70 64 Q80 73 90 64 Q101 73 111 64 Q121 73 132 64 L132 56 L70 56 Z" fill="#f43f5e" />
+            {/* Vela y llamita */}
+            <rect x="98" y="34" width="6" height="22" rx="3" fill="#38bdf8" />
+            <path d="M101 20 C106 27, 105 33, 101 33 C97 33, 96 27, 101 20 Z" fill="#fde047" className="animate-pulse" />
+            {/* Croissant dorado 3D */}
             <g className="komerz-hero-bob">
-              <path d="M152 114 Q176 76 204 114 Q178 130 152 114 Z" fill="url(#croissantGrad)" />
+              <path d="M148 118 Q178 72 210 118 Q179 136 148 118 Z" fill="url(#croissantGrad)" stroke="#92400e" strokeWidth="1.5" />
+              <path d="M166 102 Q170 116 168 124 M180 96 Q180 116 180 126 M194 102 Q190 116 192 124" stroke="#92400e" strokeWidth="2" opacity="0.55" fill="none" />
             </g>
           </svg>
         )}
@@ -406,15 +453,33 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
                 <stop offset="0%" stopColor="#38bdf8" />
                 <stop offset="100%" stopColor="#0284c7" />
               </linearGradient>
+              <linearGradient id="medBox" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#34d399" />
+                <stop offset="100%" stopColor="#059669" />
+              </linearGradient>
             </defs>
-            <ellipse cx="120" cy="146" rx="72" ry="9" fill="rgba(0,0,0,0.22)" />
-            <rect x="64" y="64" width="52" height="72" rx="11" fill="url(#bottleWhite)" />
-            <rect x="72" y="48" width="36" height="16" rx="5" fill="url(#capTeal)" />
-            <rect x="85" y="84" width="10" height="32" rx="3" fill="#10b981" />
-            <rect x="74" y="95" width="32" height="10" rx="3" fill="#10b981" />
+            <ellipse cx="120" cy="147" rx="78" ry="9" fill="rgba(0,0,0,0.24)" className="komerz-hero-shadow" />
+            {/* Caja médica 3D detrás */}
+            <rect x="44" y="78" width="46" height="58" rx="9" fill="url(#medBox)" />
+            <rect x="52" y="88" width="30" height="8" rx="3" fill="#ffffff" opacity="0.9" />
+            {/* Frasco 3D principal */}
+            <rect x="74" y="58" width="58" height="78" rx="12" fill="url(#bottleWhite)" stroke="#e2e8f0" strokeWidth="2" />
+            <rect x="83" y="42" width="40" height="16" rx="5" fill="url(#capTeal)" />
+            <rect x="81" y="74" width="44" height="44" rx="7" fill="#ecfdf5" />
+            {/* Cruz médica pulsante */}
+            <g className="animate-pulse">
+              <rect x="98" y="82" width="10" height="28" rx="3" fill="#10b981" />
+              <rect x="89" y="91" width="28" height="10" rx="3" fill="#10b981" />
+            </g>
+            {/* Cápsula bicolor flotante + blister */}
             <g className="komerz-hero-bob">
-              <rect x="138" y="74" width="52" height="24" rx="12" transform="rotate(-25 164 86)" fill="#fbbf24" />
-              <path d="M138 74 L164 74 L164 98 L138 98 A12 12 0 0 1 138 74 Z" transform="rotate(-25 164 86)" fill="#ef4444" />
+              <rect x="146" y="64" width="54" height="24" rx="12" transform="rotate(-25 173 76)" fill="#fbbf24" />
+              <path d="M146 64 L173 64 L173 88 L146 88 A12 12 0 0 1 146 64 Z" transform="rotate(-25 173 76)" fill="#ef4444" />
+              <rect x="148" y="102" width="46" height="30" rx="7" fill="#e2e8f0" stroke="#ffffff" strokeWidth="2" />
+              <circle cx="161" cy="112" r="4" fill="#38bdf8" />
+              <circle cx="181" cy="112" r="4" fill="#38bdf8" />
+              <circle cx="161" cy="123" r="4" fill="#38bdf8" />
+              <circle cx="181" cy="123" r="4" fill="#38bdf8" />
             </g>
           </svg>
         )}
@@ -427,16 +492,31 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
                 <stop offset="100%" stopColor="#78350f" />
               </linearGradient>
               <radialGradient id="steakGrad" cx="40%" cy="35%">
-                <stop offset="0%" stopColor="#fecdd3" />
-                <stop offset="65%" stopColor="#fb7185" />
-                <stop offset="100%" stopColor="#be123c" />
+                <stop offset="0%" stopColor="#fda4af" />
+                <stop offset="60%" stopColor="#e11d48" />
+                <stop offset="100%" stopColor="#881337" />
               </radialGradient>
+              <linearGradient id="bladeSilver" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#ffffff" />
+                <stop offset="100%" stopColor="#94a3b8" />
+              </linearGradient>
             </defs>
-            <ellipse cx="122" cy="146" rx="78" ry="9" fill="rgba(0,0,0,0.24)" />
-            <rect x="52" y="94" width="132" height="36" rx="12" fill="url(#woodBoard)" />
+            <ellipse cx="122" cy="147" rx="82" ry="9" fill="rgba(0,0,0,0.26)" className="komerz-hero-shadow" />
+            {/* Tabla de madera 3D */}
+            <rect x="44" y="102" width="144" height="30" rx="11" fill="#78350f" />
+            <rect x="44" y="94" width="144" height="28" rx="11" fill="url(#woodBoard)" />
+            <circle cx="58" cy="108" r="4.5" fill="#451a03" />
+            {/* Corte de carne marmoleado 3D */}
             <g className="komerz-hero-bob">
-              <path d="M72 94 C72 62,152 60,162 88 C166 106,80 110,72 94 Z" fill="url(#steakGrad)" stroke="#9f1239" strokeWidth="4" />
-              <circle cx="106" cy="84" r="7" fill="#fff1f2" />
+              <path d="M74 96 C74 60,152 58,162 88 C166 108,82 112,74 96 Z" fill="url(#steakGrad)" stroke="#fff1f2" strokeWidth="3.5" />
+              {/* Vetas de marmoleado y hueso */}
+              <path d="M96 76 Q116 74 134 86 M112 92 Q128 96 142 88" stroke="#ffe4e6" strokeWidth="2.5" strokeLinecap="round" fill="none" opacity="0.85" />
+              <circle cx="102" cy="84" r="7.5" fill="#fff1f2" stroke="#fda4af" strokeWidth="1.5" />
+            </g>
+            {/* Cuchillo de carnicero balanceándose */}
+            <g className="komerz-hero-swing" style={{ transformOrigin: '180px 58px' }}>
+              <rect x="172" y="34" width="38" height="24" rx="4" transform="rotate(-22 190 46)" fill="url(#bladeSilver)" stroke="#ffffff" strokeWidth="1.5" />
+              <rect x="148" y="49" width="28" height="8" rx="4" transform="rotate(-22 162 53)" fill="#1e293b" />
             </g>
           </svg>
         )}
@@ -578,9 +658,14 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
           0%, 100% { transform: scaleX(1); opacity: 0.28; }
           50% { transform: scaleX(0.9); opacity: 0.18; }
         }
+        @keyframes komerzHeroCloche {
+          0%, 100% { transform: translateY(0px); }
+          50% { transform: translateY(-10px); }
+        }
         .komerz-hero-float { animation: komerzHeroFloat 4.2s ease-in-out infinite; }
         .komerz-hero-swing { animation: komerzHeroSwing 3s ease-in-out infinite; }
         .komerz-hero-shadow { transform-origin: 118px 148px; animation: komerzHeroShadow 4.2s ease-in-out infinite; }
+        .komerz-hero-cloche { animation: komerzHeroCloche 3.6s ease-in-out infinite; }
         .komerz-hero-bob { animation: komerzHeroBob 3.4s ease-in-out infinite; transform-origin: center; }
         .komerz-hero-steam { animation: komerzHeroSteam 2.6s ease-in-out infinite; }
         .komerz-hero-sparkle { animation: komerzHeroSparkle 2.4s ease-in-out infinite; }
