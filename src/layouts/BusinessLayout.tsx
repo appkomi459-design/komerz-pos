@@ -446,7 +446,10 @@ export const BusinessLayout: React.FC = () => {
               ? [{ name: t('nav.butchery', 'Desposte / Cortes'), path: '/app/butchery', icon: Scale, activeGradient: 'bg-gradient-to-r from-rose-600 to-red-700 shadow-rose-600/30 text-white' }]
               : []),
             ...(spec.production
-              ? [{ name: t('nav.production_runs', 'Producción'), path: '/app/production', icon: Factory, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' }]
+              ? [
+                  { name: t('nav.production_raw_materials', 'Materia Prima'), path: '/app/raw-materials', icon: Boxes, activeGradient: 'bg-gradient-to-r from-emerald-500 to-teal-600 shadow-emerald-600/30 text-white' },
+                  { name: t('nav.production_runs', 'Producción'), path: '/app/production', icon: Factory, activeGradient: 'bg-gradient-to-r from-amber-500 to-orange-600 shadow-amber-600/30 text-white' },
+                ]
               : []),
             ...(spec.containers
               ? [{ name: t('nav.containers', 'Envases Retornables'), path: '/app/containers', icon: PackageCheck, activeGradient: 'bg-gradient-to-r from-indigo-500 to-purple-600 shadow-indigo-600/30 text-white' }]

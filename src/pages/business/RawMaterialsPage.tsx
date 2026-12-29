@@ -13,6 +13,7 @@ import {
   ArrowRightLeft,
   PackagePlus,
   Building2,
+  Calendar,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { useBusiness } from '@/contexts/BusinessContext';
@@ -59,6 +60,7 @@ export const RawMaterialsPage: React.FC = () => {
   const [materials, setMaterials] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'low' | 'expiring'>('all');
 
   // Modal crear/editar materia prima
   const [modalOpen, setModalOpen] = useState(false);
@@ -68,6 +70,7 @@ export const RawMaterialsPage: React.FC = () => {
   const [costPrice, setCostPrice] = useState('');
   const [stock, setStock] = useState('');
   const [minStock, setMinStock] = useState('5');
+  const [expirationDate, setExpirationDate] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -123,19 +126,43 @@ export const RawMaterialsPage: React.FC = () => {
     loadData();
   }, [activeBusiness?.id, currentBranchId, isSecondary]);
 
+  const getDaysToExpire = (exp?: string | null): number | null => {
+    if (!exp) return null;
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const target = new Date(`${exp.slice(0, 10)}T00:00:00`);
+    if (Number.isNaN(target.getTime())) return null;
+    return Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return materials;
-    return materials.filter(
-      (m) =>
+    return materials.filter((m) => {
+      if (statusFilter === 'low' && Number(m.stock) > Number(m.min_stock || 0)) return false;
+      if (statusFilter === 'expiring') {
+        const d = getDaysToExpire((m as any).expiration_date);
+        if (d === null || d > 15) return false;
+      }
+      if (!q) return true;
+      return (
         m.name.toLowerCase().includes(q) ||
         (m.unit || '').toLowerCase().includes(q) ||
-        stripFormulaTag(m.description).toLowerCase().includes(q),
-    );
-  }, [materials, search]);
+        stripFormulaTag(m.description).toLowerCase().includes(q)
+      );
+    });
+  }, [materials, search, statusFilter]);
 
   const lowStockCount = useMemo(
     () => materials.filter((m) => Number(m.stock) <= Number(m.min_stock || 0)).length,
+    [materials],
+  );
+
+  const expiringCount = useMemo(
+    () =>
+      materials.filter((m) => {
+        const d = getDaysToExpire((m as any).expiration_date);
+        return d !== null && d <= 15;
+      }).length,
     [materials],
   );
 
@@ -155,6 +182,7 @@ export const RawMaterialsPage: React.FC = () => {
     setCostPrice('');
     setStock('');
     setMinStock('5');
+    setExpirationDate('');
     setNotes('');
     setModalOpen(true);
   };
@@ -166,6 +194,7 @@ export const RawMaterialsPage: React.FC = () => {
     setCostPrice(String(m.cost_price || ''));
     setStock(String(m.stock ?? '0'));
     setMinStock(String(m.min_stock ?? '5'));
+    setExpirationDate(((m as any).expiration_date || '').slice(0, 10));
     setNotes(stripFormulaTag(m.description));
     setModalOpen(true);
   };
@@ -178,6 +207,7 @@ export const RawMaterialsPage: React.FC = () => {
       const costNum = Math.max(0, Number(costPrice) || 0);
       const stockNum = Math.max(0, Number(stock) || 0);
       const minNum = Math.max(0, Number(minStock) || 0);
+      const expVal = expirationDate.trim() || null;
       const desc = markAsRawMaterialDescription(notes.trim());
 
       if (editing) {
@@ -188,6 +218,7 @@ export const RawMaterialsPage: React.FC = () => {
             productId: editing.id,
             stock: stockNum,
             minStock: minNum,
+            expirationDate: expVal,
           });
         } else {
           const { error } = await supabase
@@ -198,6 +229,7 @@ export const RawMaterialsPage: React.FC = () => {
               cost_price: costNum,
               stock: stockNum,
               min_stock: minNum,
+              expiration_date: expVal,
               description: desc,
             })
             .eq('id', editing.id);
@@ -216,6 +248,7 @@ export const RawMaterialsPage: React.FC = () => {
             sale_price: costNum,
             stock: isSecondary ? 0 : stockNum,
             min_stock: minNum,
+            expiration_date: isSecondary ? null : expVal,
             description: desc,
             is_active: true,
           })
@@ -230,6 +263,7 @@ export const RawMaterialsPage: React.FC = () => {
             productId: created.id,
             stock: stockNum,
             minStock: minNum,
+            expirationDate: expVal,
           });
         }
         appNotify('Materia prima registrada (oculta de ventas y QR)', 'success');
@@ -364,7 +398,7 @@ export const RawMaterialsPage: React.FC = () => {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
         <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-md">
           <p className="text-[11px] font-black uppercase opacity-80">Total Insumos</p>
           <p className="text-2xl font-black mt-1">{materials.length}</p>
@@ -375,6 +409,11 @@ export const RawMaterialsPage: React.FC = () => {
           <p className="text-2xl font-black mt-1">{lowStockCount}</p>
           <p className="text-[11px] opacity-80 mt-0.5">Insumos por reponer</p>
         </div>
+        <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 text-white shadow-md">
+          <p className="text-[11px] font-black uppercase opacity-80">Por Vencer / Vencidos</p>
+          <p className="text-2xl font-black mt-1">{expiringCount}</p>
+          <p className="text-[11px] opacity-80 mt-0.5">Próximos 15 días o vencidos</p>
+        </div>
         <div className="p-4 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-md">
           <p className="text-[11px] font-black uppercase opacity-80">Valor en Insumos</p>
           <p className="text-2xl font-black mt-1">{formatCurrency(totalInventoryValue, currency)}</p>
@@ -382,8 +421,43 @@ export const RawMaterialsPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Buscador */}
-      <div className="bg-white dark:bg-[#181615] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+      {/* Buscador y Filtros de Alerta */}
+      <div className="bg-white dark:bg-[#181615] p-3.5 rounded-2xl border border-slate-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setStatusFilter('all')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all ${
+              statusFilter === 'all'
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
+                : 'bg-slate-100 dark:bg-zinc-800 text-slate-600 dark:text-zinc-300'
+            }`}
+          >
+            Todos ({materials.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('low')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all ${
+              statusFilter === 'low'
+                ? 'bg-rose-600 text-white'
+                : 'bg-rose-50 dark:bg-rose-950/30 text-rose-600'
+            }`}
+          >
+            ⚠️ Poco Stock ({lowStockCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setStatusFilter('expiring')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-black cursor-pointer transition-all ${
+              statusFilter === 'expiring'
+                ? 'bg-amber-500 text-white'
+                : 'bg-amber-50 dark:bg-amber-950/30 text-amber-600'
+            }`}
+          >
+            ⏳ Por Vencer ({expiringCount})
+          </button>
+        </div>
         <div className="relative w-full sm:w-80">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -423,6 +497,8 @@ export const RawMaterialsPage: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {filtered.map((m) => {
             const isLow = Number(m.stock) <= Number(m.min_stock || 0);
+            const expStr = (m as any).expiration_date as string | null | undefined;
+            const daysLeft = getDaysToExpire(expStr);
             const cleanNotes = stripFormulaTag(m.description);
             return (
               <div
@@ -459,6 +535,27 @@ export const RawMaterialsPage: React.FC = () => {
                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-600">
                       <AlertTriangle className="w-3.5 h-3.5" />
                       Stock bajo, conviene reponer insumo
+                    </div>
+                  )}
+
+                  {daysLeft !== null && (
+                    <div
+                      className={`flex items-center gap-1.5 text-[11px] font-bold ${
+                        daysLeft < 0
+                          ? 'text-rose-600'
+                          : daysLeft <= 15
+                          ? 'text-amber-600'
+                          : 'text-slate-500 dark:text-zinc-400'
+                      }`}
+                    >
+                      <Calendar className="w-3.5 h-3.5" />
+                      {daysLeft < 0
+                        ? `Vencido hace ${Math.abs(daysLeft)} día${Math.abs(daysLeft) === 1 ? '' : 's'}`
+                        : daysLeft === 0
+                        ? 'Vence HOY'
+                        : daysLeft <= 15
+                        ? `Vence pronto (en ${daysLeft} días)`
+                        : `Vence: ${expStr?.slice(0, 10)}`}
                     </div>
                   )}
 
@@ -610,6 +707,18 @@ export const RawMaterialsPage: React.FC = () => {
                     className="w-full px-3 py-2.5 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-black text-slate-700 dark:text-zinc-200 mb-1">
+                  Fecha de vencimiento (opcional — alerta automática)
+                </label>
+                <input
+                  type="date"
+                  value={expirationDate}
+                  onChange={(e) => setExpirationDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-zinc-800 border border-slate-200 dark:border-zinc-700 text-xs font-bold text-slate-900 dark:text-white"
+                />
               </div>
 
               <div>
