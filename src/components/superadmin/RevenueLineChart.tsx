@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 
-export type TimeRange = '7d' | '30d' | '12m' | 'custom';
+export type TimeRange = 'today' | '7d' | '30d' | '12m' | 'custom';
 export type CurrencyType = 'USD' | 'BOB';
 
 interface DataPoint {
@@ -117,7 +117,22 @@ export const RevenueLineChart: React.FC = () => {
       'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
     ];
 
-    if (timeRange === '7d') {
+    const todayKeyStr = now.toISOString().split('T')[0];
+
+    if (timeRange === 'today') {
+      const slotHours = [0, 3, 6, 9, 12, 15, 18, 21];
+      slotHours.forEach((hr) => {
+        const hh = String(hr).padStart(2, '0');
+        const nextHh = String(hr + 2).padStart(2, '0');
+        points.push({
+          dateKey: `${todayKeyStr}-${hh}`,
+          label: `${hh}:00`,
+          fullDate: `Hoy de ${hh}:00 a ${nextHh}:59`,
+          revenueUSD: 0,
+          subscriptions: 0,
+        });
+      });
+    } else if (timeRange === '7d') {
       const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
       for (let i = 6; i >= 0; i--) {
         const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
@@ -209,8 +224,10 @@ export const RevenueLineChart: React.FC = () => {
       const d = new Date(dateStr);
       const dayKey = d.toISOString().split('T')[0];
       const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const hourSlot = `${dayKey}-${String(Math.floor(d.getHours() / 3) * 3).padStart(2, '0')}`;
 
-      const key = timeRange === '12m' ? monthKey : dayKey;
+      const key =
+        timeRange === 'today' ? hourSlot : timeRange === '12m' ? monthKey : dayKey;
       if (map.has(key)) {
         hasAnyData = true;
         const cur = map.get(key)!;
@@ -472,6 +489,16 @@ export const RevenueLineChart: React.FC = () => {
             <Calendar className="w-3.5 h-3.5" />
             Período:
           </span>
+          <button
+            onClick={() => setTimeRange('today')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+              timeRange === 'today'
+                ? 'bg-emerald-600 text-white shadow-sm'
+                : 'bg-white dark:bg-zinc-800 text-slate-600 dark:text-zinc-400 hover:bg-slate-100 dark:hover:bg-zinc-700 border border-slate-200 dark:border-zinc-700'
+            }`}
+          >
+            Hoy
+          </button>
           <button
             onClick={() => setTimeRange('7d')}
             className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
