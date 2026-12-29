@@ -89,8 +89,15 @@ export const RevenueLineChart: React.FC = () => {
       for (let i = 6; i >= 0; i--) {
         const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
         const dateKey = d.toISOString().split('T')[0];
-        const dayLabel = `${dayNames[d.getDay()]} ${d.getDate()}`;
-        const fullDate = `${d.getDate()} de ${fullMonthNames[d.getMonth()]}, ${d.getFullYear()}`;
+        const dayLabel =
+          i === 0
+            ? 'Hoy'
+            : i === 1
+            ? 'Ayer'
+            : `Hace ${i}d`;
+        const fullDate = `${
+          i === 0 ? 'Hoy' : i === 1 ? 'Ayer' : `Hace ${i} días`
+        } (${dayNames[d.getDay()]} ${d.getDate()} de ${fullMonthNames[d.getMonth()]})`;
 
         points.push({
           dateKey,
@@ -798,6 +805,49 @@ export const RevenueLineChart: React.FC = () => {
             })}
           </svg>
         </div>
+
+        {/* Desglose diario: Hoy, Ayer, Hace 2, 3, 4, 5, 6 días */}
+        {timeRange === '7d' && chartData.length === 7 && (
+          <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2">
+            {[...chartData].reverse().map((pt, idx) => {
+              const title =
+                idx === 0
+                  ? 'Hoy'
+                  : idx === 1
+                  ? 'Ayer'
+                  : `Hace ${idx} días`;
+              const isToday = idx === 0;
+              return (
+                <div
+                  key={pt.dateKey}
+                  className={`p-2.5 rounded-xl border text-center transition-all ${
+                    isToday
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700 shadow-2xs'
+                      : 'bg-slate-50 dark:bg-zinc-900/70 border-slate-200/80 dark:border-zinc-800'
+                  }`}
+                >
+                  <p
+                    className={`text-[10px] font-black uppercase ${
+                      isToday ? 'text-emerald-700 dark:text-emerald-300' : 'text-slate-500 dark:text-zinc-400'
+                    }`}
+                  >
+                    {title}
+                  </p>
+                  <p
+                    className={`text-xs sm:text-sm font-black mt-0.5 ${
+                      isToday ? 'text-emerald-700 dark:text-emerald-200' : 'text-slate-900 dark:text-white'
+                    }`}
+                  >
+                    {formatValue(pt.revenueUSD)}
+                  </p>
+                  <p className="text-[10px] font-bold text-slate-400">
+                    {pt.subscriptions} {pt.subscriptions === 1 ? 'suscr.' : 'suscr.'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
 
         {/* Nota explicativa inferior */}
         <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between text-[11px] font-bold text-slate-500 dark:text-zinc-400 gap-2 border-t border-slate-100 dark:border-zinc-800/80 pt-3">
