@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ShoppingCart, Package, Wallet, Sparkles } from 'lucide-react';
+import { Lottie } from 'lottie-react';
 import { normalizeBusinessKind } from '@/utils/businessUnits';
 
 interface BusinessHeroBannerProps {
@@ -215,7 +216,33 @@ function resolveHeroSpec(businessType?: string | null): { artKey: string; spec: 
   }
 }
 
+const lottieCache = new Map<string, object>();
+
 const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
+  const [lottieData, setLottieData] = useState<object | null>(() => lottieCache.get(artKey) || null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const cached = lottieCache.get(artKey);
+    if (cached) {
+      setLottieData(cached);
+      return;
+    }
+    setLottieData(null);
+    fetch(`/lottie/${artKey}.json`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data && typeof data === 'object') {
+          lottieCache.set(artKey, data);
+          setLottieData(data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [artKey]);
+
   return (
     <div className="relative w-52 sm:w-64 h-36 sm:h-44 flex items-center justify-center select-none pointer-events-none shrink-0">
       {/* Glow de fondo */}
@@ -225,7 +252,16 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
       <span className="absolute bottom-3 right-3 text-amber-200 text-sm komerz-hero-sparkle-delay z-20">✦</span>
 
       <div className="komerz-hero-float w-full h-full flex items-center justify-center">
-        {artKey === 'minimarket' && (
+        {lottieData ? (
+          <Lottie
+            src={lottieData}
+            loop
+            autoplay
+            className="w-full h-full max-h-44 drop-shadow-2xl"
+          />
+        ) : (
+          <>
+            {artKey === 'minimarket' && (
           <svg viewBox="0 0 240 165" className="w-full h-full drop-shadow-2xl">
             <defs>
               <linearGradient id="shelfFront" x1="0" y1="0" x2="1" y2="1">
@@ -870,6 +906,8 @@ const RubroAnimatedArt: React.FC<{ artKey: string }> = ({ artKey }) => {
               <circle cx="36" cy="48" r="5.5" fill="#f59e0b" />
             </g>
           </svg>
+        )}
+          </>
         )}
       </div>
 
