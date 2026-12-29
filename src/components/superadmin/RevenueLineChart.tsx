@@ -229,12 +229,35 @@ export const RevenueLineChart: React.FC = () => {
       }
     });
 
+    const todayKey = new Date().toISOString().split('T')[0];
+    let todayUSD = 0;
+    let todaySubs = 0;
+    rawSubscriptions.forEach((sub: any) => {
+      const plan = Array.isArray(sub.plan) ? sub.plan[0] : sub.plan;
+      const price = Number(plan?.price_monthly || 0);
+      const isPaid = price > 0 && plan?.code !== 'free';
+      const dateStr = sub.created_at || sub.current_period_start;
+      if (!dateStr) return;
+      const dayKey = new Date(dateStr).toISOString().split('T')[0];
+      if (dayKey === todayKey) {
+        todaySubs += 1;
+        if (isPaid) todayUSD += price;
+      }
+    });
+    const todayPoint = chartData.find((p) => p.dateKey === todayKey);
+    if (todayUSD === 0 && todayPoint && todayPoint.revenueUSD > 0) {
+      todayUSD = todayPoint.revenueUSD;
+      todaySubs = todayPoint.subscriptions;
+    }
+
     const avgUSD = chartData.length > 0 ? totalUSD / chartData.length : 0;
     const totalSelectedCurrency = currency === 'BOB' ? totalUSD * exchangeRate : totalUSD;
     const avgSelectedCurrency = currency === 'BOB' ? avgUSD * exchangeRate : avgUSD;
     const maxSelectedCurrency = currency === 'BOB' ? maxUSD * exchangeRate : maxUSD;
 
     return {
+      todayUSD,
+      todaySubs,
       totalUSD,
       totalSelectedCurrency,
       totalSubs,
@@ -244,7 +267,7 @@ export const RevenueLineChart: React.FC = () => {
       maxSelectedCurrency,
       bestDay: bestDay || (chartData[chartData.length - 1]?.label ?? 'Hoy'),
     };
-  }, [chartData, currency, exchangeRate]);
+  }, [chartData, currency, exchangeRate, rawSubscriptions]);
 
   // Helper para formatear montos
   const formatValue = (amountUSD: number, targetCurrency: CurrencyType = currency) => {
@@ -502,9 +525,21 @@ export const RevenueLineChart: React.FC = () => {
       )}
 
       {/* ============================================================== */}
-      {/* 3. 4 MINI RESÚMENES DEL PERÍODO */}
+      {/* 3. MINI RESÚMENES DEL PERÍODO (INCLUYE GANANCIA DE HOY) */}
       {/* ============================================================== */}
-      <div className="p-5 sm:p-6 grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-slate-200/70 dark:border-zinc-800">
+      <div className="p-5 sm:p-6 grid grid-cols-2 lg:grid-cols-5 gap-3 border-b border-slate-200/70 dark:border-zinc-800">
+        {/* Ganancia de Hoy */}
+        <div className="bg-gradient-to-br from-emerald-500/15 to-teal-500/10 dark:from-emerald-950/50 dark:to-teal-950/40 p-3.5 rounded-2xl border-2 border-emerald-400/60 dark:border-emerald-700/60">
+          <p className="text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
+            Ganancia de Hoy
+          </p>
+          <p className="text-lg sm:text-xl font-black text-emerald-700 dark:text-emerald-300 mt-1">
+            {formatValue(stats.todayUSD)}
+          </p>
+          <p className="text-[11px] font-bold text-emerald-700/80 dark:text-emerald-400/80 mt-0.5">
+            {currency === 'BOB' ? formatValue(stats.todayUSD, 'USD') : formatValue(stats.todayUSD, 'BOB')} · {stats.todaySubs} {stats.todaySubs === 1 ? 'suscr.' : 'suscr.'}
+          </p>
+        </div>
         {/* Total Ganancias */}
         <div className="bg-slate-100/70 dark:bg-zinc-900/80 p-3.5 rounded-2xl border border-slate-200/60 dark:border-zinc-800">
           <p className="text-[10px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">
