@@ -153,6 +153,9 @@ export const RevenueLineChart: React.FC = () => {
     };
   };
 
+  const toLocalDateKey = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
   // Generar puntos del gráfico según el período
   const chartData = useMemo<DataPoint[]>(() => {
     const now = new Date();
@@ -164,7 +167,7 @@ export const RevenueLineChart: React.FC = () => {
       'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
     ];
 
-    const todayKeyStr = now.toISOString().split('T')[0];
+    const todayKeyStr = toLocalDateKey(now);
 
     if (timeRange === 'today') {
       const slotHours = [0, 3, 6, 9, 12, 15, 18, 21];
@@ -184,7 +187,7 @@ export const RevenueLineChart: React.FC = () => {
       const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
       for (let i = 6; i >= 0; i--) {
         const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-        const dateKey = d.toISOString().split('T')[0];
+        const dateKey = toLocalDateKey(d);
         const dayLabel =
           i === 0
             ? 'Hoy'
@@ -207,7 +210,7 @@ export const RevenueLineChart: React.FC = () => {
     } else if (timeRange === '30d') {
       for (let i = 29; i >= 0; i--) {
         const d = new Date(now.getTime() - i * 24 * 60 * 60 * 1000);
-        const dateKey = d.toISOString().split('T')[0];
+        const dateKey = toLocalDateKey(d);
         const dayLabel = `${d.getDate()} ${monthNames[d.getMonth()]}`;
         const fullDate = `${d.getDate()} de ${fullMonthNames[d.getMonth()]}, ${d.getFullYear()}`;
 
@@ -244,7 +247,7 @@ export const RevenueLineChart: React.FC = () => {
       for (let i = 0; i <= diffDays; i++) {
         const d = new Date(start.getTime() + i * 24 * 60 * 60 * 1000);
         if (d > end) break;
-        const dateKey = d.toISOString().split('T')[0];
+        const dateKey = toLocalDateKey(d);
         const label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
         const fullDate = `${d.getDate()} de ${fullMonthNames[d.getMonth()]}, ${d.getFullYear()}`;
 
@@ -272,7 +275,7 @@ export const RevenueLineChart: React.FC = () => {
       if (!dateStr) return;
 
       const d = new Date(dateStr);
-      const dayKey = d.toISOString().split('T')[0];
+      const dayKey = toLocalDateKey(d);
       const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
       const hourSlot = `${dayKey}-${String(Math.floor(d.getHours() / 3) * 3).padStart(2, '0')}`;
 
@@ -297,9 +300,9 @@ export const RevenueLineChart: React.FC = () => {
       }
     });
 
-    // Si aún no hay transacciones históricas en la base de datos (por ser entorno de desarrollo),
-    // reflejar de forma atractiva la suscripción actual en el día de hoy
-    if (!hasAnyData && points.length > 0) {
+    // Si aún no hay transacciones en el rango (y no estamos en modo 'today' con datos en la BD),
+    // evitamos inventar datos falsos en 'Hoy' para que siempre muestre la ganancia real del día
+    if (!hasAnyData && rawSubscriptions.length === 0 && points.length > 0 && timeRange !== 'today') {
       // Tomar las suscripciones activas conocidas
       const totalMRR = rawSubscriptions.reduce((acc, sub) => {
         const info = getSubscriptionRevenueInfo(sub);
@@ -353,7 +356,7 @@ export const RevenueLineChart: React.FC = () => {
       }
     });
 
-    const todayKey = new Date().toISOString().split('T')[0];
+    const todayKey = toLocalDateKey(new Date());
     let todayUSD = 0;
     let todaySubs = 0;
     const todayCountriesMap = new Map<string, CountryHit>();
@@ -362,7 +365,7 @@ export const RevenueLineChart: React.FC = () => {
       if (!info.isPaid) return;
       const dateStr = sub.current_period_start || sub.updated_at || sub.created_at;
       if (!dateStr) return;
-      const dayKey = new Date(dateStr).toISOString().split('T')[0];
+      const dayKey = toLocalDateKey(new Date(dateStr));
       if (dayKey === todayKey) {
         todaySubs += 1;
         todayUSD += info.revenueUSD;
