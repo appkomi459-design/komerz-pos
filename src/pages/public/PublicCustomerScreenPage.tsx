@@ -17,6 +17,8 @@ import {
   Ticket,
   Flame,
   Tag,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { formatCurrency } from '@/utils/formatters';
@@ -119,6 +121,10 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [currency, setCurrency] = useState('BOB');
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverImages, setCoverImages] = useState<string[]>([]);
+  const [coverIntervalSec, setCoverIntervalSec] = useState<number>(7);
+  const [coverSlideIdx, setCoverSlideIdx] = useState(0);
+  const coverTouchStartX = React.useRef<number | null>(null);
   const [catalogThemeId, setCatalogThemeId] = useState<string | null>(null);
   const [catalogHeadline, setCatalogHeadline] = useState<string | null>(null);
   const [products, setProducts] = useState<ShowcaseProduct[]>([]);
@@ -157,6 +163,25 @@ export const PublicCustomerScreenPage: React.FC = () => {
   const [activeTickets, setActiveTickets] = useState<ActiveClientTicket[]>([]);
   const [ticketsModalOpen, setTicketsModalOpen] = useState(false);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+
+  const coverSlides = useMemo(() => {
+    const arr = coverImages.filter((u) => typeof u === 'string' && u.trim().length > 0);
+    if (arr.length > 0) return arr;
+    return coverUrl ? [coverUrl] : [];
+  }, [coverImages, coverUrl]);
+
+  useEffect(() => {
+    setCoverSlideIdx(0);
+  }, [coverSlides.length]);
+
+  useEffect(() => {
+    if (coverSlides.length <= 1) return;
+    const ms = Math.max(2000, Math.min(60000, Number(coverIntervalSec || 7) * 1000));
+    const timer = window.setInterval(() => {
+      setCoverSlideIdx((prev) => (prev + 1) % coverSlides.length);
+    }, ms);
+    return () => window.clearInterval(timer);
+  }, [coverSlides.length, coverIntervalSec]);
 
   const channelRef = React.useRef<ReturnType<typeof supabase.channel> | null>(null);
   const ticketStorageKey = businessId ? `komerz_client_tickets_${businessId}` : '';
@@ -239,6 +264,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
           if (b.business_type) setBusinessType(b.business_type);
           if (b.logo_url) setLogoUrl(b.logo_url);
           if (b.cover_url) setCoverUrl(b.cover_url);
+          if (Array.isArray(b.cover_images)) {
+            setCoverImages(b.cover_images.filter((u: any) => typeof u === 'string' && u.trim().length > 0));
+          }
+          if (b.cover_interval_seconds) {
+            setCoverIntervalSec(Math.max(2, Math.min(60, Number(b.cover_interval_seconds) || 7)));
+          }
           if (b.catalog_theme) setCatalogThemeId(b.catalog_theme);
           if (b.catalog_headline) setCatalogHeadline(b.catalog_headline);
 
@@ -277,7 +308,7 @@ export const PublicCustomerScreenPage: React.FC = () => {
       if (cancelled) return;
       supabase
         .from('businesses')
-        .select('name, currency, business_type, logo_url, cover_url, catalog_theme, catalog_headline')
+        .select('name, currency, business_type, logo_url, cover_url, cover_images, cover_interval_seconds, catalog_theme, catalog_headline')
         .eq('id', businessId)
         .maybeSingle()
         .then(({ data }) => {
@@ -287,6 +318,12 @@ export const PublicCustomerScreenPage: React.FC = () => {
           if (data.business_type) setBusinessType(data.business_type);
           if (data.logo_url) setLogoUrl(data.logo_url);
           if (data.cover_url) setCoverUrl(data.cover_url);
+          if (Array.isArray((data as any).cover_images)) {
+            setCoverImages((data as any).cover_images.filter((u: any) => typeof u === 'string' && u.trim().length > 0));
+          }
+          if ((data as any).cover_interval_seconds) {
+            setCoverIntervalSec(Math.max(2, Math.min(60, Number((data as any).cover_interval_seconds) || 7)));
+          }
           if (data.catalog_theme) setCatalogThemeId(data.catalog_theme);
           if (data.catalog_headline) setCatalogHeadline(data.catalog_headline);
         });
@@ -964,22 +1001,85 @@ export const PublicCustomerScreenPage: React.FC = () => {
       {/* MODO 3: VITRINA TÁCTIL + CARRITO DE AUTOSERVICIO */}
       {!submittedOrderInfo && (visor.status === 'idle' || (visor.status === 'cart' && visor.items.length === 0)) && (
         <main className="flex-1 pt-4 space-y-5">
-          {/* PORTADA HERO DEL NEGOCIO (ancho completo, nítida y sin filtro opaco) */}
-          <section className="relative -mx-4 sm:-mx-6 overflow-hidden min-h-[210px] sm:min-h-[260px] flex items-center px-5 sm:px-8 py-6 sm:py-9 shadow-md">
-            {coverUrl ? (
+          {/* PORTADA HERO DEL NEGOCIO (carrusel animado de múltiples fotos) */}
+          <section
+            className="relative -mx-4 sm:-mx-6 overflow-hidden min-h-[210px] sm:min-h-[260px] flex items-center px-5 sm:px-8 py-6 sm:py-9 shadow-md group"
+            onTouchStart={(e) => {
+              coverTouchStartX.current = e.touches[0]?.clientX ?? null;
+            }}
+            onTouchEnd={(e) => {
+              if (coverTouchStartX.current === null || coverSlides.length <= 1) return;
+              const endX = e.changedTouches[0]?.clientX ?? coverTouchStartX.current;
+              const diff = coverTouchStartX.current - endX;
+              if (Math.abs(diff) > 40) {
+                setCoverSlideIdx((prev) =>
+                  diff > 0
+                    ? (prev + 1) % coverSlides.length
+                    : (prev - 1 + coverSlides.length) % coverSlides.length
+                );
+              }
+              coverTouchStartX.current = null;
+            }}
+          >
+            {coverSlides.length > 0 ? (
               <>
-                <img
-                  src={coverUrl}
-                  alt={businessName}
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
+                {coverSlides.map((slideUrl, idx) => {
+                  const isActive = idx === coverSlideIdx % coverSlides.length;
+                  return (
+                    <img
+                      key={`${slideUrl}_${idx}`}
+                      src={slideUrl}
+                      alt={`${businessName} ${idx + 1}`}
+                      className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-in-out ${
+                        isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
+                      }`}
+                    />
+                  );
+                })}
                 <div
-                  className="absolute inset-0"
+                  className="absolute inset-0 pointer-events-none"
                   style={{
                     background:
                       'linear-gradient(90deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 45%, rgba(0,0,0,0.04) 100%)',
                   }}
                 />
+                {coverSlides.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCoverSlideIdx((prev) => (prev - 1 + coverSlides.length) % coverSlides.length)
+                      }
+                      className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 hover:bg-black/65 text-white items-center justify-center backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      aria-label="Portada anterior"
+                    >
+                      <ChevronLeft className="w-5 h-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setCoverSlideIdx((prev) => (prev + 1) % coverSlides.length)}
+                      className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 hover:bg-black/65 text-white items-center justify-center backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                      aria-label="Siguiente portada"
+                    >
+                      <ChevronRight className="w-5 h-5" />
+                    </button>
+                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-xs px-2.5 py-1.5 rounded-full">
+                      {coverSlides.map((_, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          onClick={() => setCoverSlideIdx(idx)}
+                          aria-label={`Ver portada ${idx + 1}`}
+                          className={`h-2 rounded-full transition-all cursor-pointer ${
+                            idx === coverSlideIdx % coverSlides.length
+                              ? 'w-5 bg-white'
+                              : 'w-2 bg-white/50 hover:bg-white/80'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <>
