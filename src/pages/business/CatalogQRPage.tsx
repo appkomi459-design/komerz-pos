@@ -19,6 +19,11 @@ import {
   Check,
   Palette,
   Upload,
+  X,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
+  Images,
 } from 'lucide-react';
 import { useBusiness } from '@/contexts/BusinessContext';
 import { useAuth } from '@/contexts/AuthContext';
@@ -79,11 +84,19 @@ export const CatalogQRPage: React.FC = () => {
   const [savingPhone, setSavingPhone] = useState(false);
   const [phoneStatus, setPhoneStatus] = useState<'idle' | 'saved' | 'error'>('idle');
 
-  // Diseño y portada del catálogo
+  // Diseño y portada del catálogo (múltiples fotos animadas)
+  interface CoverSlideDraft {
+    id: string;
+    preview: string;
+    file?: File;
+    url?: string;
+  }
+  const MAX_COVER_SLIDES = 6;
   const [catalogTheme, setCatalogTheme] = useState<CatalogThemeId>('minimarket');
   const [catalogHeadline, setCatalogHeadline] = useState('');
-  const [coverPreview, setCoverPreview] = useState<string | null>(null);
-  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverSlides, setCoverSlides] = useState<CoverSlideDraft[]>([]);
+  const [coverIntervalSec, setCoverIntervalSec] = useState<number>(7);
+  const [previewSlideIdx, setPreviewSlideIdx] = useState(0);
   const [savingDesign, setSavingDesign] = useState(false);
   const [designStatus, setDesignStatus] = useState<'idle' | 'saved' | 'error'>('idle');
   const [designErrorMsg, setDesignErrorMsg] = useState('');
@@ -152,19 +165,89 @@ export const CatalogQRPage: React.FC = () => {
     if (!activeBusiness) return;
     setCatalogTheme(getCatalogTheme(activeBusiness.catalog_theme).id);
     setCatalogHeadline(activeBusiness.catalog_headline || '');
-    setCoverPreview(activeBusiness.cover_url || null);
-    setCoverFile(null);
+
+    const storedImgs = Array.isArray(activeBusiness.cover_images)
+      ? activeBusiness.cover_images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      : [];
+    const initialUrls =
+      storedImgs.length > 0
+        ? storedImgs
+        : activeBusiness.cover_url
+        ? [activeBusiness.cover_url]
+        : [];
+
+    setCoverSlides(
+      initialUrls.slice(0, MAX_COVER_SLIDES).map((u, idx) => ({
+        id: `existing_${idx}_${u.slice(-12)}`,
+        preview: u,
+        url: u,
+      }))
+    );
+    setCoverIntervalSec(
+      Math.max(2, Math.min(60, Number(activeBusiness.cover_interval_seconds || 7)))
+    );
+    setPreviewSlideIdx(0);
     setDesignStatus('idle');
     setDesignErrorMsg('');
-  }, [activeBusiness?.id, activeBusiness?.catalog_theme, activeBusiness?.catalog_headline, activeBusiness?.cover_url]);
+  }, [
+    activeBusiness?.id,
+    activeBusiness?.catalog_theme,
+    activeBusiness?.catalog_headline,
+    activeBusiness?.cover_url,
+    activeBusiness?.cover_images,
+    activeBusiness?.cover_interval_seconds,
+  ]);
+
+  // Auto-avance animado de la vista previa cuando hay más de 1 foto
+  useEffect(() => {
+    if (coverSlides.length <= 1) {
+      setPreviewSlideIdx(0);
+      return;
+    }
+    const sec = Math.max(2, Math.min(60, Number(coverIntervalSec) || 7));
+    const timer = window.setInterval(() => {
+      setPreviewSlideIdx((prev) => (prev + 1) % coverSlides.length);
+    }, sec * 1000);
+    return () => window.clearInterval(timer);
+  }, [coverSlides.length, coverIntervalSec]);
 
   const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setCoverFile(file);
-      setCoverPreview(URL.createObjectURL(file));
-      setDesignStatus('idle');
-    }
+    const files = e.target.files ? Array.from(e.target.files) : [];
+    if (files.length === 0) return;
+
+    setCoverSlides((prev) => {
+      const available = MAX_COVER_SLIDES - prev.length;
+      if (available <= 0) return prev;
+      const toAdd = files.slice(0, available).map((file, idx) => ({
+        id: `new_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 7)}`,
+        preview: URL.createObjectURL(file),
+        file,
+      }));
+      return [...prev, ...toAdd];
+    });
+    setDesignStatus('idle');
+    e.target.value = '';
+  };
+
+  const handleRemoveCoverSlide = (id: string) => {
+    setCoverSlides((prev) => {
+      const next = prev.filter((s) => s.id !== id);
+      if (previewSlideIdx >= next.length) setPreviewSlideIdx(0);
+      return next;
+    });
+    setDesignStatus('idle');
+  };
+
+  const handleMoveCoverSlide = (index: number, direction: -1 | 1) => {
+    setCoverSlides((prev) => {
+      const targetIdx = index + direction;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(index, 1);
+      copy.splice(targetIdx, 0, item);
+      return copy;
+    });
+    setDesignStatus('idle');
   };
 
   const handleSaveDesign = async (e: React.FormEvent) => {
@@ -175,26 +258,51 @@ export const CatalogQRPage: React.FC = () => {
     setDesignErrorMsg('');
 
     try {
-      let nextCoverUrl = activeBusiness.cover_url;
-      if (coverFile) {
-        const { url, error: uploadErr } = await uploadBusinessAsset(coverFile, 'covers', 'cover');
-        if (uploadErr) {
-          throw uploadErr;
+      const uploadedUrls: string[] = [];
+      for (const slide of coverSlides) {
+        if (slide.file) {
+          const { url, error: uploadErr } = await uploadBusinessAsset(slide.file, 'covers', 'cover');
+          if (uploadErr) throw uploadErr;
+          if (url) uploadedUrls.push(url);
+        } else if (slide.url) {
+          uploadedUrls.push(slide.url);
         }
-        if (url) nextCoverUrl = url;
       }
+
+      const safeInterval = Math.max(2, Math.min(60, Math.round(Number(coverIntervalSec) || 7)));
+      const nextCoverUrl = uploadedUrls[0] || null;
 
       const { error } = await updateActiveBusiness({
         cover_url: nextCoverUrl,
+        cover_images: uploadedUrls,
+        cover_interval_seconds: safeInterval,
         catalog_theme: catalogTheme,
         catalog_headline: catalogHeadline.trim() || null,
       });
 
       if (error) {
+        if (/column|schema cache/i.test(error.message || '')) {
+          const fallback = await updateActiveBusiness({
+            cover_url: nextCoverUrl,
+            catalog_theme: catalogTheme,
+            catalog_headline: catalogHeadline.trim() || null,
+          });
+          if (fallback.error) throw fallback.error;
+          throw new Error(
+            'Se guardó la portada principal, pero falta ejecutar la migración SQL de múltiples portadas en Supabase.'
+          );
+        }
         throw error;
       }
 
-      setCoverFile(null);
+      setCoverSlides(
+        uploadedUrls.map((u, idx) => ({
+          id: `saved_${idx}_${u.slice(-12)}`,
+          preview: u,
+          url: u,
+        }))
+      );
+      setCoverIntervalSec(safeInterval);
       setDesignStatus('saved');
       setTimeout(() => setDesignStatus('idle'), 3500);
     } catch (err: any) {
@@ -848,24 +956,122 @@ export const CatalogQRPage: React.FC = () => {
               />
             </div>
 
-            {/* Subir Imagen de Portada */}
-            <div>
-              <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400 mb-1.5">
-                3. Imagen de Portada (Banner superior)
-              </label>
-              <div className="flex items-center gap-3">
-                <label className="flex-1 cursor-pointer">
+            {/* Subir Múltiples Imágenes de Portada (Carrusel Animado) */}
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block text-[11px] font-black uppercase tracking-wider text-slate-500 dark:text-zinc-400">
+                  3. Portadas Animadas (hasta {MAX_COVER_SLIDES} fotos)
+                </label>
+                <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                  {coverSlides.length}/{MAX_COVER_SLIDES} fotos
+                </span>
+              </div>
+
+              {coverSlides.length > 0 && (
+                <div className="grid grid-cols-3 gap-2">
+                  {coverSlides.map((slide, idx) => (
+                    <div
+                      key={slide.id}
+                      className="relative group rounded-xl overflow-hidden border border-slate-200 dark:border-zinc-700 aspect-[16/10] bg-slate-100 dark:bg-zinc-800"
+                    >
+                      <img
+                        src={slide.preview}
+                        alt={`Portada ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-black/70 text-white text-[9px] font-black">
+                        #{idx + 1}
+                      </span>
+                      <div className="absolute top-1 right-1 flex items-center gap-0.5">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleMoveCoverSlide(idx, -1)}
+                            className="p-1 rounded-md bg-black/70 text-white hover:bg-black cursor-pointer"
+                            title="Mover antes"
+                          >
+                            <ChevronLeft className="w-3 h-3" />
+                          </button>
+                        )}
+                        {idx < coverSlides.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleMoveCoverSlide(idx, 1)}
+                            className="p-1 rounded-md bg-black/70 text-white hover:bg-black cursor-pointer"
+                            title="Mover después"
+                          >
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveCoverSlide(slide.id)}
+                          className="p-1 rounded-md bg-rose-600 text-white hover:bg-rose-700 cursor-pointer"
+                          title="Quitar imagen"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {coverSlides.length < MAX_COVER_SLIDES && (
+                <label className="block cursor-pointer">
                   <div className="px-4 py-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-zinc-700 hover:border-emerald-500 transition-colors flex items-center justify-center gap-2 text-xs font-bold text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-zinc-800/50">
                     <Upload className="w-4 h-4 text-emerald-500" />
-                    <span>{coverFile ? coverFile.name : coverPreview ? 'Cambiar imagen de portada' : 'Subir foto de portada'}</span>
+                    <span>
+                      {coverSlides.length === 0
+                        ? 'Subir fotos de portada (puedes elegir varias)'
+                        : `Agregar más fotos (${MAX_COVER_SLIDES - coverSlides.length} disponibles)`}
+                    </span>
                   </div>
                   <input
                     type="file"
                     accept="image/*"
+                    multiple
                     className="hidden"
                     onChange={handleCoverChange}
                   />
                 </label>
+              )}
+
+              {/* Selector de segundos entre cambios */}
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-zinc-800/60 border border-slate-200 dark:border-zinc-700 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-black text-slate-700 dark:text-zinc-200 flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-emerald-500" />
+                    Cambio automático cada:
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      min={2}
+                      max={60}
+                      value={coverIntervalSec}
+                      onChange={(e) => setCoverIntervalSec(Math.max(2, Math.min(60, Number(e.target.value) || 2)))}
+                      className="w-14 px-2 py-1 rounded-lg border border-slate-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 text-xs font-black text-center text-slate-900 dark:text-white"
+                    />
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-zinc-400">seg</span>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[3, 5, 7, 10, 15].map((sec) => (
+                    <button
+                      key={sec}
+                      type="button"
+                      onClick={() => setCoverIntervalSec(sec)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-black transition-all cursor-pointer ${
+                        coverIntervalSec === sec
+                          ? 'bg-emerald-600 text-white shadow-xs'
+                          : 'bg-white dark:bg-zinc-900 border border-slate-200 dark:border-zinc-700 text-slate-600 dark:text-zinc-300 hover:border-emerald-400'
+                      }`}
+                    >
+                      {sec}s
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -908,12 +1114,19 @@ export const CatalogQRPage: React.FC = () => {
 
               {/* Mini Hero Banner */}
               <div className="relative h-44 sm:h-48 overflow-hidden flex items-center p-5">
-                {coverPreview ? (
-                  <img
-                    src={coverPreview}
-                    alt="Vista previa portada"
-                    className="absolute inset-0 w-full h-full object-cover"
-                  />
+                {coverSlides.length > 0 ? (
+                  coverSlides.map((slide, idx) => (
+                    <img
+                      key={slide.id}
+                      src={slide.preview}
+                      alt={`Vista previa portada ${idx + 1}`}
+                      className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-in-out ${
+                        idx === previewSlideIdx % coverSlides.length
+                          ? 'opacity-100 scale-100'
+                          : 'opacity-0 scale-105 pointer-events-none'
+                      }`}
+                    />
+                  ))
                 ) : (
                   <div
                     className="absolute inset-0"
@@ -924,6 +1137,22 @@ export const CatalogQRPage: React.FC = () => {
                   className="absolute inset-0"
                   style={{ background: CATALOG_THEMES[catalogTheme].heroOverlay }}
                 />
+                {coverSlides.length > 1 && (
+                  <div className="absolute bottom-2.5 right-3 z-20 flex items-center gap-1 bg-black/40 backdrop-blur-xs px-2 py-1 rounded-full">
+                    {coverSlides.map((slide, idx) => (
+                      <button
+                        key={slide.id}
+                        type="button"
+                        onClick={() => setPreviewSlideIdx(idx)}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          idx === previewSlideIdx % coverSlides.length
+                            ? 'w-4 bg-white'
+                            : 'w-1.5 bg-white/50 hover:bg-white/80'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
                 <div className="relative z-10 max-w-xs space-y-2">
                   <span className="inline-block px-2.5 py-0.5 rounded-full bg-white/20 backdrop-blur-xs text-white text-[9px] font-black uppercase tracking-wider">
                     {CATALOG_THEMES[catalogTheme].emoji} {CATALOG_THEMES[catalogTheme].name}

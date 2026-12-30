@@ -37,6 +37,8 @@ export interface Business {
   business_type: BusinessType;
   logo_url: string | null;
   cover_url: string | null;
+  cover_images?: string[] | null;
+  cover_interval_seconds?: number | null;
   catalog_theme?: string | null;
   catalog_headline?: string | null;
   country: string;

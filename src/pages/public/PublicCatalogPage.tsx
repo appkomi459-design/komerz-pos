@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import { getCatalogTheme } from '@/utils/catalogThemes';
@@ -34,6 +34,8 @@ import {
   ArrowDown,
   Flame,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Eye,
 } from 'lucide-react';
 
@@ -44,6 +46,8 @@ interface BusinessData {
   business_type: string;
   logo_url: string | null;
   cover_url: string | null;
+  cover_images?: string[] | null;
+  cover_interval_seconds?: number | null;
   catalog_theme?: string | null;
   catalog_headline?: string | null;
   country: string;
@@ -174,6 +178,33 @@ export const PublicCatalogPage: React.FC = () => {
   const [phoneError, setPhoneError] = useState(false);
   const [formAlert, setFormAlert] = useState<string | null>(null);
   const [sendingOrder, setSendingOrder] = useState(false);
+  const [coverSlideIdx, setCoverSlideIdx] = useState(0);
+  const coverTouchStartX = useRef<number | null>(null);
+
+  const coverSlides = useMemo(() => {
+    const arr = Array.isArray(business?.cover_images)
+      ? business.cover_images.filter((u): u is string => typeof u === 'string' && u.trim().length > 0)
+      : [];
+    if (arr.length > 0) return arr;
+    return business?.cover_url ? [business.cover_url] : [];
+  }, [business?.cover_images, business?.cover_url]);
+
+  const coverIntervalMs = Math.max(
+    2000,
+    Math.min(60000, Number(business?.cover_interval_seconds || 7) * 1000)
+  );
+
+  useEffect(() => {
+    setCoverSlideIdx(0);
+  }, [business?.id, coverSlides.length]);
+
+  useEffect(() => {
+    if (coverSlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setCoverSlideIdx((prev) => (prev + 1) % coverSlides.length);
+    }, coverIntervalMs);
+    return () => window.clearInterval(timer);
+  }, [coverSlides.length, coverIntervalMs]);
 
   useEffect(() => {
     const fetchPublicData = async () => {
@@ -532,23 +563,86 @@ export const PublicCatalogPage: React.FC = () => {
         </div>
       </nav>
 
-      {/* HERO BANNER PRINCIPAL CON PORTADA DEL NEGOCIO (ANCHO COMPLETO Y NÍTIDA) */}
-      <section className="relative w-full overflow-hidden">
+      {/* HERO BANNER PRINCIPAL CON PORTADA ANIMADA DEL NEGOCIO */}
+      <section
+        className="relative w-full overflow-hidden group"
+        onTouchStart={(e) => {
+          coverTouchStartX.current = e.touches[0]?.clientX ?? null;
+        }}
+        onTouchEnd={(e) => {
+          if (coverTouchStartX.current === null || coverSlides.length <= 1) return;
+          const endX = e.changedTouches[0]?.clientX ?? coverTouchStartX.current;
+          const diff = coverTouchStartX.current - endX;
+          if (Math.abs(diff) > 40) {
+            setCoverSlideIdx((prev) =>
+              diff > 0
+                ? (prev + 1) % coverSlides.length
+                : (prev - 1 + coverSlides.length) % coverSlides.length
+            );
+          }
+          coverTouchStartX.current = null;
+        }}
+      >
         <div className="relative w-full min-h-[270px] sm:min-h-[360px] lg:min-h-[410px] flex items-center py-8 sm:py-12">
-          {business.cover_url ? (
+          {coverSlides.length > 0 ? (
             <>
-              <img
-                src={business.cover_url}
-                alt={business.name}
-                className="absolute inset-0 w-full h-full object-cover object-center"
-              />
+              {coverSlides.map((slideUrl, idx) => {
+                const isActive = idx === coverSlideIdx % coverSlides.length;
+                return (
+                  <img
+                    key={`${slideUrl}_${idx}`}
+                    src={slideUrl}
+                    alt={`${business.name} ${idx + 1}`}
+                    className={`absolute inset-0 w-full h-full object-cover object-center transition-all duration-700 ease-in-out ${
+                      isActive ? 'opacity-100 scale-100' : 'opacity-0 scale-105 pointer-events-none'
+                    }`}
+                  />
+                );
+              })}
               <div
-                className="absolute inset-0"
+                className="absolute inset-0 pointer-events-none"
                 style={{
                   background:
                     'linear-gradient(90deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.28) 45%, rgba(0,0,0,0.04) 100%)',
                 }}
               />
+              {coverSlides.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCoverSlideIdx((prev) => (prev - 1 + coverSlides.length) % coverSlides.length)
+                    }
+                    className="hidden sm:flex absolute left-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 hover:bg-black/65 text-white items-center justify-center backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    aria-label="Portada anterior"
+                  >
+                    <ChevronLeft className="w-5 h-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCoverSlideIdx((prev) => (prev + 1) % coverSlides.length)}
+                    className="hidden sm:flex absolute right-3 top-1/2 -translate-y-1/2 z-20 w-9 h-9 rounded-full bg-black/40 hover:bg-black/65 text-white items-center justify-center backdrop-blur-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                    aria-label="Siguiente portada"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 bg-black/40 backdrop-blur-xs px-2.5 py-1.5 rounded-full">
+                    {coverSlides.map((_, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setCoverSlideIdx(idx)}
+                        aria-label={`Ver portada ${idx + 1}`}
+                        className={`h-2 rounded-full transition-all cursor-pointer ${
+                          idx === coverSlideIdx % coverSlides.length
+                            ? 'w-5 bg-white'
+                            : 'w-2 bg-white/50 hover:bg-white/80'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </>
+              )}
             </>
           ) : (
             <>
