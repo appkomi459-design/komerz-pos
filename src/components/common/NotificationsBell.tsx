@@ -12,33 +12,57 @@ interface AdminNotification {
   created_at: string;
 }
 
+const READ_EXPIRY_MS = 24 * 60 * 60 * 1000;
+const READ_MAP_KEY = 'komi_read_notifications_at';
+const LEGACY_READ_KEY = 'komi_read_notifications';
+
 export const NotificationsBell: React.FC = () => {
   const { subscription } = useBusiness();
-  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
-  const [unreadIds, setUnreadIds] = useState<string[]>([]);
+  const [allNotifications, setAllNotifications] = useState<AdminNotification[]>([]);
+  const [readMap, setReadMap] = useState<Record<string, number>>(() => {
+    try {
+      const rawMap = localStorage.getItem(READ_MAP_KEY);
+      const parsedMap: Record<string, number> = rawMap ? JSON.parse(rawMap) : {};
+      const legacyRaw = localStorage.getItem(LEGACY_READ_KEY);
+      if (legacyRaw) {
+        const legacyIds: string[] = JSON.parse(legacyRaw);
+        const now = Date.now();
+        legacyIds.forEach((id) => {
+          if (!parsedMap[id]) parsedMap[id] = now;
+        });
+      }
+      return parsedMap;
+    } catch {
+      return {};
+    }
+  });
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Determinar tipo de cuenta (cliente de pago vs usuario de prueba/free)
   const isPaying = subscription && subscription.status === 'active' && subscription.plan?.code !== 'free';
 
-  // Leer IDs ya leídos del localStorage
-  const getReadIds = (): string[] => {
+  const persistReadMap = (next: Record<string, number>) => {
+    setReadMap(next);
     try {
-      const stored = localStorage.getItem('komi_read_notifications');
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  };
-
-  const saveReadIds = (ids: string[]) => {
-    try {
-      localStorage.setItem('komi_read_notifications', JSON.stringify(ids));
+      localStorage.setItem(READ_MAP_KEY, JSON.stringify(next));
+      localStorage.setItem(LEGACY_READ_KEY, JSON.stringify(Object.keys(next)));
     } catch (e) {
       console.error(e);
     }
   };
+
+  // Ocultar automáticamente las notificaciones leídas hace 24 horas o más
+  const visibleNotifications = allNotifications.filter((n) => {
+    const readAt = readMap[n.id];
+    if (!readAt) return true;
+    return nowMs - readAt < READ_EXPIRY_MS;
+  });
+
+  const unreadIds = visibleNotifications
+    .filter((n) => !readMap[n.id])
+    .map((n) => n.id);
 
   const fetchNotifications = async () => {
     try {
@@ -59,11 +83,8 @@ export const NotificationsBell: React.FC = () => {
           return false;
         });
 
-        setNotifications(relevant);
-
-        const read = getReadIds();
-        const unread = relevant.map((n) => n.id).filter((id) => !read.includes(id));
-        setUnreadIds(unread);
+        setAllNotifications(relevant);
+        setNowMs(Date.now());
       }
     } catch (err) {
       console.error('Error fetching admin notifications:', err);
@@ -72,6 +93,10 @@ export const NotificationsBell: React.FC = () => {
 
   useEffect(() => {
     fetchNotifications();
+
+    const interval = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 60 * 1000);
 
     // Suscripción en tiempo real
     const channel = supabase
@@ -82,6 +107,7 @@ export const NotificationsBell: React.FC = () => {
       .subscribe();
 
     return () => {
+      window.clearInterval(interval);
       supabase.removeChannel(channel);
     };
   }, [isPaying]);
@@ -102,19 +128,20 @@ export const NotificationsBell: React.FC = () => {
   }, [open]);
 
   const markAllAsRead = () => {
-    const allIds = notifications.map((n) => n.id);
-    const existing = getReadIds();
-    const updated = Array.from(new Set([...existing, ...allIds]));
-    saveReadIds(updated);
-    setUnreadIds([]);
+    const now = Date.now();
+    const next = { ...readMap };
+    visibleNotifications.forEach((n) => {
+      if (!next[n.id]) next[n.id] = now;
+    });
+    setNowMs(now);
+    persistReadMap(next);
   };
 
   const markAsRead = (id: string) => {
-    const existing = getReadIds();
-    if (!existing.includes(id)) {
-      const updated = [...existing, id];
-      saveReadIds(updated);
-      setUnreadIds((prev) => prev.filter((item) => item !== id));
+    if (!readMap[id]) {
+      const now = Date.now();
+      setNowMs(now);
+      persistReadMap({ ...readMap, [id]: now });
     }
   };
 
@@ -141,7 +168,7 @@ export const NotificationsBell: React.FC = () => {
             <div className="flex items-center gap-2">
               <Megaphone className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
               <h3 className="text-sm font-bold text-gray-900 dark:text-zinc-100">
-                Avisos de Komi
+                Avisos de Komerz
               </h3>
             </div>
             {unreadIds.length > 0 && (
@@ -157,7 +184,7 @@ export const NotificationsBell: React.FC = () => {
 
           {/* List */}
           <div className="max-h-96 overflow-y-auto divide-y divide-gray-100 dark:divide-zinc-800/60">
-            {notifications.length === 0 ? (
+            {visibleNotifications.length === 0 ? (
               <div className="p-8 text-center">
                 <Info className="w-8 h-8 text-gray-300 dark:text-zinc-600 mx-auto mb-2" />
                 <p className="text-xs font-semibold text-gray-500 dark:text-zinc-400">
@@ -168,8 +195,8 @@ export const NotificationsBell: React.FC = () => {
                 </p>
               </div>
             ) : (
-              notifications.map((item) => {
-                const isUnread = unreadIds.includes(item.id);
+              visibleNotifications.map((item) => {
+                const isUnread = !readMap[item.id];
                 return (
                   <div
                     key={item.id}
