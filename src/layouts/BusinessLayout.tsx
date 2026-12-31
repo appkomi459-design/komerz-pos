@@ -1049,8 +1049,8 @@ export const BusinessLayout: React.FC = () => {
               </button>
             )}
 
-            {/* Support Contact + Notifications Bell */}
-            <SupportContactButton />
+            {/* Support Contact (solo Propietarios) + Notifications Bell */}
+            {currentRole === 'owner' && <SupportContactButton />}
             <NotificationsBell />
 
             {/* Theme Toggle */}
