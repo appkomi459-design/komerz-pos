@@ -15,9 +15,19 @@ interface AdminNotification {
 const READ_EXPIRY_MS = 24 * 60 * 60 * 1000;
 const READ_MAP_KEY = 'komi_read_notifications_at';
 const LEGACY_READ_KEY = 'komi_read_notifications';
+const SUPPORT_NOTICE_ID = 'komerz_support_phone_59178447652';
+
+const BUILTIN_OWNER_SUPPORT_NOTICE: AdminNotification = {
+  id: SUPPORT_NOTICE_ID,
+  title: '📲 Nuevo número oficial de Soporte y Sugerencias',
+  message:
+    '¡Hola! Actualizamos nuestro número oficial de WhatsApp para tus consultas, soporte y sugerencias en Komerz POS: +591 78447652.\nTambién puedes escribirnos directo desde el botón verde "Soporte" arriba junto a la campanita.',
+  target: 'all',
+  created_at: '2026-12-31T20:00:00.000Z',
+};
 
 export const NotificationsBell: React.FC = () => {
-  const { subscription } = useBusiness();
+  const { subscription, currentRole } = useBusiness();
   const [allNotifications, setAllNotifications] = useState<AdminNotification[]>([]);
   const [readMap, setReadMap] = useState<Record<string, number>>(() => {
     try {
@@ -53,8 +63,17 @@ export const NotificationsBell: React.FC = () => {
     }
   };
 
+  // Combinar avisos de Supabase + aviso oficial del nuevo número (solo para Propietarios)
+  const combinedNotifications =
+    currentRole === 'owner'
+      ? [
+          BUILTIN_OWNER_SUPPORT_NOTICE,
+          ...allNotifications.filter((n) => n.id !== SUPPORT_NOTICE_ID),
+        ]
+      : allNotifications;
+
   // Ocultar automáticamente las notificaciones leídas hace 24 horas o más
-  const visibleNotifications = allNotifications.filter((n) => {
+  const visibleNotifications = combinedNotifications.filter((n) => {
     const readAt = readMap[n.id];
     if (!readAt) return true;
     return nowMs - readAt < READ_EXPIRY_MS;
