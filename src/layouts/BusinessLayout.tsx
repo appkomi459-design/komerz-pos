@@ -66,6 +66,7 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Badge } from '@/components/ui/Badge';
 import { NotificationsBell } from '@/components/common/NotificationsBell';
+import { SupportContactButton } from '@/components/common/SupportContactButton';
 import { TrialExpiredModal } from '@/components/subscription/TrialExpiredModal';
 
 export const BusinessLayout: React.FC = () => {
@@ -1048,7 +1049,8 @@ export const BusinessLayout: React.FC = () => {
               </button>
             )}
 
-            {/* Notifications Bell */}
+            {/* Support Contact + Notifications Bell */}
+            <SupportContactButton />
             <NotificationsBell />
 
             {/* Theme Toggle */}
